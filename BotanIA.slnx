@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/BotanIA.Api/BotanIA.Api.csproj" />
+    <Project Path="src/BotanIA.Application/BotanIA.Application.csproj" />
+    <Project Path="src/BotanIA.Domain/BotanIA.Domain.csproj" />
+    <Project Path="src/BotanIA.Infrastructure/BotanIA.Infrastructure.csproj" />
+  </Folder>
+</Solution>
