@@ -1,6 +1,6 @@
 namespace BotanIA.Application.Auth;
 
-public class AuthService
+public class AuthService : IAuthService
 {
 }
 

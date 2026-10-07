@@ -1,6 +1,6 @@
 namespace BotanIA.Application.Nurseries;
 
-public class NurseriesService
+public class NurseriesService : INurseriesService
 {
 }
 
