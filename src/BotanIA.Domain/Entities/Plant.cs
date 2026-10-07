@@ -1,0 +1,19 @@
+namespace BotanIA.Domain.Entities;
+
+public class Plant
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid OwnerUserId { get; set; }
+    public Guid? SpeciesId { get; set; }
+    public Guid? LocationId { get; set; }
+    public string Name { get; set; } = null!;
+    public string LifecycleStage { get; set; } = "mature";
+    public string? Environment { get; set; }
+    public string? PotType { get; set; }
+    public decimal? PotVolumeLiters { get; set; }
+    public DateOnly? AcquiredAt { get; set; }
+    public string? Notes { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? ArchivedAt { get; set; }
+}

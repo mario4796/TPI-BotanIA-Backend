@@ -1,0 +1,19 @@
+using BotanIA.Application.Locations;
+using BotanIA.Domain.Entities;
+using BotanIA.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace BotanIA.Infrastructure.Repositories;
+
+public sealed class LocationRepository : ILocationRepository
+{
+    private readonly BotanIADbContext _db;
+
+    public LocationRepository(BotanIADbContext db) => _db = db;
+
+    public Task<Location?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+        => _db.Locations.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    public async Task AddAsync(Location location, CancellationToken cancellationToken = default)
+        => await _db.Locations.AddAsync(location, cancellationToken);
+}
