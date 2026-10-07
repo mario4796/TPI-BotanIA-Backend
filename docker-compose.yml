@@ -1,0 +1,14 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: botania
+      POSTGRES_PASSWORD: botania
+      POSTGRES_DB: botania
+    ports:
+      - "5432:5432"
+    volumes:
+      - botania-pg:/var/lib/postgresql/data
+
+volumes:
+  botania-pg:

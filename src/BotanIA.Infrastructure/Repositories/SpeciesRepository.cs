@@ -1,0 +1,19 @@
+using BotanIA.Application.Plants;
+using BotanIA.Domain.Entities;
+using BotanIA.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace BotanIA.Infrastructure.Repositories;
+
+public sealed class SpeciesRepository : ISpeciesRepository
+{
+    private readonly BotanIADbContext _db;
+
+    public SpeciesRepository(BotanIADbContext db) => _db = db;
+
+    public Task<Species?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+        => _db.Species.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+    public async Task AddAsync(Species species, CancellationToken cancellationToken = default)
+        => await _db.Species.AddAsync(species, cancellationToken);
+}
