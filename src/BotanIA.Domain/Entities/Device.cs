@@ -1,0 +1,16 @@
+namespace BotanIA.Domain.Entities;
+
+public class Device
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid OwnerUserId { get; set; }
+    public string ExternalId { get; set; } = null!;
+    public string Name { get; set; } = null!;
+    public string? Model { get; set; }
+    public string? FirmwareVersion { get; set; }
+    public string Status { get; set; } = "provisioning";
+    public DateTimeOffset? LastSeenAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? RetiredAt { get; set; }
+}

@@ -5,4 +5,9 @@
     <Project Path="src/BotanIA.Domain/BotanIA.Domain.csproj" />
     <Project Path="src/BotanIA.Infrastructure/BotanIA.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/BotanIA.Application.Tests/BotanIA.Application.Tests.csproj" />
+    <Project Path="tests/BotanIA.Domain.Tests/BotanIA.Domain.Tests.csproj" />
+    <Project Path="tests/BotanIA.Integration.Tests/BotanIA.Integration.Tests.csproj" />
+  </Folder>
 </Solution>
