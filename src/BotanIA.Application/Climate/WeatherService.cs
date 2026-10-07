@@ -1,6 +1,6 @@
 namespace BotanIA.Application.Climate;
 
-public class WeatherService
+public class WeatherService : IWeatherService
 {
 }
 

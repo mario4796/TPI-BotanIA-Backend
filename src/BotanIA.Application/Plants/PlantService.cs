@@ -1,6 +1,6 @@
 namespace BotanIA.Application.Plants;
 
-public class PlantService
+public class PlantService : IPlantService
 {
 }
 

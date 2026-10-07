@@ -1,6 +1,6 @@
 namespace BotanIA.Application.Products;
 
-public class ProductService
+public class ProductService : IProductService
 {
 }
 
