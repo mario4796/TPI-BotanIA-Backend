@@ -1,12 +1,10 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 
-namespace BotanIA.Api.Controllers
+namespace BotanIA.Api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public class NurseriesController : ControllerBase
 {
-    public class NurseriesController : Controller
-    {
-        public IActionResult Index()
-        {
-            return View();
-        }
-    }
 }
+
