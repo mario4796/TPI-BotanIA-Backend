@@ -10,5 +10,11 @@ public sealed class SpeciesConfiguration : IEntityTypeConfiguration<Species>
     {
         builder.ToTable("species", "garden");
         builder.HasKey(x => x.Id);
+        
+        builder.HasCheckConstraint("ck_species_common_name_not_blank", "btrim(common_name) <> ''");
+        builder.HasIndex(x => x.ScientificName)
+            .IsUnique()
+            .HasFilter("scientific_name IS NOT NULL")
+            .HasDatabaseName("ux_species_scientific_name");
     }
 }
