@@ -1,4 +1,5 @@
 using BotanIA.Application.Devices;
+using BotanIA.Application.Climate;
 using BotanIA.Application.Guidance;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
@@ -6,15 +7,21 @@ using BotanIA.Application.Plants;
 using BotanIA.Application.SensorReadings;
 using BotanIA.Application.Users;
 using BotanIA.Infrastructure.Persistence;
+using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Infrastructure.Repositories;
+using BotanIA.Infrastructure.Climate;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace BotanIA.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString)
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services,
+        string connectionString,
+        OpenWeatherOptions openWeatherOptions)
     {
         services.AddDbContext<BotanIADbContext>(options =>
             options.UseNpgsql(connectionString)
@@ -34,9 +41,22 @@ public static class DependencyInjection
         services.AddScoped<IDeviceCommandRepository, DeviceCommandRepository>();
         services.AddScoped<IDeviceCommandEventRepository, DeviceCommandEventRepository>();
         services.AddScoped<ISensorReadingRepository, SensorReadingRepository>();
+        services.AddHttpClient<IPlantImageAnalyzer, LmStudioPlantImageAnalyzer>((serviceProvider, client) =>
+        {
+            var options = serviceProvider.GetRequiredService<IOptions<LmStudioOptions>>().Value;
+            client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
+            client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+        });
         services.AddScoped<IAiRunRepository, AiRunRepository>();
         services.AddScoped<IHealthAssessmentRepository, HealthAssessmentRepository>();
         services.AddScoped<IRecommendationRepository, RecommendationRepository>();
+
+        services.AddSingleton(openWeatherOptions);
+        services.AddHttpClient<IWeatherProvider, OpenWeatherClient>(client =>
+        {
+            client.BaseAddress = new Uri(openWeatherOptions.BaseUrl.TrimEnd('/') + "/");
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(openWeatherOptions.TimeoutSeconds, 1, 60));
+        });
 
         return services;
     }
