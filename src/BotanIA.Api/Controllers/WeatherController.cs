@@ -1,3 +1,4 @@
+using BotanIA.Application.Climate;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BotanIA.Api.Controllers;
@@ -6,5 +7,47 @@ namespace BotanIA.Api.Controllers;
 [Route("api/[controller]")]
 public class WeatherController : ControllerBase
 {
+    private readonly IWeatherService _weatherService;
+
+    public WeatherController(IWeatherService weatherService)
+    {
+        _weatherService = weatherService;
+    }
+
+    [HttpGet("locations/{locationId:guid}")]
+    [ProducesResponseType<WeatherDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<WeatherDto>> GetByLocation(
+        Guid locationId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _weatherService.GetByLocationIdAsync(locationId, cancellationToken));
+        }
+        catch (WeatherLocationNotFoundException exception)
+        {
+            return Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Ubicación inexistente",
+                detail: exception.Message);
+        }
+        catch (WeatherLocationCoordinatesMissingException exception)
+        {
+            return Problem(
+                statusCode: StatusCodes.Status422UnprocessableEntity,
+                title: "Ubicación sin coordenadas",
+                detail: exception.Message);
+        }
+        catch (WeatherProviderException exception)
+        {
+            return Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Servicio meteorológico no disponible",
+                detail: exception.Message);
+        }
+    }
 }
 
