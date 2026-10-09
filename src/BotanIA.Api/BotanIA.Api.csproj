@@ -6,6 +6,9 @@
     <UserSecretsId>40857374-44c8-4c6e-a590-a464250027ce</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\BotanIA.Application\BotanIA.Application.csproj" />
     <ProjectReference Include="..\BotanIA.Infrastructure\BotanIA.Infrastructure.csproj" />
   </ItemGroup>
