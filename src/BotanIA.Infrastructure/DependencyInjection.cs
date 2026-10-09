@@ -1,4 +1,5 @@
 using BotanIA.Application.Devices;
+using BotanIA.Application.Guidance;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
 using BotanIA.Application.Plants;
@@ -25,8 +26,17 @@ public static class DependencyInjection
         services.AddScoped<ISpeciesRepository, SpeciesRepository>();
         services.AddScoped<IPlantRepository, PlantRepository>();
         services.AddScoped<IPlantPhotoRepository, PlantPhotoRepository>();
+        services.AddScoped<ICareEventRepository, CareEventRepository>();
+        services.AddScoped<IPlantTaskRepository, PlantTaskRepository>();
         services.AddScoped<IDeviceRepository, DeviceRepository>();
+        services.AddScoped<IDeviceSensorRepository, DeviceSensorRepository>();
+        services.AddScoped<IDevicePlantAssignmentRepository, DevicePlantAssignmentRepository>();
+        services.AddScoped<IDeviceCommandRepository, DeviceCommandRepository>();
+        services.AddScoped<IDeviceCommandEventRepository, DeviceCommandEventRepository>();
         services.AddScoped<ISensorReadingRepository, SensorReadingRepository>();
+        services.AddScoped<IAiRunRepository, AiRunRepository>();
+        services.AddScoped<IHealthAssessmentRepository, HealthAssessmentRepository>();
+        services.AddScoped<IRecommendationRepository, RecommendationRepository>();
 
         return services;
     }

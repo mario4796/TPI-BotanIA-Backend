@@ -1,0 +1,37 @@
+using BotanIA.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace BotanIA.Infrastructure.Persistence.Configurations;
+
+public sealed class DevicePlantAssignmentConfiguration : IEntityTypeConfiguration<DevicePlantAssignment>
+{
+    public void Configure(EntityTypeBuilder<DevicePlantAssignment> builder)
+    {
+        builder.ToTable("device_plant_assignment", "iot");
+        builder.HasKey(x => x.Id);
+
+        builder.HasCheckConstraint(
+            "ck_assignment_dates",
+            "unassigned_at IS NULL OR unassigned_at >= assigned_at");
+
+        builder.HasIndex(x => x.DeviceId)
+            .IsUnique()
+            .HasFilter("unassigned_at IS NULL")
+            .HasDatabaseName("ux_device_active_assignment");
+
+        builder.HasIndex(x => new { x.PlantId, x.AssignedAt })
+            .IsDescending(false, true)
+            .HasDatabaseName("ix_assignment_plant_history");
+
+        builder.HasOne<Device>()
+            .WithMany()
+            .HasForeignKey(x => x.DeviceId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<Plant>()
+            .WithMany()
+            .HasForeignKey(x => x.PlantId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}

@@ -10,20 +10,30 @@ public sealed class PlantConfiguration : IEntityTypeConfiguration<Plant>
     {
         builder.ToTable("plant", "garden");
         builder.HasKey(x => x.Id);
-
+        builder.Property(x => x.LifecycleStage).HasDefaultValue("mature");
         builder.Property(x => x.PotVolumeLiters).HasPrecision(8, 2);
-
+        builder.HasCheckConstraint("ck_plant_name_not_blank", "btrim(name) <> ''");
+        builder.HasCheckConstraint(
+            "ck_plant_lifecycle_stage",
+            "lifecycle_stage IN ('seed', 'seedling', 'juvenile', 'mature')");
+        builder.HasCheckConstraint(
+            "ck_plant_environment",
+            "environment IS NULL OR environment IN ('indoor', 'outdoor', 'covered')");
+        builder.HasCheckConstraint(
+            "ck_plant_pot_volume",
+            "pot_volume_liters IS NULL OR pot_volume_liters > 0");
+        builder.HasIndex(x => x.OwnerUserId).HasDatabaseName("ix_plant_owner");
+        builder.HasIndex(x => x.LocationId).HasDatabaseName("ix_plant_location");
+        builder.HasIndex(x => x.SpeciesId).HasDatabaseName("ix_plant_species");
         builder.HasOne<AppUser>()
             .WithMany()
             .HasForeignKey(x => x.OwnerUserId)
             .OnDelete(DeleteBehavior.Restrict);
-
         builder.HasOne<Species>()
             .WithMany()
             .HasForeignKey(x => x.SpeciesId)
             .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
-
         builder.HasOne<Location>()
             .WithMany()
             .HasForeignKey(x => x.LocationId)

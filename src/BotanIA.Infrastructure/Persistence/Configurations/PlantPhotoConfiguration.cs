@@ -10,7 +10,18 @@ public sealed class PlantPhotoConfiguration : IEntityTypeConfiguration<PlantPhot
     {
         builder.ToTable("plant_photo", "garden");
         builder.HasKey(x => x.Id);
-
+        
+        builder.Property(x => x.Kind).HasDefaultValue("progress");
+        
+        builder.HasCheckConstraint("ck_plant_photo_storage_key_not_blank", "btrim(storage_key) <> ''");
+        builder.HasCheckConstraint(
+            "ck_plant_photo_kind",
+            "kind IN ('profile', 'identification', 'diagnosis', 'progress')");
+        
+        builder.HasIndex(x => new { x.PlantId, x.CapturedAt })
+            .IsDescending(false, true)
+            .HasDatabaseName("ix_plant_photo_plant_captured");
+        
         builder.HasOne<Plant>()
             .WithMany()
             .HasForeignKey(x => x.PlantId)
