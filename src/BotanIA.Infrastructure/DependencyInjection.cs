@@ -5,9 +5,11 @@ using BotanIA.Application.Plants;
 using BotanIA.Application.SensorReadings;
 using BotanIA.Application.Users;
 using BotanIA.Infrastructure.Persistence;
+using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace BotanIA.Infrastructure;
 
@@ -27,6 +29,12 @@ public static class DependencyInjection
         services.AddScoped<IPlantPhotoRepository, PlantPhotoRepository>();
         services.AddScoped<IDeviceRepository, DeviceRepository>();
         services.AddScoped<ISensorReadingRepository, SensorReadingRepository>();
+        services.AddHttpClient<IPlantImageAnalyzer, LmStudioPlantImageAnalyzer>((serviceProvider, client) =>
+        {
+            var options = serviceProvider.GetRequiredService<IOptions<LmStudioOptions>>().Value;
+            client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
+            client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+        });
 
         return services;
     }
