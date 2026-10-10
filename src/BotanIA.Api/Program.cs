@@ -1,3 +1,4 @@
+using BotanIA.Application.Auth;
 using BotanIA.Application.Climate;
 using BotanIA.Infrastructure;
 using BotanIA.Infrastructure.Climate;
@@ -7,6 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("BotanIA")
     ?? throw new InvalidOperationException("Falta ConnectionStrings:BotanIA.");
+
 var openWeatherOptions = builder.Configuration
     .GetSection(OpenWeatherOptions.SectionName)
     .Get<OpenWeatherOptions>() ?? new OpenWeatherOptions();
@@ -14,6 +16,7 @@ var openWeatherOptions = builder.Configuration
 builder.Services.AddControllers();
 builder.Services.AddInfrastructure(connectionString, openWeatherOptions);
 builder.Services.AddScoped<IWeatherService, WeatherService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
 
 builder.Services.AddCors(options =>
