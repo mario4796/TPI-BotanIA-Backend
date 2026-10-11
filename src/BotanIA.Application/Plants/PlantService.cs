@@ -1,6 +1,19 @@
 namespace BotanIA.Application.Plants;
 
-public class PlantService : IPlantService
+public sealed class PlantService : IPlantService
 {
+    private readonly IPlantRepository _plantRepository;
+
+    public PlantService(IPlantRepository plantRepository)
+    {
+        _plantRepository = plantRepository;
+    }
+
+    public Task<IReadOnlyList<PlantSummaryDto>> GetMyPlantsAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        return _plantRepository.GetSummariesByUserIdAsync(userId, cancellationToken);
+    }
 }
 
