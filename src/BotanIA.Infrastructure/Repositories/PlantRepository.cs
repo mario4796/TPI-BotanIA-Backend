@@ -47,6 +47,67 @@ public sealed class PlantRepository : IPlantRepository
         ).ToListAsync(cancellationToken);
     }
 
+    public async Task<PlantDetailDto?> GetDetailByIdAsync(
+        Guid plantId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var plantData = await (
+            from plant in _db.Plants
+            where plant.Id == plantId && plant.OwnerUserId == userId && plant.ArchivedAt == null
+            join species in _db.Species on plant.SpeciesId equals species.Id into speciesGroup
+            from s in speciesGroup.DefaultIfEmpty()
+            join loc in _db.Locations on plant.LocationId equals loc.Id into locGroup
+            from l in locGroup.DefaultIfEmpty()
+            select new
+            {
+                Plant = plant,
+                Species = s,
+                Location = l
+            }
+        ).FirstOrDefaultAsync(cancellationToken);
+
+        if (plantData is null)
+        {
+            return null;
+        }
+
+        var photos = await _db.PlantPhotos
+            .Where(photo => photo.PlantId == plantId)
+            .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
+            .Select(photo => new PlantPhotoDto(
+                photo.Id,
+                photo.StorageKey,
+                photo.Kind,
+                photo.AltText,
+                photo.CapturedAt
+            ))
+            .ToListAsync(cancellationToken);
+
+        return new PlantDetailDto(
+            plantData.Plant.Id,
+            plantData.Plant.OwnerUserId,
+            plantData.Plant.Name,
+            plantData.Plant.LifecycleStage,
+            plantData.Plant.Environment,
+            plantData.Plant.PotType,
+            plantData.Plant.PotVolumeLiters,
+            plantData.Plant.AcquiredAt,
+            plantData.Plant.Notes,
+            plantData.Plant.CreatedAt,
+            plantData.Plant.UpdatedAt,
+            plantData.Species != null ? plantData.Species.Id : null,
+            plantData.Species != null ? plantData.Species.CommonName : null,
+            plantData.Species != null ? plantData.Species.ScientificName : null,
+            plantData.Species != null ? plantData.Species.Category : null,
+            plantData.Species != null ? plantData.Species.Description : null,
+            plantData.Location != null ? plantData.Location.Id : null,
+            plantData.Location != null ? plantData.Location.Name : null,
+            plantData.Location != null ? plantData.Location.City : null,
+            photos
+        );
+    }
+
     public async Task AddAsync(Plant plant, CancellationToken cancellationToken = default)
         => await _db.Plants.AddAsync(plant, cancellationToken);
 }

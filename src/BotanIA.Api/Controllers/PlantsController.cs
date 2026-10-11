@@ -21,9 +21,31 @@ public class PlantsController(
         [FromQuery] Guid? userId,
         CancellationToken cancellationToken)
     {
-        var targetUserId = userId ?? Guid.Parse("a0000000-0000-0000-0000-000000000001");
+        var targetUserId = userId ?? Guid.Parse("00000000-0000-0000-0000-000000000001");
         var plants = await plantService.GetMyPlantsAsync(targetUserId, cancellationToken);
         return Ok(plants);
+    }
+
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType<PlantDetailDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PlantDetailDto>> GetPlantDetail(
+        Guid id,
+        [FromQuery] Guid? userId,
+        CancellationToken cancellationToken)
+    {
+        var targetUserId = userId ?? Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var plant = await plantService.GetPlantDetailAsync(id, targetUserId, cancellationToken);
+        if (plant is null)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Title = "Planta no encontrada",
+                Detail = $"No se encontró la planta con ID '{id}' para este usuario."
+            });
+        }
+
+        return Ok(plant);
     }
 
     [HttpPost("analyze")]
