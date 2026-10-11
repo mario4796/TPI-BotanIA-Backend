@@ -1,4 +1,5 @@
 using BotanIA.Application.Climate;
+using BotanIA.Application.Plants;
 using BotanIA.Infrastructure;
 using BotanIA.Infrastructure.Climate;
 using BotanIA.Infrastructure.PlantAnalysis;
@@ -14,6 +15,7 @@ var openWeatherOptions = builder.Configuration
 builder.Services.AddControllers();
 builder.Services.AddInfrastructure(connectionString, openWeatherOptions);
 builder.Services.AddScoped<IWeatherService, WeatherService>();
+builder.Services.AddScoped<IPlantService, PlantService>();
 builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
 
 builder.Services.AddCors(options =>

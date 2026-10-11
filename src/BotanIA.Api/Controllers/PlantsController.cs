@@ -7,12 +7,24 @@ namespace BotanIA.Api.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 public class PlantsController(
+    IPlantService plantService,
     IPlantImageAnalyzer plantImageAnalyzer,
     ILogger<PlantsController> logger) : ControllerBase
 {
     private const long MaxImageSizeBytes = 12 * 1024 * 1024;
     private static readonly HashSet<string> AllowedContentTypes =
         ["image/jpeg", "image/png", "image/webp"];
+
+    [HttpGet]
+    [ProducesResponseType<IReadOnlyList<PlantSummaryDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<PlantSummaryDto>>> GetMyPlants(
+        [FromQuery] Guid? userId,
+        CancellationToken cancellationToken)
+    {
+        var targetUserId = userId ?? Guid.Parse("a0000000-0000-0000-0000-000000000001");
+        var plants = await plantService.GetMyPlantsAsync(targetUserId, cancellationToken);
+        return Ok(plants);
+    }
 
     [HttpPost("analyze")]
     [Consumes("multipart/form-data")]

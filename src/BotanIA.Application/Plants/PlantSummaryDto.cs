@@ -1,0 +1,17 @@
+namespace BotanIA.Application.Plants;
+
+public record PlantSummaryDto(
+    Guid Id,
+    string Name,
+    string? SpeciesCommonName,
+    string? SpeciesScientificName,
+    string? LocationName,
+    string LifecycleStage,
+    string? Environment,
+    string? PotType,
+    decimal? PotVolumeLiters,
+    string? PhotoStorageKey,
+    DateOnly? AcquiredAt,
+    DateTimeOffset CreatedAt
+);
+
