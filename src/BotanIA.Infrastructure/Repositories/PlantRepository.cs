@@ -1,4 +1,5 @@
 using BotanIA.Application.Plants;
+using BotanIA.Application.Climate;
 using BotanIA.Domain.Entities;
 using BotanIA.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -110,4 +111,24 @@ public sealed class PlantRepository : IPlantRepository
 
     public async Task AddAsync(Plant plant, CancellationToken cancellationToken = default)
         => await _db.Plants.AddAsync(plant, cancellationToken);
+
+    public async Task<IReadOnlyList<PlantClimateCandidateDto>> GetClimateCandidatesByLocationIdAsync(
+        Guid locationId,
+        CancellationToken cancellationToken = default)
+    {
+        return await (
+            from plant in _db.Plants
+            where plant.LocationId == locationId && plant.ArchivedAt == null
+            join species in _db.Species on plant.SpeciesId equals species.Id into speciesGroup
+            from species in speciesGroup.DefaultIfEmpty()
+            join location in _db.Locations on plant.LocationId equals location.Id
+            select new PlantClimateCandidateDto(
+                plant.Id,
+                plant.Name,
+                species != null ? species.CommonName : null,
+                species != null ? species.ScientificName : null,
+                location.Name,
+                plant.Environment)
+        ).ToListAsync(cancellationToken);
+    }
 }
