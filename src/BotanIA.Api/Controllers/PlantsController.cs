@@ -16,36 +16,59 @@ public class PlantsController(
         ["image/jpeg", "image/png", "image/webp"];
 
     [HttpGet]
-    [ProducesResponseType<IReadOnlyList<PlantSummaryDto>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<PlantSummaryDto>>> GetMyPlants(
+    [ProducesResponseType<IReadOnlyList<PlantCatalogItemDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<PlantCatalogItemDto>>> GetCatalog(
         [FromQuery] Guid? userId,
         CancellationToken cancellationToken)
     {
         var targetUserId = userId ?? Guid.Parse("00000000-0000-0000-0000-000000000001");
-        var plants = await plantService.GetMyPlantsAsync(targetUserId, cancellationToken);
+        var plants = await plantService.GetCatalogAsync(targetUserId, cancellationToken);
         return Ok(plants);
     }
 
     [HttpGet("{id:guid}")]
-    [ProducesResponseType<PlantDetailDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<PlantSheetDataDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<SeedSheetDataDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<PlantDetailDto>> GetPlantDetail(
+    public async Task<IActionResult> GetPlantOrSeedSheet(
         Guid id,
         [FromQuery] Guid? userId,
         CancellationToken cancellationToken)
     {
         var targetUserId = userId ?? Guid.Parse("00000000-0000-0000-0000-000000000001");
-        var plant = await plantService.GetPlantDetailAsync(id, targetUserId, cancellationToken);
-        if (plant is null)
+        var sheet = await plantService.GetSheetByIdAsync(id, targetUserId, cancellationToken);
+        if (sheet is null)
         {
             return NotFound(new ProblemDetails
             {
-                Title = "Planta no encontrada",
-                Detail = $"No se encontró la planta con ID '{id}' para este usuario."
+                Title = "Planta o semilla no encontrada",
+                Detail = $"No se encontró el recurso con ID '{id}' para este usuario."
             });
         }
 
-        return Ok(plant);
+        return Ok(sheet);
+    }
+
+    [HttpGet("{id:guid}/seed")]
+    [ProducesResponseType<SeedSheetDataDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<SeedSheetDataDto>> GetSeedSheet(
+        Guid id,
+        [FromQuery] Guid? userId,
+        CancellationToken cancellationToken)
+    {
+        var targetUserId = userId ?? Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var seed = await plantService.GetSeedSheetByIdAsync(id, targetUserId, cancellationToken);
+        if (seed is null)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Title = "Semilla no encontrada",
+                Detail = $"No se encontró la semilla con ID '{id}' para este usuario."
+            });
+        }
+
+        return Ok(seed);
     }
 
     [HttpPost("analyze")]
