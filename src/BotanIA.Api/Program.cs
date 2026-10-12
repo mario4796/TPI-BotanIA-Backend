@@ -3,21 +3,44 @@ using BotanIA.Application.Climate;
 using BotanIA.Infrastructure;
 using BotanIA.Infrastructure.Climate;
 using BotanIA.Infrastructure.PlantAnalysis;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("BotanIA")
-    ?? throw new InvalidOperationException("Falta ConnectionStrings:BotanIA.");
+    ?? throw new InvalidOperationException("Missing BotanIA ConnectionString.");
 
 var openWeatherOptions = builder.Configuration
     .GetSection(OpenWeatherOptions.SectionName)
     .Get<OpenWeatherOptions>() ?? new OpenWeatherOptions();
 
 builder.Services.AddControllers();
+
 builder.Services.AddInfrastructure(connectionString, openWeatherOptions);
 builder.Services.AddScoped<IWeatherService, WeatherService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+
 builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
+
+var jwtSettings = builder.Configuration.GetSection("JwtSettings");
+var secretKey = jwtSettings["SecretKey"] ?? throw new InvalidOperationException("Missing JWT SecretKey configuration.");
+
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = jwtSettings["Issuer"],
+            ValidAudience = jwtSettings["Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey))
+        };
+    });
 
 builder.Services.AddCors(options =>
 {
@@ -29,8 +52,12 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
 app.UseHttpsRedirection();
 app.UseCors("Angular");
+
+app.UseAuthentication();
+app.UseAuthorization();
 app.MapControllers();
 
 app.Run();

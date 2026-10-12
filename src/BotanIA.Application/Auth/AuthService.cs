@@ -7,10 +7,11 @@ namespace BotanIA.Application.Auth;
 public class AuthService : IAuthService
 {
     private readonly IAppUserRepository _userRepository;
-
-    public AuthService(IAppUserRepository userRepository)
+    private readonly IJwtGenerator _jwtGenerator; 
+    public AuthService(IAppUserRepository userRepository, IJwtGenerator jwtGenerator)
     {
         _userRepository = userRepository;
+        _jwtGenerator = jwtGenerator;
     }
 
     public async Task<AuthResponseDto?> LoginAsync(LoginRequestDto request, CancellationToken cancellationToken = default)
@@ -22,9 +23,11 @@ public class AuthService : IAuthService
             return null;
         }
 
+        string tokenReal = _jwtGenerator.GenerateToken(user.Id, user.Email, user.PlanTier);
+
         return new AuthResponseDto
         {
-            Token = "token-simulado-para-demo",
+            Token = tokenReal,
             User = new AppUserDto
             {
                 Id = user.Id,
@@ -58,11 +61,13 @@ public class AuthService : IAuthService
         };
 
         await _userRepository.AddAsync(newUser, cancellationToken);
-        await _userRepository.SaveChangesAsync(cancellationToken); // Guardamos en BD
+        await _userRepository.SaveChangesAsync(cancellationToken);
+
+        string tokenReal = _jwtGenerator.GenerateToken(newUser.Id, newUser.Email, newUser.PlanTier);
 
         return new AuthResponseDto
         {
-            Token = "token-simulado-para-demo",
+            Token = tokenReal,
             User = new AppUserDto
             {
                 Id = newUser.Id,
@@ -74,4 +79,3 @@ public class AuthService : IAuthService
         };
     }
 }
-
