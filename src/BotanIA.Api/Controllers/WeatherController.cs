@@ -8,10 +8,14 @@ namespace BotanIA.Api.Controllers;
 public class WeatherController : ControllerBase
 {
     private readonly IWeatherService _weatherService;
+    private readonly IPlantClimateImpactService _plantClimateImpactService;
 
-    public WeatherController(IWeatherService weatherService)
+    public WeatherController(
+        IWeatherService weatherService,
+        IPlantClimateImpactService plantClimateImpactService)
     {
         _weatherService = weatherService;
+        _plantClimateImpactService = plantClimateImpactService;
     }
 
     [HttpGet("locations/{locationId:guid}")]
@@ -26,6 +30,42 @@ public class WeatherController : ControllerBase
         try
         {
             return Ok(await _weatherService.GetByLocationIdAsync(locationId, cancellationToken));
+        }
+        catch (WeatherLocationNotFoundException exception)
+        {
+            return Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Ubicación inexistente",
+                detail: exception.Message);
+        }
+        catch (WeatherLocationCoordinatesMissingException exception)
+        {
+            return Problem(
+                statusCode: StatusCodes.Status422UnprocessableEntity,
+                title: "Ubicación sin coordenadas",
+                detail: exception.Message);
+        }
+        catch (WeatherProviderException exception)
+        {
+            return Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Servicio meteorológico no disponible",
+                detail: exception.Message);
+        }
+    }
+
+    [HttpGet("locations/{locationId:guid}/plant-impacts")]
+    [ProducesResponseType<IReadOnlyList<PlantClimateImpactDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    public async Task<ActionResult<IReadOnlyList<PlantClimateImpactDto>>> GetPlantImpacts(
+        Guid locationId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return Ok(await _plantClimateImpactService.GetByLocationIdAsync(locationId, cancellationToken));
         }
         catch (WeatherLocationNotFoundException exception)
         {

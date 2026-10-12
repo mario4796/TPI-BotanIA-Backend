@@ -15,6 +15,7 @@ var openWeatherOptions = builder.Configuration
 builder.Services.AddControllers();
 builder.Services.AddInfrastructure(connectionString, openWeatherOptions);
 builder.Services.AddScoped<IWeatherService, WeatherService>();
+builder.Services.AddScoped<IPlantClimateImpactService, PlantClimateImpactService>();
 builder.Services.AddScoped<IPlantService, PlantService>();
 builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
 
