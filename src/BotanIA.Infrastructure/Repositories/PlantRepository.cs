@@ -184,6 +184,8 @@ public sealed class PlantRepository : IPlantRepository
         Guid userId,
         CancellationToken cancellationToken = default)
     {
+        var inicioHoyUtc = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
+
         var plantData = await (
             from plant in _db.Plants
             where plant.Id == plantId && plant.OwnerUserId == userId && plant.ArchivedAt == null
@@ -201,7 +203,7 @@ public sealed class PlantRepository : IPlantRepository
                     .OrderByDescending(p => p.CapturedAt ?? p.CreatedAt)
                     .FirstOrDefault(),
                 RegadaHoy = _db.CareEvents
-                    .Any(c => c.PlantId == plant.Id && c.CareType == "watering" && c.OccurredAt >= DateTimeOffset.UtcNow.Date)
+                    .Any(c => c.PlantId == plant.Id && c.CareType == "watering" && c.OccurredAt >= inicioHoyUtc)
             }
         ).FirstOrDefaultAsync(cancellationToken);
 
@@ -281,19 +283,29 @@ public sealed class PlantRepository : IPlantRepository
             .Select(r => new RecomendacionItemDto(r.Reason ?? r.ActionType, r.Instructions ?? ""))
             .ToListAsync(cancellationToken);
 
-        var hoy = DateTime.UtcNow.Date;
-        var calendario = await _db.PlantTasks
+        var tareasRaw = await _db.PlantTasks
             .Where(t => t.PlantId == plantId)
             .OrderBy(t => t.DueAt)
             .Take(5)
+            .Select(t => new
+            {
+                t.Id,
+                t.DueAt,
+                t.Title,
+                t.Status
+            })
+            .ToListAsync(cancellationToken);
+
+        var hoy = DateTime.UtcNow.Date;
+        var calendario = tareasRaw
             .Select(t => new CalendarioItemDto(
                 t.Id,
                 t.DueAt.HasValue ? t.DueAt.Value.ToString("dd/MM") : "Pendiente",
                 t.Title,
                 t.Status == "completed" ? "#4CAF50" : "#2196F3",
-                t.DueAt.HasValue && t.DueAt.Value.Date == hoy
+                t.DueAt.HasValue && t.DueAt.Value.UtcDateTime.Date == hoy
             ))
-            .ToListAsync(cancellationToken);
+            .ToList();
 
         var sensorInfo = new SensorInfoDto(
             Conectado: !string.IsNullOrEmpty(plantData.DeviceId),
