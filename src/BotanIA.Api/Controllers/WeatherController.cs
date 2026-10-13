@@ -23,6 +23,7 @@ public class WeatherController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    [ProducesResponseType(StatusCodes.Status499ClientClosedRequest)]
     public async Task<ActionResult<WeatherDto>> GetByLocation(
         Guid locationId,
         CancellationToken cancellationToken)
@@ -30,6 +31,10 @@ public class WeatherController : ControllerBase
         try
         {
             return Ok(await _weatherService.GetByLocationIdAsync(locationId, cancellationToken));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return StatusCode(StatusCodes.Status499ClientClosedRequest);
         }
         catch (WeatherLocationNotFoundException exception)
         {
@@ -59,6 +64,7 @@ public class WeatherController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status422UnprocessableEntity)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
+    [ProducesResponseType(StatusCodes.Status499ClientClosedRequest)]
     public async Task<ActionResult<IReadOnlyList<PlantClimateImpactDto>>> GetPlantImpacts(
         Guid locationId,
         CancellationToken cancellationToken)
@@ -66,6 +72,10 @@ public class WeatherController : ControllerBase
         try
         {
             return Ok(await _plantClimateImpactService.GetByLocationIdAsync(locationId, cancellationToken));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return StatusCode(StatusCodes.Status499ClientClosedRequest);
         }
         catch (WeatherLocationNotFoundException exception)
         {
