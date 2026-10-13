@@ -446,6 +446,7 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_plant_photo_plant_plant_id");
                 });
+
 #pragma warning restore 612, 618
         }
     }

@@ -14,6 +14,14 @@ public sealed class LocationRepository : ILocationRepository
     public Task<Location?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
         => _db.Locations.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
+    public Task<Location?> GetByOwnerAndNameAsync(
+        Guid ownerUserId,
+        string name,
+        CancellationToken cancellationToken = default)
+        => _db.Locations.FirstOrDefaultAsync(
+            x => x.OwnerUserId == ownerUserId && x.Name.ToLower() == name.ToLower(),
+            cancellationToken);
+
     public async Task AddAsync(Location location, CancellationToken cancellationToken = default)
         => await _db.Locations.AddAsync(location, cancellationToken);
 }
