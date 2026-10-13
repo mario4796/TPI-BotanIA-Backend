@@ -1,9 +1,13 @@
-using Microsoft.AspNetCore.Mvc;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using System.Text.Json;
 using BotanIA.Application.Plants;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 
 namespace BotanIA.Api.Controllers;
 
+[Authorize]
 [ApiController]
 [Route("api/[controller]")]
 public class PlantsController(
@@ -14,31 +18,116 @@ public class PlantsController(
 {
     private const long MaxImageSizeBytes = 12 * 1024 * 1024;
     private const int MaxSuggestedNameLength = 200;
-    private static readonly Guid DemoOwnerUserId = Guid.Parse("00000000-0000-0000-0000-000000000001");
     private static readonly HashSet<string> AllowedContentTypes =
         ["image/jpeg", "image/png", "image/webp"];
 
+    private Guid GetCurrentUserId()
+    {
+        var userIdValue = User.FindFirstValue(ClaimTypes.NameIdentifier)
+                          ?? User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value
+                          ?? User.FindFirst("sub")?.Value;
+
+        if (string.IsNullOrEmpty(userIdValue) || !Guid.TryParse(userIdValue, out var userId))
+        {
+            throw new UnauthorizedAccessException("El token no contiene un identificador de usuario válido.");
+        }
+
+        return userId;
+    }
+
     [HttpGet]
-    [ProducesResponseType<IReadOnlyList<PlantSummaryDto>>(StatusCodes.Status200OK)]
-    public async Task<ActionResult<IReadOnlyList<PlantSummaryDto>>> GetMyPlants(
-        [FromQuery] Guid? userId,
+    [ProducesResponseType<IReadOnlyList<PlantCatalogItemDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<PlantCatalogItemDto>>> GetCatalog(
         CancellationToken cancellationToken)
     {
-        var targetUserId = userId ?? DemoOwnerUserId;
-        var plants = await plantService.GetMyPlantsAsync(targetUserId, cancellationToken);
+        var userId = GetCurrentUserId();
+        var plants = await plantService.GetCatalogAsync(userId, cancellationToken);
         return Ok(plants);
     }
 
     [HttpGet("{id:guid}")]
+    [ProducesResponseType<PlantSheetDataDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<SeedSheetDataDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> GetPlantOrSeedSheet(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        var sheet = await plantService.GetSheetByIdAsync(id, userId, cancellationToken);
+        if (sheet is null)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Title = "Planta o semilla no encontrada",
+                Detail = $"No se encontró el recurso con ID '{id}' para este usuario."
+            });
+        }
+
+        return Ok(sheet);
+    }
+
+    [HttpGet("{id:guid}/seed")]
+    [ProducesResponseType<SeedSheetDataDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<SeedSheetDataDto>> GetSeedSheet(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        var seed = await plantService.GetSeedSheetByIdAsync(id, userId, cancellationToken);
+        if (seed is null)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Title = "Semilla no encontrada",
+                Detail = $"No se encontró la semilla con ID '{id}' para este usuario."
+            });
+        }
+
+        return Ok(seed);
+    }
+
+    [HttpPost("seeds/{id:guid}/convert")]
+    [ProducesResponseType<PlantCatalogItemDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PlantCatalogItemDto>> ConvertSeedToPlant(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        var convertedPlant = await plantService.ConvertSeedToPlantAsync(id, userId, cancellationToken);
+        if (convertedPlant is null)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Title = "Semilla no encontrada",
+                Detail = $"No se encontró la semilla con ID '{id}' para este usuario."
+            });
+        }
+
+        return Ok(convertedPlant);
+    }
+
+    [HttpGet("summaries")]
+    [ProducesResponseType<IReadOnlyList<PlantSummaryDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<PlantSummaryDto>>> GetMyPlants(
+        CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        var plants = await plantService.GetMyPlantsAsync(userId, cancellationToken);
+        return Ok(plants);
+    }
+
+    [HttpGet("{id:guid}/detail")]
     [ProducesResponseType<PlantDetailDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<PlantDetailDto>> GetPlantDetail(
         Guid id,
-        [FromQuery] Guid? userId,
         CancellationToken cancellationToken)
     {
-        var targetUserId = userId ?? DemoOwnerUserId;
-        var plant = await plantService.GetPlantDetailAsync(id, targetUserId, cancellationToken);
+        var userId = GetCurrentUserId();
+        var plant = await plantService.GetPlantDetailAsync(id, userId, cancellationToken);
         if (plant is null)
         {
             return NotFound(new ProblemDetails
@@ -104,8 +193,9 @@ public class PlantsController(
         }
 
         await using var image = request.Photo?.OpenReadStream();
+        var currentUserId = GetCurrentUserId();
         var command = new CreatePlantCommand(
-            request.OwnerUserId ?? DemoOwnerUserId,
+            currentUserId,
             name,
             commonName,
             string.IsNullOrWhiteSpace(request.ScientificName) ? null : request.ScientificName.Trim(),
@@ -124,6 +214,7 @@ public class PlantsController(
         return CreatedAtAction(nameof(GetPlantDetail), new { id = createdPlant.Id }, createdPlant);
     }
 
+    [AllowAnonymous]
     [HttpGet("photos/{storageKey}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -151,6 +242,7 @@ public class PlantsController(
         }
     }
 
+    [AllowAnonymous]
     [HttpPost("analyze")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxImageSizeBytes + 64 * 1024)]
@@ -168,6 +260,7 @@ public class PlantsController(
         return await AnalyzeImage(photo, suggestedName, detailed: false, cancellationToken);
     }
 
+    [AllowAnonymous]
     [HttpPost("analyze/reidentify")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxImageSizeBytes + 64 * 1024)]
