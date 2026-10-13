@@ -5,6 +5,7 @@ public record PlantSummaryDto(
     string Name,
     string? SpeciesCommonName,
     string? SpeciesScientificName,
+    string? SpeciesCategory,
     string? LocationName,
     string LifecycleStage,
     string? Environment,
@@ -14,4 +15,3 @@ public record PlantSummaryDto(
     DateOnly? AcquiredAt,
     DateTimeOffset CreatedAt
 );
-

@@ -6,10 +6,15 @@
     <UserSecretsId>40857374-44c8-4c6e-a590-a464250027ce</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\BotanIA.Application\BotanIA.Application.csproj" />
-    <ProjectReference Include="..\BotanIA.Infrastructure\BotanIA.Infrastructure.csproj" />
+    <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.12">
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.12" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.12" />
+    <ProjectReference Include="..\BotanIA.Application\BotanIA.Application.csproj" />
+    <ProjectReference Include="..\BotanIA.Infrastructure\BotanIA.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

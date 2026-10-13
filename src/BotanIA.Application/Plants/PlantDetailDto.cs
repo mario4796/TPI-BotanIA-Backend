@@ -33,4 +33,3 @@ public record PlantDetailDto(
     // Galería de fotos
     IReadOnlyList<PlantPhotoDto> Photos
 );
-

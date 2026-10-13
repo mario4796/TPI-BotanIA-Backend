@@ -14,6 +14,13 @@ public sealed class SpeciesRepository : ISpeciesRepository
     public Task<Species?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
         => _db.Species.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
+    public Task<Species?> GetByScientificNameAsync(
+        string scientificName,
+        CancellationToken cancellationToken = default)
+        => _db.Species.FirstOrDefaultAsync(
+            x => x.ScientificName != null && x.ScientificName.ToLower() == scientificName.ToLower(),
+            cancellationToken);
+
     public async Task AddAsync(Species species, CancellationToken cancellationToken = default)
         => await _db.Species.AddAsync(species, cancellationToken);
 }
