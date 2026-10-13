@@ -1,9 +1,7 @@
+using BotanIA.Application.Auth;
 using BotanIA.Application.Auth.DTOs;
-using BotanIA.Domain.Entities; // <-- Entidad AppUser
-using BotanIA.Infrastructure.Persistence; // <-- Contexto BotanIADbContext
 using Microsoft.AspNetCore.Mvc;
 using System;
-using System.Linq;
 
 namespace BotanIA.Api.Controllers;
 
@@ -11,76 +9,37 @@ namespace BotanIA.Api.Controllers;
 [Route("api/accounts")]
 public class AuthController : ControllerBase
 {
-    private readonly BotanIADbContext _context;
+    private readonly IAuthService _authService;
 
-    public AuthController(BotanIADbContext context)
+    public AuthController(IAuthService authService)
     {
-        _context = context;
+        _authService = authService;
     }
 
     [HttpPost("login")]
-    public IActionResult Login([FromBody] LoginRequestDto request)
+    public async Task<IActionResult> Login(LoginRequestDto request, CancellationToken cancellationToken)
     {
-        // Usamos Set<AppUser>() para acceder a la tabla de usuarios
-        var user = _context.Set<AppUser>().FirstOrDefault(u => u.Email == request.Email);
+        var response = await _authService.LoginAsync(request, cancellationToken);
 
-        // Validamos la contraseña contra el "PasswordHash" de la base de datos
-        if (user == null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        if (response == null)
         {
             return Unauthorized(new { mensaje = "Email o contraseña incorrectos." });
         }
 
-        return Ok(new AuthResponseDto
-        {
-            Token = "token-simulado-para-demo", 
-            User = new AppUserDto
-            {
-                Id = user.Id,
-                Email = user.Email,
-                DisplayName = user.DisplayName,
-                PlanTier = user.PlanTier,
-                TimeZone = user.TimeZone
-            }
-        });
+        return Ok(response);
     }
 
     [HttpPost("register")]
-    public IActionResult Register([FromBody] RegisterRequestDto request)
+    public async Task<IActionResult> Register(RegisterRequestDto request, CancellationToken cancellationToken)
     {
-        if (_context.Set<AppUser>().Any(u => u.Email == request.Email))
+        try
         {
-            return BadRequest(new { mensaje = "El correo electrónico ya está registrado." });
+            var response = await _authService.RegisterAsync(request, cancellationToken);
+            return Ok(response);
         }
-
-        string passwordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
-
-        // AppUser mapeando las propiedades exactas de tu Snapshot
-        var newUser = new AppUser
+        catch (InvalidOperationException ex)
         {
-            Id = Guid.NewGuid(),
-            Email = request.Email,
-            PasswordHash = passwordHash,
-            DisplayName = request.DisplayName,
-            PlanTier = "freemium",
-            TimeZone = "America/Argentina/Buenos_Aires",
-            CreatedAt = DateTimeOffset.UtcNow,
-            UpdatedAt = DateTimeOffset.UtcNow
-        };
-
-        _context.Set<AppUser>().Add(newUser);
-        _context.SaveChanges();
-
-        return Ok(new AuthResponseDto
-        {
-            Token = "token-simulado-para-demo",
-            User = new AppUserDto
-            {
-                Id = newUser.Id,
-                Email = newUser.Email,
-                DisplayName = newUser.DisplayName,
-                PlanTier = newUser.PlanTier,
-                TimeZone = newUser.TimeZone
-            }
-        });
+            return BadRequest(new { mensaje = ex.Message });
+        }
     }
 }

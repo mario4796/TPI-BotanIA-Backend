@@ -1,3 +1,4 @@
+using BotanIA.Application.Auth;
 using BotanIA.Application.Devices;
 using BotanIA.Application.Climate;
 using BotanIA.Application.Guidance;
@@ -6,6 +7,7 @@ using BotanIA.Application.Locations;
 using BotanIA.Application.Plants;
 using BotanIA.Application.SensorReadings;
 using BotanIA.Application.Users;
+using BotanIA.Infrastructure.Authentication; 
 using BotanIA.Infrastructure.Persistence;
 using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Infrastructure.Repositories;
@@ -41,12 +43,16 @@ public static class DependencyInjection
         services.AddScoped<IDeviceCommandRepository, DeviceCommandRepository>();
         services.AddScoped<IDeviceCommandEventRepository, DeviceCommandEventRepository>();
         services.AddScoped<ISensorReadingRepository, SensorReadingRepository>();
+
+        services.AddScoped<IJwtGenerator, JwtGenerator>();
+
         services.AddHttpClient<IPlantImageAnalyzer, LmStudioPlantImageAnalyzer>((serviceProvider, client) =>
         {
             var options = serviceProvider.GetRequiredService<IOptions<LmStudioOptions>>().Value;
             client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
             client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
         });
+
         services.AddScoped<IAiRunRepository, AiRunRepository>();
         services.AddScoped<IHealthAssessmentRepository, HealthAssessmentRepository>();
         services.AddScoped<IRecommendationRepository, RecommendationRepository>();
