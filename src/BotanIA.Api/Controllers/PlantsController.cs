@@ -362,7 +362,12 @@ public class PlantsController(
                 title: "La respuesta de LM Studio no tiene el formato esperado.",
                 detail: "Volvé a intentar el análisis.");
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            logger.LogInformation("El cliente canceló el análisis de la planta.");
+            return StatusCode(499);
+        }
+        catch (OperationCanceledException)
         {
             return Problem(
                 statusCode: StatusCodes.Status504GatewayTimeout,
