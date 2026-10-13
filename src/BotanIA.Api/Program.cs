@@ -1,5 +1,6 @@
 using BotanIA.Application.Auth;
 using BotanIA.Application.Climate;
+using BotanIA.Application.Plants;
 using BotanIA.Infrastructure;
 using BotanIA.Infrastructure.Climate;
 using BotanIA.Infrastructure.PlantAnalysis;
@@ -17,10 +18,12 @@ var openWeatherOptions = builder.Configuration
     .Get<OpenWeatherOptions>() ?? new OpenWeatherOptions();
 
 builder.Services.AddControllers();
-
 builder.Services.AddInfrastructure(connectionString, openWeatherOptions);
 builder.Services.AddScoped<IWeatherService, WeatherService>();
+
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IPlantClimateImpactService, PlantClimateImpactService>();
+builder.Services.AddScoped<IPlantService, PlantService>();
 
 builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
 
@@ -58,7 +61,6 @@ var app = builder.Build();
 
 app.UseHttpsRedirection();
 app.UseCors("Angular");
-
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
