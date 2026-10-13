@@ -4,7 +4,7 @@ using BotanIA.Domain.Entities;
 
 namespace BotanIA.Application.Tests;
 
-public sealed class WeatherServiceTests
+public sealed class WeatherServiceTests_ImplementAI
 {
     [Fact]
     public async Task GetByLocationIdAsync_MapsLocationAndBuildsDailyForecast()
