@@ -29,6 +29,8 @@ public sealed class LmStudioPlantImageAnalyzer(
         string contentType,
         string? suggestedName,
         CancellationToken cancellationToken)
+        // Usamos 360 tokens máximos para la identificación rápida: suficiente para el sistema + prompt de usuario
+        // y la respuesta JSON compacta esperada. Mantener este límite ayuda a reducir latencia y coste.
         => AnalyzeCoreAsync(image, contentType, suggestedName, Prompt, 360, cancellationToken);
 
     public Task<PlantIdentificationResult> AnalyzeDetailedAsync(
@@ -36,6 +38,8 @@ public sealed class LmStudioPlantImageAnalyzer(
         string contentType,
         string? suggestedName,
         CancellationToken cancellationToken)
+        // Usamos 1200 tokens máximos para el análisis detallado: permite respuestas más largas y
+        // razonamientos adicionales sobre rasgos visuales sin truncar el JSON esperado.
         => AnalyzeCoreAsync(image, contentType, suggestedName, DetailedIdentificationPrompt, 1200, cancellationToken);
 
     private async Task<PlantIdentificationResult> AnalyzeCoreAsync(
