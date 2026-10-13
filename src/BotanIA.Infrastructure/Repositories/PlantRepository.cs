@@ -32,6 +32,7 @@ public sealed class PlantRepository : IPlantRepository
                 plant.Name,
                 s != null ? s.CommonName : null,
                 s != null ? s.ScientificName : null,
+                s != null ? s.Category : null,
                 l != null ? l.Name : null,
                 plant.LifecycleStage,
                 plant.Environment,

@@ -1,15 +1,31 @@
 using BotanIA.Application.Interfaces;
+using BotanIA.Application.Locations;
+using BotanIA.Domain.Entities;
 
 namespace BotanIA.Application.Plants;
 
 public sealed class PlantService : IPlantService
 {
     private readonly IPlantRepository _plantRepository;
+    private readonly ISpeciesRepository _speciesRepository;
+    private readonly ILocationRepository _locationRepository;
+    private readonly IPlantPhotoRepository _plantPhotoRepository;
+    private readonly IPlantPhotoStorage _plantPhotoStorage;
     private readonly IUnitOfWork _unitOfWork;
 
-    public PlantService(IPlantRepository plantRepository, IUnitOfWork unitOfWork)
+    public PlantService(
+        IPlantRepository plantRepository,
+        ISpeciesRepository speciesRepository,
+        ILocationRepository locationRepository,
+        IPlantPhotoRepository plantPhotoRepository,
+        IPlantPhotoStorage plantPhotoStorage,
+        IUnitOfWork unitOfWork)
     {
         _plantRepository = plantRepository;
+        _speciesRepository = speciesRepository;
+        _locationRepository = locationRepository;
+        _plantPhotoRepository = plantPhotoRepository;
+        _plantPhotoStorage = plantPhotoStorage;
         _unitOfWork = unitOfWork;
     }
 
@@ -28,67 +44,102 @@ public sealed class PlantService : IPlantService
         return _plantRepository.GetDetailByIdAsync(plantId, userId, cancellationToken);
     }
 
-    public Task<IReadOnlyList<PlantCatalogItemDto>> GetCatalogAsync(
-        Guid userId,
+    public async Task<PlantDetailDto> CreatePlantAsync(
+        CreatePlantCommand command,
         CancellationToken cancellationToken = default)
     {
-        return _plantRepository.GetCatalogByUserIdAsync(userId, cancellationToken);
-    }
+        var scientificName = string.IsNullOrWhiteSpace(command.ScientificName)
+            ? null
+            : command.ScientificName.Trim();
+        var species = scientificName is null
+            ? null
+            : await _speciesRepository.GetByScientificNameAsync(scientificName, cancellationToken);
 
-    public async Task<object?> GetSheetByIdAsync(
-        Guid plantId,
-        Guid userId,
-        CancellationToken cancellationToken = default)
-    {
-        var stage = await _plantRepository.GetLifecycleStageAsync(plantId, userId, cancellationToken);
-        if (stage is null)
+        if (species is null)
         {
-            return null;
+            species = new Species
+            {
+                ScientificName = scientificName,
+                CommonName = command.CommonName.Trim(),
+                Category = command.Category?.Trim(),
+                UpdatedAt = DateTimeOffset.UtcNow
+            };
+            await _speciesRepository.AddAsync(species, cancellationToken);
         }
 
-        if (string.Equals(stage, "seed", StringComparison.OrdinalIgnoreCase))
+        Guid? locationId = null;
+        if (!string.IsNullOrWhiteSpace(command.LocationName))
         {
-            return await _plantRepository.GetSeedSheetByIdAsync(plantId, userId, cancellationToken);
+            var locationName = command.LocationName.Trim();
+            var location = await _locationRepository.GetByOwnerAndNameAsync(
+                command.OwnerUserId,
+                locationName,
+                cancellationToken);
+            if (location is null)
+            {
+                location = new Location
+                {
+                    OwnerUserId = command.OwnerUserId,
+                    Name = locationName,
+                    CountryCode = "AR",
+                    TimeZone = "America/Argentina/Buenos_Aires"
+                };
+                await _locationRepository.AddAsync(location, cancellationToken);
+            }
+
+            locationId = location.Id;
         }
 
-        return await _plantRepository.GetPlantSheetByIdAsync(plantId, userId, cancellationToken);
-    }
-
-    public Task<PlantSheetDataDto?> GetPlantSheetByIdAsync(
-        Guid plantId,
-        Guid userId,
-        CancellationToken cancellationToken = default)
-    {
-        return _plantRepository.GetPlantSheetByIdAsync(plantId, userId, cancellationToken);
-    }
-
-    public Task<SeedSheetDataDto?> GetSeedSheetByIdAsync(
-        Guid plantId,
-        Guid userId,
-        CancellationToken cancellationToken = default)
-    {
-        return _plantRepository.GetSeedSheetByIdAsync(plantId, userId, cancellationToken);
-    }
-
-    public async Task<PlantCatalogItemDto?> ConvertSeedToPlantAsync(
-        Guid seedId,
-        Guid userId,
-        CancellationToken cancellationToken = default)
-    {
-        var plant = await _plantRepository.GetByIdAsync(seedId, cancellationToken);
-        if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != userId)
+        var plant = new Plant
         {
-            return null;
-        }
+            OwnerUserId = command.OwnerUserId,
+            SpeciesId = species?.Id,
+            LocationId = locationId,
+            Name = command.Name.Trim(),
+            LifecycleStage = command.LifecycleStage,
+            Environment = command.Environment,
+            PotType = command.PotType,
+            PotVolumeLiters = command.PotVolumeLiters,
+            AcquiredAt = command.AcquiredAt,
+            Notes = command.Notes?.Trim(),
+            UpdatedAt = DateTimeOffset.UtcNow,
+        };
 
-        if (string.Equals(plant.LifecycleStage, "seed", StringComparison.OrdinalIgnoreCase))
+        string? storageKey = null;
+        try
         {
-            plant.LifecycleStage = "seedling";
-            plant.UpdatedAt = DateTimeOffset.UtcNow;
+            if (command.Photo is not null && command.PhotoContentType is not null)
+            {
+                storageKey = await _plantPhotoStorage.SaveAsync(
+                    command.Photo,
+                    command.PhotoContentType,
+                    cancellationToken);
+                await _plantPhotoRepository.AddAsync(new PlantPhoto
+                {
+                    PlantId = plant.Id,
+                    StorageKey = storageKey,
+                    Kind = "profile",
+                    AltText = command.CommonName.Trim()
+                }, cancellationToken);
+            }
+
+            await _plantRepository.AddAsync(plant, cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
+        catch
+        {
+            if (storageKey is not null)
+            {
+                await _plantPhotoStorage.DeleteAsync(storageKey, CancellationToken.None);
+            }
 
-        return await _plantRepository.GetCatalogItemByIdAsync(seedId, userId, cancellationToken);
+            throw;
+        }
+
+        return await _plantRepository.GetDetailByIdAsync(
+                plant.Id,
+                command.OwnerUserId,
+                cancellationToken)
+            ?? throw new InvalidOperationException("La planta guardada no pudo recuperarse.");
     }
 }
-

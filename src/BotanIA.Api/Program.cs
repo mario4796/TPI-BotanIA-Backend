@@ -18,7 +18,10 @@ var openWeatherOptions = builder.Configuration
     .Get<OpenWeatherOptions>() ?? new OpenWeatherOptions();
 
 builder.Services.AddControllers();
-builder.Services.AddInfrastructure(connectionString, openWeatherOptions);
+builder.Services.AddInfrastructure(
+    connectionString,
+    openWeatherOptions,
+    Path.Combine(builder.Environment.ContentRootPath, "uploads", "plants"));
 builder.Services.AddScoped<IWeatherService, WeatherService>();
 
 builder.Services.AddScoped<IAuthService, AuthService>();

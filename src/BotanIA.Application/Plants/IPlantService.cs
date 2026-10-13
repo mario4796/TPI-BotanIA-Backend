@@ -4,10 +4,5 @@ public interface IPlantService
 {
     Task<IReadOnlyList<PlantSummaryDto>> GetMyPlantsAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<PlantDetailDto?> GetPlantDetailAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default);
-    Task<IReadOnlyList<PlantCatalogItemDto>> GetCatalogAsync(Guid userId, CancellationToken cancellationToken = default);
-    Task<object?> GetSheetByIdAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default);
-    Task<PlantSheetDataDto?> GetPlantSheetByIdAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default);
-    Task<SeedSheetDataDto?> GetSeedSheetByIdAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default);
-    Task<PlantCatalogItemDto?> ConvertSeedToPlantAsync(Guid seedId, Guid userId, CancellationToken cancellationToken = default);
+    Task<PlantDetailDto> CreatePlantAsync(CreatePlantCommand command, CancellationToken cancellationToken = default);
 }
-
