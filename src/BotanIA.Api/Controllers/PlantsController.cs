@@ -71,6 +71,28 @@ public class PlantsController(
         return Ok(seed);
     }
 
+    [HttpPost("seeds/{id:guid}/convert")]
+    [ProducesResponseType<PlantCatalogItemDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PlantCatalogItemDto>> ConvertSeedToPlant(
+        Guid id,
+        [FromQuery] Guid? userId,
+        CancellationToken cancellationToken)
+    {
+        var targetUserId = userId ?? Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var convertedPlant = await plantService.ConvertSeedToPlantAsync(id, targetUserId, cancellationToken);
+        if (convertedPlant is null)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Title = "Semilla no encontrada",
+                Detail = $"No se encontró la semilla con ID '{id}' para este usuario."
+            });
+        }
+
+        return Ok(convertedPlant);
+    }
+
     [HttpPost("analyze")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxImageSizeBytes + 64 * 1024)]

@@ -179,6 +179,67 @@ public sealed class PlantRepository : IPlantRepository
         )).ToList();
     }
 
+    public async Task<PlantCatalogItemDto?> GetCatalogItemByIdAsync(
+        Guid plantId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var item = await (
+            from plant in _db.Plants
+            where plant.Id == plantId && plant.OwnerUserId == userId && plant.ArchivedAt == null
+            join species in _db.Species on plant.SpeciesId equals species.Id into speciesGroup
+            from s in speciesGroup.DefaultIfEmpty()
+            join loc in _db.Locations on plant.LocationId equals loc.Id into locGroup
+            from l in locGroup.DefaultIfEmpty()
+            select new
+            {
+                Plant = plant,
+                Species = s,
+                Location = l,
+                Photo = _db.PlantPhotos
+                    .Where(photo => photo.PlantId == plant.Id)
+                    .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
+                    .FirstOrDefault(),
+                Health = _db.HealthAssessments
+                    .Where(h => h.PlantId == plant.Id)
+                    .OrderByDescending(h => h.AssessedAt)
+                    .Select(h => h.HealthStatus)
+                    .FirstOrDefault(),
+                NextWateringDate = _db.PlantTasks
+                    .Where(t => t.PlantId == plant.Id && t.Status == "pending" && t.ActionType == "water")
+                    .OrderBy(t => t.DueAt)
+                    .Select(t => t.DueAt)
+                    .FirstOrDefault(),
+                MoistureReading = (
+                    from a in _db.DevicePlantAssignments
+                    where a.PlantId == plant.Id && a.UnassignedAt == null
+                    join sensor in _db.DeviceSensors on a.DeviceId equals sensor.DeviceId
+                    where sensor.MeasurementType == "soil_moisture"
+                    join reading in _db.SensorReadings on sensor.Id equals reading.DeviceSensorId
+                    orderby reading.ObservedAt descending
+                    select (decimal?)reading.Value
+                ).FirstOrDefault()
+            }
+        ).FirstOrDefaultAsync(cancellationToken);
+
+        if (item is null) return null;
+
+        return new PlantCatalogItemDto(
+            Id: item.Plant.Id,
+            Name: item.Plant.Name,
+            ScientificName: item.Species?.ScientificName ?? item.Species?.CommonName ?? item.Plant.Name,
+            Location: item.Location?.Name ?? "General",
+            Status: MapHealthStatus(item.Health),
+            Moisture: item.MoistureReading,
+            NextWatering: item.NextWateringDate.HasValue
+                ? item.NextWateringDate.Value.ToString("dd/MM/yyyy")
+                : "En 2 días",
+            Category: MapCategory(item.Species?.Category),
+            Image: item.Photo?.StorageKey ?? "demo/plants/default.jpg",
+            Alt: item.Photo?.AltText ?? item.Plant.Name
+        );
+    }
+
     public async Task<SeedSheetDataDto?> GetSeedSheetByIdAsync(
         Guid plantId,
         Guid userId,

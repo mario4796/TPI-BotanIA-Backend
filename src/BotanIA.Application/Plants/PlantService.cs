@@ -1,12 +1,16 @@
+using BotanIA.Application.Interfaces;
+
 namespace BotanIA.Application.Plants;
 
 public sealed class PlantService : IPlantService
 {
     private readonly IPlantRepository _plantRepository;
+    private readonly IUnitOfWork _unitOfWork;
 
-    public PlantService(IPlantRepository plantRepository)
+    public PlantService(IPlantRepository plantRepository, IUnitOfWork unitOfWork)
     {
         _plantRepository = plantRepository;
+        _unitOfWork = unitOfWork;
     }
 
     public Task<IReadOnlyList<PlantSummaryDto>> GetMyPlantsAsync(
@@ -64,6 +68,27 @@ public sealed class PlantService : IPlantService
         CancellationToken cancellationToken = default)
     {
         return _plantRepository.GetSeedSheetByIdAsync(plantId, userId, cancellationToken);
+    }
+
+    public async Task<PlantCatalogItemDto?> ConvertSeedToPlantAsync(
+        Guid seedId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var plant = await _plantRepository.GetByIdAsync(seedId, cancellationToken);
+        if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != userId)
+        {
+            return null;
+        }
+
+        if (string.Equals(plant.LifecycleStage, "seed", StringComparison.OrdinalIgnoreCase))
+        {
+            plant.LifecycleStage = "seedling";
+            plant.UpdatedAt = DateTimeOffset.UtcNow;
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        return await _plantRepository.GetCatalogItemByIdAsync(seedId, userId, cancellationToken);
     }
 }
 
