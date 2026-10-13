@@ -13,6 +13,12 @@ public sealed record PlantIdentificationResult
     [JsonPropertyName("advertencias")]
     public string[] Advertencias { get; init; } = [];
 
+    [JsonPropertyName("habito")]
+    public string? Habito { get; init; }
+
+    [JsonPropertyName("diagnosticoVisual")]
+    public string? DiagnosticoVisual { get; init; }
+
     [JsonPropertyName("fichaPlanta")]
     public PlantCareSheet? FichaPlanta { get; init; }
 }

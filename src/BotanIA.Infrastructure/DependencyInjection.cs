@@ -21,7 +21,8 @@ public static class DependencyInjection
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
         string connectionString,
-        OpenWeatherOptions openWeatherOptions)
+        OpenWeatherOptions openWeatherOptions,
+        string plantPhotoStoragePath)
     {
         services.AddDbContext<BotanIADbContext>(options =>
             options.UseNpgsql(connectionString)
@@ -33,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<ISpeciesRepository, SpeciesRepository>();
         services.AddScoped<IPlantRepository, PlantRepository>();
         services.AddScoped<IPlantPhotoRepository, PlantPhotoRepository>();
+        services.AddSingleton<IPlantPhotoStorage>(new LocalPlantPhotoStorage(plantPhotoStoragePath));
         services.AddScoped<ICareEventRepository, CareEventRepository>();
         services.AddScoped<IPlantTaskRepository, PlantTaskRepository>();
         services.AddScoped<IDeviceRepository, DeviceRepository>();

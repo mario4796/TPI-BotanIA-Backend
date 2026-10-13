@@ -115,6 +115,16 @@ public sealed class WeatherServiceTests
         public Task<Location?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(location?.Id == id ? location : null);
 
+        public Task<Location?> GetByOwnerAndNameAsync(
+            Guid ownerUserId,
+            string name,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(
+                location?.OwnerUserId == ownerUserId
+                && string.Equals(location.Name, name, StringComparison.OrdinalIgnoreCase)
+                    ? location
+                    : null);
+
         public Task AddAsync(Location newLocation, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
     }
