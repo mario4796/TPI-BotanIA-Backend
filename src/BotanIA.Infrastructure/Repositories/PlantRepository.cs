@@ -271,8 +271,7 @@ public sealed class PlantRepository : IPlantRepository
 
         if (plantData is null) return null;
 
-        // pendiente de update bd: plant.placement y plant.seed_quantity
-        const string UbicacionMock = "";
+        // pendiente de update bd: plant.seed_quantity
         const int CantidadMock = 1;
 
         return new SeedSheetDataDto(
@@ -284,7 +283,7 @@ public sealed class PlantRepository : IPlantRepository
             ImageUrl: "/plants/seedling.png",
             FechaSiembra: plantData.Plant.AcquiredAt?.ToString("yyyy-MM-dd")
                           ?? plantData.Plant.CreatedAt.ToString("yyyy-MM-dd"),
-            Ubicacion: UbicacionMock,
+            Ubicacion: plantData.Location?.Name ?? "General",
             DiasEstimadosGerminacion: 14,
             RegadaHoy: plantData.RegadaHoy,
             Notas: plantData.Plant.Notes ?? "",
