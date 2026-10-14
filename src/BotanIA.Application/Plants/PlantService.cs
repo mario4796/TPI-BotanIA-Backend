@@ -12,9 +12,6 @@ public sealed class PlantService : IPlantService
     private readonly IPlantPhotoRepository _plantPhotoRepository;
     private readonly IPlantPhotoStorage _plantPhotoStorage;
     private readonly IUnitOfWork _unitOfWork;
-    private static readonly Guid SeedGeographicLocationId =
-        Guid.Parse("10000000-0000-0000-0000-000000000001");
-
     public PlantService(
         IPlantRepository plantRepository,
         ISpeciesRepository speciesRepository,
@@ -212,13 +209,21 @@ public sealed class PlantService : IPlantService
         CreateSeedCommand command,
         CancellationToken cancellationToken = default)
     {
-        var geographicLocation = await _locationRepository.GetByIdAsync(
-            SeedGeographicLocationId,
+        var locationName = command.LocationName.Trim();
+        var location = await _locationRepository.GetByOwnerAndNameAsync(
+            command.OwnerUserId,
+            locationName,
             cancellationToken);
-        if (geographicLocation is null)
+        if (location is null)
         {
-            throw new InvalidOperationException(
-                "No existe la ubicación geográfica 10000000-0000-0000-0000-000000000001.");
+            location = new Location
+            {
+                OwnerUserId = command.OwnerUserId,
+                Name = locationName,
+                CountryCode = "AR",
+                TimeZone = "America/Argentina/Buenos_Aires"
+            };
+            await _locationRepository.AddAsync(location, cancellationToken);
         }
 
         var scientificName = NormalizeUnidentified(command.ScientificName);
@@ -241,7 +246,7 @@ public sealed class PlantService : IPlantService
         {
             OwnerUserId = command.OwnerUserId,
             SpeciesId = species.Id,
-            LocationId = SeedGeographicLocationId,
+            LocationId = location.Id,
             Name = command.CommonName.Trim(),
             LifecycleStage = "seed",
             Environment = command.Environment,
@@ -249,7 +254,6 @@ public sealed class PlantService : IPlantService
             AcquiredAt = command.AcquiredAt ?? DateOnly.FromDateTime(DateTime.UtcNow),
             Notes = string.IsNullOrWhiteSpace(command.Notes) ? null : command.Notes.Trim(),
             UpdatedAt = DateTimeOffset.UtcNow
-            // pendiente de update bd: command.LocationName -> plant.placement
             // pendiente de update bd: command.Quantity -> plant.seed_quantity
         };
 
@@ -259,7 +263,7 @@ public sealed class PlantService : IPlantService
         return ToSeedSheet(
             plant,
             species.ScientificName,
-            command.LocationName.Trim(),
+            location.Name,
             command.Quantity,
             regadaHoy: false);
     }
