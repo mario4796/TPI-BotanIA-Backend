@@ -1,9 +1,12 @@
+using System.Text.Json.Serialization;
+
 namespace BotanIA.Application.Plants;
 
 public record SeedSheetDataDto(
     Guid Id,
     string Nombre,
     string NombreCientifico,
+    [property: JsonPropertyName("imagenUrl")]
     string ImageUrl,
     string FechaSiembra,
     string Ubicacion,

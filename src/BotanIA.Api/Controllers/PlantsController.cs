@@ -387,4 +387,94 @@ public class PlantsController(
         public string? LocationName { get; set; }
         public IFormFile? Photo { get; set; }
     }
+    
+    [HttpPost("seeds")]
+    [ProducesResponseType<SeedSheetDataDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<SeedSheetDataDto>> CreateSeed(
+        [FromBody] CreateSeedRequest request,
+        CancellationToken cancellationToken)
+    {
+        var commonName = request.CommonName?.Trim();
+        if (string.IsNullOrWhiteSpace(commonName))
+        {
+            commonName = "Semilla sin identificar";
+        }
+
+        var locationName = request.LocationName?.Trim();
+        if (string.IsNullOrWhiteSpace(locationName))
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Falta el ambiente.",
+                Detail = "Indicá el ambiente o la ubicación de la semilla."
+            });
+        }
+
+        if (commonName.Length > 200 || request.ScientificName?.Length > 200 || locationName.Length > 200)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Un texto es demasiado largo.",
+                Detail = "Los nombres no pueden superar los 200 caracteres."
+            });
+        }
+
+        if (request.Environment is not ("indoor" or "outdoor" or "covered"))
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "El entorno no es válido.",
+                Detail = "Elegí interior, semicubierto o exterior."
+            });
+        }
+
+        if (request.Quantity < 1)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "La cantidad no es válida.",
+                Detail = "La cantidad de semillas tiene que ser al menos 1."
+            });
+        }
+
+        try
+        {
+            var created = await plantService.CreateSeedAsync(
+                new CreateSeedCommand(
+                    GetCurrentUserId(),
+                    commonName,
+                    request.ScientificName,
+                    locationName,
+                    request.Environment,
+                    request.PotType,
+                    request.AcquiredAt,
+                    request.Notes,
+                    request.Quantity),
+                cancellationToken);
+
+            return CreatedAtAction(nameof(GetSeedSheet), new { id = created.Id }, created);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "No se pudo guardar la semilla.",
+                Detail = exception.Message
+            });
+        }
+    }
+
+    public sealed class CreateSeedRequest
+    {
+        public string? CommonName { get; set; }
+        public string? ScientificName { get; set; }
+        public string? LocationName { get; set; }
+        public string? Environment { get; set; }
+        public string? PotType { get; set; }
+        public string? ImageUrl { get; set; }
+        public DateOnly? AcquiredAt { get; set; }
+        public string? Notes { get; set; }
+        public int Quantity { get; set; } = 1;
+    }
 }

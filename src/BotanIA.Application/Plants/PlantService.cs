@@ -12,6 +12,8 @@ public sealed class PlantService : IPlantService
     private readonly IPlantPhotoRepository _plantPhotoRepository;
     private readonly IPlantPhotoStorage _plantPhotoStorage;
     private readonly IUnitOfWork _unitOfWork;
+    private static readonly Guid SeedGeographicLocationId =
+        Guid.Parse("10000000-0000-0000-0000-000000000001");
 
     public PlantService(
         IPlantRepository plantRepository,
@@ -204,5 +206,95 @@ public sealed class PlantService : IPlantService
         }
 
         return await _plantRepository.GetCatalogItemByIdAsync(seedId, userId, cancellationToken);
+    }
+
+    public async Task<SeedSheetDataDto> CreateSeedAsync(
+        CreateSeedCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        var geographicLocation = await _locationRepository.GetByIdAsync(
+            SeedGeographicLocationId,
+            cancellationToken);
+        if (geographicLocation is null)
+        {
+            throw new InvalidOperationException(
+                "No existe la ubicación geográfica 10000000-0000-0000-0000-000000000001.");
+        }
+
+        var scientificName = NormalizeUnidentified(command.ScientificName);
+        var species = scientificName is null
+            ? null
+            : await _speciesRepository.GetByScientificNameAsync(scientificName, cancellationToken);
+
+        if (species is null)
+        {
+            species = new Species
+            {
+                ScientificName = scientificName,
+                CommonName = command.CommonName.Trim(),
+                UpdatedAt = DateTimeOffset.UtcNow
+            };
+            await _speciesRepository.AddAsync(species, cancellationToken);
+        }
+
+        var plant = new Plant
+        {
+            OwnerUserId = command.OwnerUserId,
+            SpeciesId = species.Id,
+            LocationId = SeedGeographicLocationId,
+            Name = command.CommonName.Trim(),
+            LifecycleStage = "seed",
+            Environment = command.Environment,
+            PotType = string.IsNullOrWhiteSpace(command.PotType) ? null : command.PotType.Trim(),
+            AcquiredAt = command.AcquiredAt ?? DateOnly.FromDateTime(DateTime.UtcNow),
+            Notes = string.IsNullOrWhiteSpace(command.Notes) ? null : command.Notes.Trim(),
+            UpdatedAt = DateTimeOffset.UtcNow
+            // pendiente de update bd: command.LocationName -> plant.placement
+            // pendiente de update bd: command.Quantity -> plant.seed_quantity
+        };
+
+        await _plantRepository.AddAsync(plant, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return ToSeedSheet(
+            plant,
+            species.ScientificName,
+            command.LocationName.Trim(),
+            command.Quantity,
+            regadaHoy: false);
+    }
+
+    private static string? NormalizeUnidentified(string? scientificName)
+    {
+        var value = scientificName?.Trim();
+        if (string.IsNullOrWhiteSpace(value) ||
+            value.Equals("Sin identificar", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return value;
+    }
+
+    private static SeedSheetDataDto ToSeedSheet(
+        Plant plant,
+        string? scientificName,
+        string ubicacion,
+        int cantidad,
+        bool regadaHoy)
+    {
+        return new SeedSheetDataDto(
+            plant.Id,
+            plant.Name,
+            scientificName ?? "Sin identificar",
+            "/plants/seedling.png",
+            (plant.AcquiredAt ?? DateOnly.FromDateTime(plant.CreatedAt.UtcDateTime)).ToString("yyyy-MM-dd"),
+            ubicacion,
+            14,
+            regadaHoy,
+            plant.Notes ?? "",
+            cantidad,
+            plant.Environment,
+            plant.PotType);
     }
 }
