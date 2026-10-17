@@ -3,7 +3,7 @@ using BotanIA.Domain.Entities;
 using BotanIA.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
-namespace BotanIA.Infrastructure.Repositories;
+namespace BotanIA.Infrastructure.Repositories.SensorReadings;
 
 public sealed class SensorReadingRepository : ISensorReadingRepository
 {
