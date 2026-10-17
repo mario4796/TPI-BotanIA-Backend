@@ -3,7 +3,7 @@ using BotanIA.Domain.Entities;
 using BotanIA.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
-namespace BotanIA.Infrastructure.Repositories;
+namespace BotanIA.Infrastructure.Repositories.Guidance;
 
 public sealed class AiRunRepository : IAiRunRepository
 {
