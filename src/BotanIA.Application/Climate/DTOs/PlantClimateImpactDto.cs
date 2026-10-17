@@ -1,0 +1,21 @@
+namespace BotanIA.Application.Climate.DTOs;
+
+public sealed record PlantClimateImpactDto(
+    Guid PlantId,
+    string PlantName,
+    string? SpeciesCommonName,
+    string? SpeciesScientificName,
+    string? LocationName,
+    string? Environment,
+    string Priority,
+    string Title,
+    string Reason,
+    string Action);
+
+public sealed record PlantClimateCandidateDto(
+    Guid PlantId,
+    string PlantName,
+    string? SpeciesCommonName,
+    string? SpeciesScientificName,
+    string? LocationName,
+    string? Environment);
