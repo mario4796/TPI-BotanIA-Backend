@@ -6,6 +6,7 @@ using BotanIA.Infrastructure.Climate;
 using BotanIA.Infrastructure.PlantAnalysis;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -18,6 +19,26 @@ var openWeatherOptions = builder.Configuration
     .Get<OpenWeatherOptions>() ?? new OpenWeatherOptions();
 
 builder.Services.AddControllers();
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "BotanIA API",
+        Version = "v1",
+        Description = "API para autenticación, gestión de plantas y consulta de información climática."
+    });
+    options.AddSecurityDefinition("botania.auth", new OpenApiSecurityScheme
+    {
+        Type = SecuritySchemeType.ApiKey,
+        In = ParameterLocation.Cookie,
+        Name = "botania.auth",
+        Description = "Cookie HttpOnly creada por POST /api/accounts/login. Swagger UI la envía automáticamente después de un login exitoso."
+    });
+
+    var xmlDocumentation = Path.Combine(AppContext.BaseDirectory, "BotanIA.Api.xml");
+    options.IncludeXmlComments(xmlDocumentation);
+});
 builder.Services.AddInfrastructure(
     connectionString,
     openWeatherOptions,
@@ -73,6 +94,17 @@ builder.Services.AddCors(options =>
 });
 
 var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    app.UseSwagger();
+    app.UseSwaggerUI(options =>
+    {
+        options.SwaggerEndpoint("/swagger/v1/swagger.json", "BotanIA API v1");
+        options.DocumentTitle = "BotanIA API";
+        options.DisplayRequestDuration();
+    });
+}
 
 app.UseHttpsRedirection();
 app.UseCors("Angular");

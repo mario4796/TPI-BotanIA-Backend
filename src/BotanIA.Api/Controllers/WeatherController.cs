@@ -18,6 +18,7 @@ public class WeatherController : ControllerBase
         _plantClimateImpactService = plantClimateImpactService;
     }
 
+    /// <summary>Obtiene el clima actual para una ubicación registrada.</summary>
     [HttpGet("locations/{locationId:guid}")]
     [ProducesResponseType<WeatherDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -59,6 +60,7 @@ public class WeatherController : ControllerBase
         }
     }
 
+    /// <summary>Obtiene el impacto del clima actual sobre las plantas de una ubicación.</summary>
     [HttpGet("locations/{locationId:guid}/plant-impacts")]
     [ProducesResponseType<IReadOnlyList<PlantClimateImpactDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

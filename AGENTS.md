@@ -21,6 +21,7 @@ Features en Application: `Users`, `Auth`, `Locations`, `Plants`, `Devices`, `Sen
 - CORS debe mantener origenes explicitos y `AllowCredentials`; nunca combinar credenciales con origenes abiertos.
 - No volver a devolver el JWT en respuestas HTTP ni guardarlo en `localStorage` o `sessionStorage`.
 - En produccion, revisar proteccion CSRF si algun despliegue necesita relajar `SameSite=Strict`.
+- Swagger/OpenAPI se expone solamente en Development bajo `/swagger`; documenta la autenticacion mediante la cookie HttpOnly `botania.auth`.
 
 ## Estado de integraciones
 
