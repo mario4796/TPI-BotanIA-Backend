@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -17,6 +17,16 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="BotanIA.Application.Auth.DTOs" />
+    <Using Include="BotanIA.Application.Auth.Interfaces" />
+    <Using Include="BotanIA.Application.Climate.DTOs" />
+    <Using Include="BotanIA.Application.Climate.Interfaces" />
+    <Using Include="BotanIA.Application.Devices.Interfaces" />
+    <Using Include="BotanIA.Application.Guidance.Interfaces" />
+    <Using Include="BotanIA.Application.Plants.Commands" />
+    <Using Include="BotanIA.Application.Plants.DTOs" />
+    <Using Include="BotanIA.Application.Plants.Interfaces" />
+    <Using Include="BotanIA.Application.Users.Interfaces" />
   </ItemGroup>
 
   <ItemGroup>
