@@ -22,4 +22,22 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
   </ItemGroup>
+  <ItemGroup>
+    <Using Include="BotanIA.Application.Auth.DTOs" />
+    <Using Include="BotanIA.Application.Auth.Interfaces" />
+    <Using Include="BotanIA.Application.Climate.DTOs" />
+    <Using Include="BotanIA.Application.Climate.Interfaces" />
+    <Using Include="BotanIA.Application.Devices.Interfaces" />
+    <Using Include="BotanIA.Application.Guidance.Interfaces" />
+    <Using Include="BotanIA.Application.Plants.Commands" />
+    <Using Include="BotanIA.Application.Plants.DTOs" />
+    <Using Include="BotanIA.Application.Plants.Interfaces" />
+    <Using Include="BotanIA.Application.Users.Interfaces" />
+    <Using Include="BotanIA.Infrastructure.Repositories.Plants" />
+    <Using Include="BotanIA.Infrastructure.Repositories.Devices" />
+    <Using Include="BotanIA.Infrastructure.Repositories.Guidance" />
+    <Using Include="BotanIA.Infrastructure.Repositories.Users" />
+    <Using Include="BotanIA.Infrastructure.Repositories.Locations" />
+    <Using Include="BotanIA.Infrastructure.Repositories.SensorReadings" />
+  </ItemGroup>
 </Project>

@@ -1,0 +1,18 @@
+namespace BotanIA.Application.Plants.Commands;
+
+public sealed record CreatePlantCommand(
+    Guid OwnerUserId,
+    string Name,
+    string CommonName,
+    string? ScientificName,
+    string? Category,
+    string LifecycleStage,
+    string? Environment,
+    string? PotType,
+    decimal? PotVolumeLiters,
+    DateOnly? AcquiredAt,
+    string? Notes,
+    string? LocationName,
+    Stream? Photo,
+    string? PhotoContentType
+);
