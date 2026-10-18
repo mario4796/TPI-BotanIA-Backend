@@ -10,6 +10,7 @@ namespace BotanIA.Api.Controllers;
 [Authorize]
 [ApiController]
 [Route("api/[controller]")]
+[ProducesResponseType(StatusCodes.Status401Unauthorized)]
 public class PlantsController(
     IPlantService plantService,
     IPlantImageAnalyzer plantImageAnalyzer,
@@ -35,6 +36,7 @@ public class PlantsController(
         return userId;
     }
 
+    /// <summary>Obtiene el catálogo de plantas y semillas del usuario autenticado.</summary>
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<PlantCatalogItemDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<PlantCatalogItemDto>>> GetCatalog(
@@ -45,6 +47,7 @@ public class PlantsController(
         return Ok(plants);
     }
 
+    /// <summary>Obtiene la ficha de una planta o semilla por su identificador.</summary>
     [HttpGet("{id:guid}")]
     [ProducesResponseType<PlantSheetDataDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<SeedSheetDataDto>(StatusCodes.Status200OK)]
@@ -67,6 +70,7 @@ public class PlantsController(
         return Ok(sheet);
     }
 
+    /// <summary>Obtiene la ficha de una semilla.</summary>
     [HttpGet("{id:guid}/seed")]
     [ProducesResponseType<SeedSheetDataDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -88,6 +92,7 @@ public class PlantsController(
         return Ok(seed);
     }
 
+    /// <summary>Convierte una semilla registrada en una planta.</summary>
     [HttpPost("seeds/{id:guid}/convert")]
     [ProducesResponseType<PlantCatalogItemDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -109,6 +114,7 @@ public class PlantsController(
         return Ok(convertedPlant);
     }
 
+    /// <summary>Obtiene un resumen de las plantas del usuario autenticado.</summary>
     [HttpGet("summaries")]
     [ProducesResponseType<IReadOnlyList<PlantSummaryDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<PlantSummaryDto>>> GetMyPlants(
@@ -119,6 +125,7 @@ public class PlantsController(
         return Ok(plants);
     }
 
+    /// <summary>Obtiene el detalle completo de una planta.</summary>
     [HttpGet("{id:guid}/detail")]
     [ProducesResponseType<PlantDetailDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -140,6 +147,7 @@ public class PlantsController(
         return Ok(plant);
     }
 
+    /// <summary>Crea una planta, opcionalmente con una fotografía.</summary>
     [HttpPost]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(MaxImageSizeBytes + 128 * 1024)]
@@ -214,6 +222,7 @@ public class PlantsController(
         return CreatedAtAction(nameof(GetPlantDetail), new { id = createdPlant.Id }, createdPlant);
     }
 
+    /// <summary>Descarga una fotografía almacenada de una planta.</summary>
     [AllowAnonymous]
     [HttpGet("photos/{storageKey}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -242,6 +251,7 @@ public class PlantsController(
         }
     }
 
+    /// <summary>Identifica una planta a partir de una imagen.</summary>
     [AllowAnonymous]
     [HttpPost("analyze")]
     [Consumes("multipart/form-data")]
@@ -253,13 +263,13 @@ public class PlantsController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status504GatewayTimeout)]
     public async Task<IActionResult> Analyze(
-        [FromForm] IFormFile? photo,
-        [FromForm] string? suggestedName,
+        [FromForm] AnalyzePlantFormRequest request,
         CancellationToken cancellationToken)
     {
-        return await AnalyzeImage(photo, suggestedName, detailed: false, cancellationToken);
+        return await AnalyzeImage(request.Photo, request.SuggestedName, detailed: false, cancellationToken);
     }
 
+    /// <summary>Vuelve a identificar una planta realizando un análisis más detallado.</summary>
     [AllowAnonymous]
     [HttpPost("analyze/reidentify")]
     [Consumes("multipart/form-data")]
@@ -271,11 +281,10 @@ public class PlantsController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status504GatewayTimeout)]
     public async Task<IActionResult> Reidentify(
-        [FromForm] IFormFile? photo,
-        [FromForm] string? suggestedName,
+        [FromForm] AnalyzePlantFormRequest request,
         CancellationToken cancellationToken)
     {
-        return await AnalyzeImage(photo, suggestedName, detailed: true, cancellationToken);
+        return await AnalyzeImage(request.Photo, request.SuggestedName, detailed: true, cancellationToken);
     }
 
     private async Task<IActionResult> AnalyzeImage(
@@ -392,7 +401,14 @@ public class PlantsController(
         public string? LocationName { get; set; }
         public IFormFile? Photo { get; set; }
     }
+
+    public sealed class AnalyzePlantFormRequest
+    {
+        public IFormFile? Photo { get; set; }
+        public string? SuggestedName { get; set; }
+    }
     
+    /// <summary>Registra una nueva semilla para el usuario autenticado.</summary>
     [HttpPost("seeds")]
     [ProducesResponseType<SeedSheetDataDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]

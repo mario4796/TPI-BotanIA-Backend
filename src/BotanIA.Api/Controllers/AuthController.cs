@@ -20,7 +20,11 @@ public class AuthController : ControllerBase
         _environment = environment;
     }
 
+    /// <summary>Inicia sesión y guarda el JWT en una cookie HttpOnly.</summary>
     [HttpPost("login")]
+    [ProducesResponseType<AuthSessionDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Login(LoginRequestDto request, CancellationToken cancellationToken)
     {
         var response = await _authService.LoginAsync(request, cancellationToken);
@@ -34,7 +38,10 @@ public class AuthController : ControllerBase
         return Ok(new AuthSessionDto { User = response.User });
     }
 
+    /// <summary>Registra una cuenta de usuario.</summary>
     [HttpPost("register")]
+    [ProducesResponseType<AuthSessionDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Register(RegisterRequestDto request, CancellationToken cancellationToken)
     {
         try
@@ -48,8 +55,11 @@ public class AuthController : ControllerBase
         }
     }
 
+    /// <summary>Cierra la sesión y elimina la cookie de autenticación.</summary>
     [Authorize]
     [HttpPost("logout")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public IActionResult Logout()
     {
         Response.Cookies.Delete(AuthCookieName, CookieOptions());
