@@ -28,6 +28,44 @@ public sealed class PlantService : IPlantService
         _unitOfWork = unitOfWork;
     }
 
+    public async Task<bool> TransplantPlantAsync(
+        Guid plantId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
+        if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != userId)
+        {
+            return false;
+        }
+
+        if (!string.Equals(plant.LifecycleStage, "seedling", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("La planta no está en estado 'seedling'.");
+        }
+
+        // Verificación de antigüedad mínima (si se dispone de AcquiredAt)
+        const int MinDaysForTransplant = 14; // ajustar según requisitos
+        if (plant.AcquiredAt.HasValue)
+        {
+            var acquired = plant.AcquiredAt.Value;
+            var now = DateOnly.FromDateTime(DateTime.UtcNow);
+            var days = (now.ToDateTime(TimeOnly.MinValue) - acquired.ToDateTime(TimeOnly.MinValue)).TotalDays;
+           /* if (days < MinDaysForTransplant)
+            {
+                throw new InvalidOperationException($"La planta debe tener al menos {MinDaysForTransplant} días desde la siembra para trasplantar.");
+            }*/
+        }
+
+        // TODO: Verificar los tres hitos (si dispones de la información) -> comprobar en eventos, tareas o mediciones
+        // if (!CheckMilestones(plantId)) { throw new InvalidOperationException("No se han alcanzado los hitos necesarios para el trasplante."); }
+
+        plant.LifecycleStage = "mature";
+        plant.UpdatedAt = DateTimeOffset.UtcNow;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
     public Task<IReadOnlyList<PlantSummaryDto>> GetMyPlantsAsync(
         Guid userId,
         CancellationToken cancellationToken = default)

@@ -115,6 +115,41 @@ public class PlantsController(
         return Ok(convertedPlant);
     }
 
+    /// <summary>Marca una planta como trasplantada (seedling -> mature).</summary>
+    [HttpPost("{id:guid}/transplant")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Transplant(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        try
+        {
+            var ok = await plantService.TransplantPlantAsync(id, userId, cancellationToken);
+            if (!ok)
+            {
+                return NotFound(new ProblemDetails
+                {
+                    Title = "Planta no encontrada",
+                    Detail = $"No se encontró la planta con ID '{id}' para este usuario."
+                });
+            }
+
+            // Respuesta sin contenido; el frontend recargará la ficha con GET /api/plants/{id}
+            return NoContent();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "No se puede realizar el trasplante",
+                Detail = ex.Message
+            });
+        }
+    }
+
     /// <summary>Obtiene un resumen de las plantas del usuario autenticado.</summary>
     [HttpGet("summaries")]
     [ProducesResponseType<IReadOnlyList<PlantSummaryDto>>(StatusCodes.Status200OK)]
