@@ -51,10 +51,10 @@ public sealed class PlantService : IPlantService
             var acquired = plant.AcquiredAt.Value;
             var now = DateOnly.FromDateTime(DateTime.UtcNow);
             var days = (now.ToDateTime(TimeOnly.MinValue) - acquired.ToDateTime(TimeOnly.MinValue)).TotalDays;
-           /* if (days < MinDaysForTransplant)
+            if (days < MinDaysForTransplant)
             {
                 throw new InvalidOperationException($"La planta debe tener al menos {MinDaysForTransplant} días desde la siembra para trasplantar.");
-            }*/
+            }
         }
 
         // TODO: Verificar los tres hitos (si dispones de la información) -> comprobar en eventos, tareas o mediciones
@@ -309,6 +309,46 @@ public sealed class PlantService : IPlantService
             regadaHoy: false);
     }
 
+    public async Task<SeedlingSheetDataDto?> UploadSeedlingPhotoAsync(
+    Guid plantId,
+    Guid userId,
+    Stream imageStream,
+    string contentType,
+    CancellationToken cancellationToken = default)
+    {
+        // 1. Buscamos la entidad usando el repositorio (que internamente hace el filtrado y Tracking)
+        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
+
+        // Validamos que exista, no esté archivada y le pertenezca al usuario
+        if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != userId)
+        {
+            return null;
+        }
+
+        // 2. Guardamos la imagen en el Storage (que actualmente puede estar simulado)
+        // Cuando implementen Cloudinary, solo tocarán la clase que implementa IPlantPhotoStorage.
+        var storageKey = await _plantPhotoStorage.SaveAsync(imageStream, contentType, cancellationToken);
+
+        // 3. Creamos el registro de la foto usando el repositorio de fotos
+        var photoRecord = new PlantPhoto
+        {
+            PlantId = plant.Id,
+            StorageKey = storageKey,
+            Kind = "profile", // Lo marcamos como perfil para que sea la principal
+            AltText = plant.Name,
+            CreatedAt = DateTimeOffset.UtcNow,
+            CapturedAt = DateTimeOffset.UtcNow
+        };
+
+        await _plantPhotoRepository.AddAsync(photoRecord, cancellationToken);
+
+        // Impactamos los cambios en PostgreSQL a través del Unit of Work
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        // 4. Retornamos la ficha actualizada
+        return await _plantRepository.GetSeedlingSheetByIdAsync(plantId, userId, cancellationToken);
+    }
+
     private static string? NormalizeUnidentified(string? scientificName)
     {
         var value = scientificName?.Trim();
@@ -342,4 +382,7 @@ public sealed class PlantService : IPlantService
             plant.Environment,
             plant.PotType);
     }
+
+
+
 }
