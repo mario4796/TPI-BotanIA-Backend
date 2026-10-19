@@ -258,6 +258,72 @@ public class PlantsController(
         return CreatedAtAction(nameof(GetPlantDetail), new { id = createdPlant.Id }, createdPlant);
     }
 
+
+    // 2. El Endpoint
+    /// <summary>Sube la primera foto real del brote y devuelve la ficha actualizada.</summary>
+    [HttpPost("seeds/{id:guid}/photos")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(MaxImageSizeBytes + 128 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxImageSizeBytes + 128 * 1024)]
+    [ProducesResponseType<SeedlingSheetDataDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UploadSeedlingPhoto(
+        Guid id,
+        [FromForm] UploadSeedlingPhotoRequest request,
+        CancellationToken cancellationToken)
+    {
+        var photo = request.Photo;
+
+        if (photo is null || photo.Length == 0)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Falta la imagen.",
+                Detail = "Seleccioná una imagen JPG, PNG o WEBP de hasta 12 MB."
+            });
+        }
+
+        if (photo.Length > MaxImageSizeBytes)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "La imagen es demasiado grande.",
+                Detail = "El tamaño máximo permitido es 12 MB."
+            });
+        }
+
+        if (!AllowedContentTypes.Contains(photo.ContentType))
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Formato de imagen no compatible.",
+                Detail = "Los formatos permitidos son JPG, PNG y WEBP."
+            });
+        }
+
+        var userId = GetCurrentUserId();
+        await using var imageStream = photo.OpenReadStream();
+
+        var updatedSheet = await plantService.UploadSeedlingPhotoAsync(
+            id,
+            userId,
+            imageStream,
+            photo.ContentType,
+            cancellationToken
+        );
+
+        if (updatedSheet is null)
+        {
+            return NotFound(new ProblemDetails
+            {
+                Title = "Brote no encontrado",
+                Detail = $"No se encontró el plantín con ID '{id}' para este usuario."
+            });
+        }
+
+        return Ok(updatedSheet);
+    }
     /// <summary>Descarga una fotografía almacenada de una planta.</summary>
     [AllowAnonymous]
     [HttpGet("photos/{storageKey}")]
@@ -419,6 +485,11 @@ public class PlantsController(
                 title: "El análisis demoró demasiado.",
                 detail: "Volvé a intentar el análisis.");
         }
+    }
+
+    public sealed class UploadSeedlingPhotoRequest
+    {
+        public IFormFile? Photo { get; set; }
     }
 
     public sealed class CreatePlantFormRequest
