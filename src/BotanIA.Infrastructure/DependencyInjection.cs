@@ -1,6 +1,6 @@
 using BotanIA.Application.Auth;
-using BotanIA.Application.Devices;
 using BotanIA.Application.Climate;
+using BotanIA.Application.Devices;
 using BotanIA.Application.Guidance;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
@@ -8,10 +8,11 @@ using BotanIA.Application.Plants;
 using BotanIA.Application.SensorReadings;
 using BotanIA.Application.Users;
 using BotanIA.Infrastructure.Authentication; 
+using BotanIA.Infrastructure.Climate;
 using BotanIA.Infrastructure.Persistence;
 using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Infrastructure.Repositories;
-using BotanIA.Infrastructure.Climate;
+using BotanIA.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -37,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<IPlantRepository, PlantRepository>();
         services.AddScoped<IPlantPhotoRepository, PlantPhotoRepository>();
         services.AddSingleton<IPlantPhotoStorage>(new LocalPlantPhotoStorage(plantPhotoStoragePath));
+        //services.AddScoped<IPlantPhotoStorage, CloudinaryPhotoStorage>();
         services.AddScoped<ICareEventRepository, CareEventRepository>();
         services.AddScoped<IPlantTaskRepository, PlantTaskRepository>();
         services.AddScoped<IDeviceRepository, DeviceRepository>();

@@ -49,6 +49,21 @@ public class CloudinaryPhotoStorage : IPlantPhotoStorage
 
     public async Task<Stream> OpenReadAsync(string storageKey, CancellationToken cancellationToken = default)
     {
+
+        // este if es provisorio, por si tenemos plantas cargadas con imagenes en el backend , sin este if tira excepcion xq no esta en cloudinary la imagen 
+        if (!storageKey.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+        {
+            // ACÁ HAY DOS OPCIONES:
+
+            // Opción A: Si todos tienen en su compu una imagen por defecto, podemos devolver un MemoryStream vacío
+            // para que no pinche, o intentar leer un archivo de los assets de la API.
+             return new MemoryStream(); 
+
+            // Opción B (Mejor): Tiramos un FileNotFoundException controlado para que tu Controlador 
+            // (el catch de GetPhoto) lo ataje elegantemente y devuelva un 404, 
+            // haciendo que Angular cargue la imagen por defecto del frontend.
+            //throw new FileNotFoundException($"La imagen vieja no está en Cloudinary: {storageKey}");
+        }
         // En nuestra arquitectura, storageKey es la URL de Cloudinary.
         // Descargamos la imagen a la memoria RAM.
         var response = await _httpClient.GetAsync(storageKey, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
@@ -67,6 +82,13 @@ public class CloudinaryPhotoStorage : IPlantPhotoStorage
 
     public async Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default)
     {
+
+        // Si no es una URL de internet, ignoramos el borrado en Cloudinary PROVISORIO EL IF
+        if (!storageKey.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
         // Extraemos el Public ID de la URL de Cloudinary
         var publicId = ExtractPublicIdFromUrl(storageKey);
 
