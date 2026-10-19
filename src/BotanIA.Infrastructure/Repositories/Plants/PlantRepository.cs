@@ -293,6 +293,62 @@ public sealed class PlantRepository : IPlantRepository
         );
     }
 
+    public async Task<SeedlingSheetDataDto?> GetSeedlingSheetByIdAsync(
+    Guid plantId,
+    Guid userId,
+    CancellationToken cancellationToken = default)
+    {
+        var plantData = await (
+            from plant in _db.Plants
+            where plant.Id == plantId && plant.OwnerUserId == userId && plant.ArchivedAt == null
+            join species in _db.Species on plant.SpeciesId equals species.Id into speciesGroup
+            from s in speciesGroup.DefaultIfEmpty()
+            join loc in _db.Locations on plant.LocationId equals loc.Id into locGroup
+            from l in locGroup.DefaultIfEmpty()
+            select new
+            {
+                Plant = plant,
+                Species = s,
+                Location = l,
+                Photo = _db.PlantPhotos
+                    .Where(p => p.PlantId == plant.Id)
+                    .OrderByDescending(p => p.CapturedAt ?? p.CreatedAt)
+                    .FirstOrDefault(),
+                MoistureReading = (
+                    from a in _db.DevicePlantAssignments
+                    where a.PlantId == plant.Id && a.UnassignedAt == null
+                    join sensor in _db.DeviceSensors on a.DeviceId equals sensor.DeviceId
+                    where sensor.MeasurementType == "soil_moisture"
+                    join reading in _db.SensorReadings on sensor.Id equals reading.DeviceSensorId
+                    orderby reading.ObservedAt descending
+                    select (decimal?)reading.Value
+                ).FirstOrDefault()
+            }
+        ).FirstOrDefaultAsync(cancellationToken);
+
+        if (plantData is null) return null;
+
+        // Calculamos si está en cotiledones o hojas verdaderas según la etapa
+        string acclimationStage = plantData.Plant.LifecycleStage == "juvenile"
+            ? "true_leaves"
+            : "cotyledons";
+
+        return new SeedlingSheetDataDto(
+            Id: plantData.Plant.Id,
+            Name: plantData.Plant.Name,
+            ScientificName: string.IsNullOrWhiteSpace(plantData.Species?.ScientificName)
+                ? "Sin identificar"
+                : plantData.Species!.ScientificName,
+            Location: plantData.Location?.Name ?? "General",
+            // SeedlingSheetDataDto expects a DateOnly for SproutDate
+            SproutDate: plantData.Plant.AcquiredAt ?? DateOnly.FromDateTime(plantData.Plant.CreatedAt.UtcDateTime),
+            ImageUrl: plantData.Photo?.StorageKey,
+            // Moisture in DTO is an int?; convert decimal? moisture reading to int? (rounded)
+            Moisture: plantData.MoistureReading.HasValue ? (int?)Convert.ToInt32(Math.Round(plantData.MoistureReading.Value)) : null,
+            AcclimationStage: acclimationStage
+        );
+    }
+
     public async Task<PlantSheetDataDto?> GetPlantSheetByIdAsync(
         Guid plantId,
         Guid userId,
