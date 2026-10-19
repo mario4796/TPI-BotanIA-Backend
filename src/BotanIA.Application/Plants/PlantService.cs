@@ -163,6 +163,9 @@ public sealed class PlantService : IPlantService
         if (string.Equals(stage, "seed", StringComparison.OrdinalIgnoreCase))
         {
             return await _plantRepository.GetSeedSheetByIdAsync(plantId, userId, cancellationToken);
+        }else if(string.Equals(stage, "seedling", StringComparison.OrdinalIgnoreCase))
+        {
+            return await _plantRepository.GetSeedlingSheetByIdAsync(plantId, userId, cancellationToken);
         }
 
         return await _plantRepository.GetPlantSheetByIdAsync(plantId, userId, cancellationToken);

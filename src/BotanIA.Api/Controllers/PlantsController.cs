@@ -50,6 +50,7 @@ public class PlantsController(
     /// <summary>Obtiene la ficha de una planta o semilla por su identificador.</summary>
     [HttpGet("{id:guid}")]
     [ProducesResponseType<PlantSheetDataDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<SeedlingSheetDataDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<SeedSheetDataDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetPlantOrSeedSheet(
