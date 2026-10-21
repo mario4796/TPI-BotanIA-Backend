@@ -13,6 +13,7 @@ using BotanIA.Infrastructure.Persistence;
 using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Infrastructure.Repositories;
 using BotanIA.Infrastructure.Storage;
+using BotanIA.Infrastructure.Workers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -47,6 +48,8 @@ public static class DependencyInjection
         services.AddScoped<IDeviceCommandRepository, DeviceCommandRepository>();
         services.AddScoped<IDeviceCommandEventRepository, DeviceCommandEventRepository>();
         services.AddScoped<ISensorReadingRepository, SensorReadingRepository>();
+        // Registra el proceso en segundo plano para que .NET lo encienda al arrancar
+        services.AddHostedService<NotificationWorker>();
 
         services.AddScoped<IJwtGenerator, JwtGenerator>();
 

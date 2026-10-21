@@ -350,9 +350,9 @@ public sealed class PlantRepository : IPlantRepository
     }
 
     public async Task<PlantSheetDataDto?> GetPlantSheetByIdAsync(
-        Guid plantId,
-        Guid userId,
-        CancellationToken cancellationToken = default)
+    Guid plantId,
+    Guid userId,
+    CancellationToken cancellationToken = default)
     {
         var plantData = await (
             from plant in _db.Plants
@@ -407,10 +407,14 @@ public sealed class PlantRepository : IPlantRepository
             .Select(r => new RecomendacionItemDto(r.Reason ?? r.ActionType, r.Instructions ?? ""))
             .ToListAsync(cancellationToken);
 
+        // 1. Mantenemos las fechas como DateTimeOffset (UTC puro, Offset 0) para que Postgres no se queje
+        var hoyUtc = DateTimeOffset.UtcNow;
+        var startDate = hoyUtc.AddDays(-1);
+        var endDate = hoyUtc.AddDays(7);
+
         var tareasRaw = await _db.PlantTasks
-            .Where(t => t.PlantId == plantId)
+            .Where(t => t.PlantId == plantId && t.DueAt >= startDate && t.DueAt <= endDate)
             .OrderBy(t => t.DueAt)
-            .Take(5)
             .Select(t => new
             {
                 t.Id,
@@ -420,14 +424,16 @@ public sealed class PlantRepository : IPlantRepository
             })
             .ToListAsync(cancellationToken);
 
-        var hoy = DateTime.UtcNow.Date;
+        var culture = new System.Globalization.CultureInfo("es-AR");
+
+        // 2. Usamos "hoyUtc.Date" acá en memoria (C#), donde ya no afecta a la base de datos
         var calendario = tareasRaw
             .Select(t => new CalendarioItemDto(
-                t.Id,
-                t.DueAt.HasValue ? t.DueAt.Value.ToString("dd/MM") : "Pendiente",
-                t.Title,
-                t.Status == "completed" ? "#4CAF50" : "#2196F3",
-                t.DueAt.HasValue && t.DueAt.Value.UtcDateTime.Date == hoy
+                Id: t.Id,
+                Dia: t.DueAt.HasValue ? t.DueAt.Value.ToString("dddd dd", culture) : "Pendiente",
+                Tarea: t.Title,
+                ColorTexto: t.Status == "completed" ? "text-healthy" : "text-muted",
+                EsHoy: t.DueAt.HasValue && t.DueAt.Value.Date == hoyUtc.Date // Comparación segura en memoria
             ))
             .ToList();
 
@@ -448,7 +454,10 @@ public sealed class PlantRepository : IPlantRepository
         );
 
         var estado = MapHealthStatus(plantData.Health);
-        var etiquetas = $"{(plantData.Species?.Category ?? "Planta")} • {(plantData.Plant.Environment ?? "Interior")}";
+
+        // 2. Arreglado el error de sintaxis en el string
+        var etiquetas = $"{(plantData.Species?.Category ?? "Planta")} · {(plantData.Plant.Environment ?? "Interior")}";
+
         var descripcion = plantData.Species?.Description ?? plantData.Plant.Notes ?? "Sin descripción.";
         var proximaFert = plantData.ProximaFertilizacion.HasValue
             ? plantData.ProximaFertilizacion.Value.ToString("dd/MM/yyyy")
