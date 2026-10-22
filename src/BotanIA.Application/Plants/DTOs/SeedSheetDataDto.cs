@@ -15,6 +15,10 @@ public record SeedSheetDataDto(
     string Notas,
     int Cantidad,
     string? Environment,
-    string? PotType
+    string? PotType,
+    IReadOnlyList<CalendarioItemDto> Calendario
 );
+
+
+
 
