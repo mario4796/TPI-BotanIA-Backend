@@ -16,4 +16,16 @@ public class Plant
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ArchivedAt { get; set; }
+
+    public void Archive()
+    {
+        ArchivedAt = DateTimeOffset.UtcNow;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    public void Unarchive()
+    {
+        ArchivedAt = null;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
 }
