@@ -1,5 +1,7 @@
+using BotanIA.Application.Devices.Interfaces;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
+using BotanIA.Application.Plants.Interfaces;
 using BotanIA.Domain.Entities;
 
 namespace BotanIA.Application.Plants;
@@ -11,13 +13,18 @@ public sealed class PlantService : IPlantService
     private readonly ILocationRepository _locationRepository;
     private readonly IPlantPhotoRepository _plantPhotoRepository;
     private readonly IPlantPhotoStorage _plantPhotoStorage;
+    private readonly IDevicePlantAssignmentRepository _devicePlantAssignmentRepository;
+    private readonly IPlantTaskRepository _plantTaskRepository;
     private readonly IUnitOfWork _unitOfWork;
+
     public PlantService(
         IPlantRepository plantRepository,
         ISpeciesRepository speciesRepository,
         ILocationRepository locationRepository,
         IPlantPhotoRepository plantPhotoRepository,
         IPlantPhotoStorage plantPhotoStorage,
+        IDevicePlantAssignmentRepository devicePlantAssignmentRepository,
+        IPlantTaskRepository plantTaskRepository,
         IUnitOfWork unitOfWork)
     {
         _plantRepository = plantRepository;
@@ -25,7 +32,66 @@ public sealed class PlantService : IPlantService
         _locationRepository = locationRepository;
         _plantPhotoRepository = plantPhotoRepository;
         _plantPhotoStorage = plantPhotoStorage;
+        _devicePlantAssignmentRepository = devicePlantAssignmentRepository;
+        _plantTaskRepository = plantTaskRepository;
         _unitOfWork = unitOfWork;
+    }
+
+    public async Task<ArchivePlantResult> ArchivePlantAsync(
+        Guid plantId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
+        if (plant is null || plant.OwnerUserId != userId)
+        {
+            return ArchivePlantResult.NotFound;
+        }
+
+        if (plant.ArchivedAt is not null)
+        {
+            return ArchivePlantResult.AlreadyArchived;
+        }
+
+        plant.Archive();
+
+        var activeAssignments = await _devicePlantAssignmentRepository.GetActiveByPlantIdAsync(plantId, cancellationToken);
+        foreach (var assignment in activeAssignments)
+        {
+            assignment.UnassignedAt = DateTimeOffset.UtcNow;
+        }
+
+        var pendingTasks = await _plantTaskRepository.GetPendingByPlantIdAsync(plantId, cancellationToken);
+        foreach (var task in pendingTasks)
+        {
+            task.Status = "cancelled";
+            task.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return ArchivePlantResult.Success;
+    }
+
+    public async Task<UnarchivePlantResult> UnarchivePlantAsync(
+        Guid plantId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
+        if (plant is null || plant.OwnerUserId != userId)
+        {
+            return UnarchivePlantResult.NotFound;
+        }
+
+        if (plant.ArchivedAt is null)
+        {
+            return UnarchivePlantResult.NotArchived;
+        }
+
+        plant.Unarchive();
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return UnarchivePlantResult.Success;
     }
 
     public async Task<bool> TransplantPlantAsync(
@@ -382,7 +448,4 @@ public sealed class PlantService : IPlantService
             plant.Environment,
             plant.PotType);
     }
-
-
-
 }

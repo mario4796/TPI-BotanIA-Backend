@@ -13,4 +13,6 @@ public interface IPlantService
     Task<PlantCatalogItemDto?> ConvertSeedToPlantAsync(Guid seedId, Guid userId, CancellationToken cancellationToken = default);
     Task<bool> TransplantPlantAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default);
     Task<SeedlingSheetDataDto?> UploadSeedlingPhotoAsync(Guid plantId, Guid userId, Stream imageStream, string contentType, CancellationToken cancellationToken = default);
+    Task<ArchivePlantResult> ArchivePlantAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default);
+    Task<UnarchivePlantResult> UnarchivePlantAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default);
 }
