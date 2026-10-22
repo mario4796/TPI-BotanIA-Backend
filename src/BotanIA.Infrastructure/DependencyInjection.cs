@@ -57,6 +57,13 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
         });
 
+        services.AddHttpClient<IPlantSpeciesIdentifier, PlantNetPlantSpeciesIdentifier>((serviceProvider, client) =>
+        {
+            var options = serviceProvider.GetRequiredService<IOptions<PlantNetOptions>>().Value;
+            client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(options.TimeoutSeconds, 1, 60));
+        });
+
         services.AddScoped<IAiRunRepository, AiRunRepository>();
         services.AddScoped<IHealthAssessmentRepository, HealthAssessmentRepository>();
         services.AddScoped<IRecommendationRepository, RecommendationRepository>();
