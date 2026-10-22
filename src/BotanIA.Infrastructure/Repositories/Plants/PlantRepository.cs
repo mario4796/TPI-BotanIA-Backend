@@ -242,9 +242,9 @@ public sealed class PlantRepository : IPlantRepository
     }
 
     public async Task<SeedSheetDataDto?> GetSeedSheetByIdAsync(
-        Guid plantId,
-        Guid userId,
-        CancellationToken cancellationToken = default)
+     Guid plantId,
+     Guid userId,
+     CancellationToken cancellationToken = default)
     {
         var inicioHoyUtc = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
 
@@ -271,32 +271,52 @@ public sealed class PlantRepository : IPlantRepository
 
         if (plantData is null) return null;
 
-        // pendiente de update bd: plant.seed_quantity
+        // LÓGICA DEL CALENDARIO
+        var hoyUtc = DateTimeOffset.UtcNow;
+        var startDate = hoyUtc.AddDays(-1);
+        var endDate = hoyUtc.AddDays(7);
+
+        var tareasRaw = await _db.PlantTasks
+            .Where(t => t.PlantId == plantId && t.DueAt >= startDate && t.DueAt <= endDate)
+            .OrderBy(t => t.DueAt)
+            .Select(t => new { t.Id, t.DueAt, t.Title, t.Status })
+            .ToListAsync(cancellationToken);
+
+        var culture = new System.Globalization.CultureInfo("es-AR");
+
+        var calendario = tareasRaw
+            .Select(t => new CalendarioItemDto(
+                Id: t.Id,
+                Dia: t.DueAt.HasValue ? t.DueAt.Value.ToString("dddd dd", culture) : "Pendiente",
+                Tarea: t.Title,
+                ColorTexto: t.Status == "completed" ? "text-healthy" : "text-muted",
+                EsHoy: t.DueAt.HasValue && t.DueAt.Value.Date == hoyUtc.Date
+            ))
+            .ToList();
+
         const int CantidadMock = 1;
 
         return new SeedSheetDataDto(
             Id: plantData.Plant.Id,
             Nombre: plantData.Plant.Name,
-            NombreCientifico: string.IsNullOrWhiteSpace(plantData.Species?.ScientificName)
-                ? "Sin identificar"
-                : plantData.Species!.ScientificName!,
-            ImageUrl: "/plants/seedling.png",
-            FechaSiembra: plantData.Plant.AcquiredAt?.ToString("yyyy-MM-dd")
-                          ?? plantData.Plant.CreatedAt.ToString("yyyy-MM-dd"),
+            NombreCientifico: string.IsNullOrWhiteSpace(plantData.Species?.ScientificName) ? "Sin identificar" : plantData.Species!.ScientificName!,
+            ImageUrl: plantData.Photo?.StorageKey ?? "/plants/seedling.png",
+            FechaSiembra: plantData.Plant.AcquiredAt?.ToString("yyyy-MM-dd") ?? plantData.Plant.CreatedAt.ToString("yyyy-MM-dd"),
             Ubicacion: plantData.Location?.Name ?? "General",
             DiasEstimadosGerminacion: 14,
             RegadaHoy: plantData.RegadaHoy,
             Notas: plantData.Plant.Notes ?? "",
             Cantidad: CantidadMock,
             Environment: plantData.Plant.Environment,
-            PotType: plantData.Plant.PotType
+            PotType: plantData.Plant.PotType,
+            Calendario: calendario // Agregado el calendario
         );
     }
 
     public async Task<SeedlingSheetDataDto?> GetSeedlingSheetByIdAsync(
-    Guid plantId,
-    Guid userId,
-    CancellationToken cancellationToken = default)
+     Guid plantId,
+     Guid userId,
+     CancellationToken cancellationToken = default)
     {
         var plantData = await (
             from plant in _db.Plants
@@ -328,24 +348,41 @@ public sealed class PlantRepository : IPlantRepository
 
         if (plantData is null) return null;
 
-        // Calculamos si está en cotiledones o hojas verdaderas según la etapa
-        string acclimationStage = plantData.Plant.LifecycleStage == "juvenile"
-            ? "true_leaves"
-            : "cotyledons";
+        // LÓGICA DEL CALENDARIO
+        var hoyUtc = DateTimeOffset.UtcNow;
+        var startDate = hoyUtc.AddDays(-1);
+        var endDate = hoyUtc.AddDays(7);
+
+        var tareasRaw = await _db.PlantTasks
+            .Where(t => t.PlantId == plantId && t.DueAt >= startDate && t.DueAt <= endDate)
+            .OrderBy(t => t.DueAt)
+            .Select(t => new { t.Id, t.DueAt, t.Title, t.Status })
+            .ToListAsync(cancellationToken);
+
+        var culture = new System.Globalization.CultureInfo("es-AR");
+
+        var calendario = tareasRaw
+            .Select(t => new CalendarioItemDto(
+                Id: t.Id,
+                Dia: t.DueAt.HasValue ? t.DueAt.Value.ToString("dddd dd", culture) : "Pendiente",
+                Tarea: t.Title,
+                ColorTexto: t.Status == "completed" ? "text-healthy" : "text-muted",
+                EsHoy: t.DueAt.HasValue && t.DueAt.Value.Date == hoyUtc.Date
+            ))
+            .ToList();
+
+        string acclimationStage = plantData.Plant.LifecycleStage == "juvenile" ? "true_leaves" : "cotyledons";
 
         return new SeedlingSheetDataDto(
             Id: plantData.Plant.Id,
             Name: plantData.Plant.Name,
-            ScientificName: string.IsNullOrWhiteSpace(plantData.Species?.ScientificName)
-                ? "Sin identificar"
-                : plantData.Species!.ScientificName,
+            ScientificName: string.IsNullOrWhiteSpace(plantData.Species?.ScientificName) ? "Sin identificar" : plantData.Species!.ScientificName,
             Location: plantData.Location?.Name ?? "General",
-            // SeedlingSheetDataDto expects a DateOnly for SproutDate
             SproutDate: plantData.Plant.AcquiredAt ?? DateOnly.FromDateTime(plantData.Plant.CreatedAt.UtcDateTime),
             ImageUrl: plantData.Photo?.StorageKey,
-            // Moisture in DTO is an int?; convert decimal? moisture reading to int? (rounded)
             Moisture: plantData.MoistureReading.HasValue ? (int?)Convert.ToInt32(Math.Round(plantData.MoistureReading.Value)) : null,
-            AcclimationStage: acclimationStage
+            AcclimationStage: acclimationStage,
+            Calendario: calendario // Agregado el calendario
         );
     }
 
@@ -519,5 +556,10 @@ public sealed class PlantRepository : IPlantRepository
                 location.Name,
                 plant.Environment)
         ).ToListAsync(cancellationToken);
+    }
+
+    public async Task AddCareEventAsync(CareEvent careEvent, CancellationToken cancellationToken = default)
+    {
+        await _db.CareEvents.AddAsync(careEvent, cancellationToken);
     }
 }

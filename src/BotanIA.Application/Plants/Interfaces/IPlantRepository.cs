@@ -14,7 +14,7 @@ public interface IPlantRepository
     Task<IReadOnlyList<PlantCatalogItemDto>> GetCatalogByUserIdAsync(Guid userId, CancellationToken cancellationToken = default);
     Task<PlantCatalogItemDto?> GetCatalogItemByIdAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default);
     Task<PlantSheetDataDto?> GetPlantSheetByIdAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default);
-
+    Task AddCareEventAsync(CareEvent careEvent, CancellationToken cancellationToken = default);
     Task<SeedlingSheetDataDto?> GetSeedlingSheetByIdAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default);
     Task<SeedSheetDataDto?> GetSeedSheetByIdAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default);
     Task<string?> GetLifecycleStageAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default);

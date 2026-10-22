@@ -33,38 +33,67 @@ public class NotificationsController : ControllerBase
     {
         var userId = GetCurrentUserId();
 
-        var notifications = await (
+        // 1. Consulta a la base de datos (Traemos el objeto Photo completo, tal como te funciona)
+        var rawNotifications = await (
             from n in _db.Notifications
             where n.UserId == userId && n.ResolvedAt == null
-            // 1. Unimos con la tabla de Plantas
+
             join p in _db.Plants on n.TargetId equals p.Id into plantGroup
             from plant in plantGroup.DefaultIfEmpty()
+
             orderby n.Priority == "urgent" descending, n.CreatedAt descending
             select new
             {
-                n.Id,
-                n.Title,
-                n.Body,
-                n.Priority,
-                n.Icon,
-                n.TargetId,
-                n.SourceType,
-                n.CreatedAt,
+                Notification = n,
                 PlantName = plant != null ? plant.Name : null,
-
-                // 2. Subconsulta: Buscamos el StorageKey de la foto más reciente de esta planta
-                ImageUrl = plant != null
-                    ? _db.Set<PlantPhoto>() // O _db.PlantPhotos si tenés el DbSet expuesto
-                        .Where(photo => photo.PlantId == plant.Id)
-                        .OrderByDescending(photo => photo.CreatedAt)
-                        .Select(photo => photo.StorageKey)
-                        .FirstOrDefault()
-                    : null
+                // Aplicamos tu bloque de código exacto:
+                Photo = plant != null ? _db.PlantPhotos
+                    .Where(p => p.PlantId == plant.Id)
+                    .OrderByDescending(p => p.CapturedAt ?? p.CreatedAt)
+                    .FirstOrDefault() : null
             }
         ).ToListAsync(ct);
 
+        // 2. Mapeo en memoria (Acá extraemos el StorageKey y lo pasamos por nuestro Resolver)
+        var notifications = rawNotifications.Select(r => new
+        {
+            Id = r.Notification.Id,
+            Title = r.Notification.Title,
+            Body = r.Notification.Body,
+            Priority = r.Notification.Priority,
+            Icon = r.Notification.Icon,
+            TargetId = r.Notification.TargetId,
+            SourceType = r.Notification.SourceType,
+            CreatedAt = r.Notification.CreatedAt,
+            PlantName = r.PlantName,
+
+            // Si hay foto, armamos la URL completa (local o Cloudinary). Si no, devuelve null.
+            ImageUrl = ResolveImageUrl(r.Photo?.StorageKey)
+        });
+
         return Ok(notifications);
     }
+
+    private string ResolveImageUrl(string storageKey)
+    {
+        if (string.IsNullOrWhiteSpace(storageKey))
+            return null;
+
+        // CASO 1: Si ya es una URL completa (ej: cuando migres y Cloudinary devuelva "https://res.cloudinary.com/...")
+        if (storageKey.StartsWith("http://") || storageKey.StartsWith("https://"))
+        {
+            return storageKey;
+        }
+
+        // CASO 2: Es un archivo local viejo o actual (ej: "0921057d-..." o "13ac790...jpg")
+        var extension = storageKey.EndsWith(".jpg") ? "" : ".jpg";
+
+        // Idealmente sacarías esto de appsettings.json, pero por ahora lo dejamos así:
+        var baseUrl = "https://localhost:7031/api/plants/photos/";
+
+        return $"{baseUrl}{storageKey}{extension}";
+    }
+
 
     /// <summary>Marca la notificación como completada/resuelta.</summary>
     [HttpPatch("{id:guid}/resolve")]

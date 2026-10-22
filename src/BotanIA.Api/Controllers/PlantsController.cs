@@ -593,6 +593,21 @@ public class PlantsController(
         }
     }
 
+    [HttpPost("{id:guid}/watering")]
+    public async Task<IActionResult> ConfirmWatering(Guid id, CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId(); // Extrae el ID del usuario logueado
+
+        var success = await plantService.ConfirmSeedWateringAsync(id, userId, cancellationToken);
+
+        if (!success)
+        {
+            return NotFound(new { message = "Semilla no encontrada o sin autorización." });
+        }
+
+        return Ok(true);
+    }
+
     public sealed class CreateSeedRequest
     {
         public string? CommonName { get; set; }

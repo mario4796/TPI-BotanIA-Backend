@@ -1,6 +1,7 @@
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
 using BotanIA.Domain.Entities;
+using System.Globalization;
 
 namespace BotanIA.Application.Plants;
 
@@ -306,9 +307,33 @@ public sealed class PlantService : IPlantService
             species.ScientificName,
             location.Name,
             command.Quantity,
-            regadaHoy: false);
+            regadaHoy: false,
+           calendario:null);
     }
+    public async Task<bool> ConfirmSeedWateringAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default)
+    {
+        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
+        if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != userId)
+        {
+            return false;
+        }
 
+        var careEvent = new CareEvent
+        {
+            Id = Guid.NewGuid(),
+            PlantId = plant.Id,
+            CareType = "watering",
+            OccurredAt = DateTimeOffset.UtcNow,
+            Notes = "Confirmación de humedad de sustrato"
+        };
+
+        await _plantRepository.AddCareEventAsync(careEvent, cancellationToken);
+
+        //Persistimos los cambios mediante el Unit of Work
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return true;
+    }
     public async Task<SeedlingSheetDataDto?> UploadSeedlingPhotoAsync(
     Guid plantId,
     Guid userId,
@@ -362,11 +387,12 @@ public sealed class PlantService : IPlantService
     }
 
     private static SeedSheetDataDto ToSeedSheet(
-        Plant plant,
-        string? scientificName,
-        string ubicacion,
-        int cantidad,
-        bool regadaHoy)
+           Plant plant,
+           string? scientificName,
+           string ubicacion,
+           int cantidad,
+           bool regadaHoy,
+           IReadOnlyList<CalendarioItemDto> calendario) 
     {
         return new SeedSheetDataDto(
             plant.Id,
@@ -380,7 +406,8 @@ public sealed class PlantService : IPlantService
             plant.Notes ?? "",
             cantidad,
             plant.Environment,
-            plant.PotType);
+            plant.PotType,
+            calendario); 
     }
 
 
