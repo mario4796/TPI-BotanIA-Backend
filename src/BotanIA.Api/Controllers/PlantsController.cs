@@ -14,6 +14,7 @@ namespace BotanIA.Api.Controllers;
 public class PlantsController(
     IPlantService plantService,
     IPlantImageAnalyzer plantImageAnalyzer,
+    IPlantSpeciesIdentifier plantSpeciesIdentifier,
     IPlantPhotoStorage plantPhotoStorage,
     ILogger<PlantsController> logger) : ControllerBase
 {
@@ -432,46 +433,94 @@ public class PlantsController(
             });
         }
 
+        if (detailed && photo.ContentType is not ("image/jpeg" or "image/png"))
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Formato no compatible con Pl@ntNet.",
+                Detail = "Para regenerar la ficha, seleccioná una imagen JPG o PNG."
+            });
+        }
+
+        var plantNetUsed = detailed;
         try
         {
-            await using var image = photo.OpenReadStream();
             var normalizedName = string.IsNullOrWhiteSpace(suggestedName) ? null : suggestedName;
-            var result = detailed
-                ? await plantImageAnalyzer.AnalyzeDetailedAsync(
+            PlantIdentificationResult result;
+            if (detailed)
+            {
+                await using var image = photo.OpenReadStream();
+                result = await plantSpeciesIdentifier.IdentifyAsync(
                     image,
                     photo.ContentType,
-                    normalizedName,
-                    cancellationToken)
-                : await plantImageAnalyzer.AnalyzeAsync(
+                    cancellationToken);
+            }
+            else
+            {
+                await using var image = photo.OpenReadStream();
+                result = await plantImageAnalyzer.AnalyzeAsync(
                     image,
                     photo.ContentType,
                     normalizedName,
                     cancellationToken);
+
+            }
+
             return Ok(result);
         }
         catch (HttpRequestException exception)
         {
-            logger.LogWarning(exception, "No se pudo conectar con LM Studio para analizar la planta.");
+            var providerName = plantNetUsed ? "Pl@ntNet" : "LM Studio";
+            logger.LogWarning(exception, "No se pudo completar el análisis de la planta con {Provider}.", providerName);
+            if (!plantNetUsed && exception.StatusCode == System.Net.HttpStatusCode.Conflict)
+            {
+                return Problem(
+                    statusCode: StatusCodes.Status409Conflict,
+                    title: "No se puede determinar qué modelo usar.",
+                    detail: exception.Message);
+            }
+
+            if (exception.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+            {
+                return Problem(
+                    statusCode: StatusCodes.Status503ServiceUnavailable,
+                    title: $"{providerName} alcanzó su límite de consultas.",
+                    detail: exception.Message);
+            }
+
             if (exception.StatusCode is { } statusCode && (int)statusCode is >= 400 and < 500)
             {
                 return Problem(
                     statusCode: StatusCodes.Status502BadGateway,
-                    title: "LM Studio rechazó la solicitud de análisis.",
-                    detail: "Verificá la compatibilidad del modelo y volvé a intentar.");
+                    title: $"{providerName} rechazó la solicitud de análisis.",
+                        detail: plantNetUsed
+                        ? exception.Message
+                        : "Verificá la compatibilidad del modelo y volvé a intentar.");
             }
 
             return Problem(
                 statusCode: StatusCodes.Status503ServiceUnavailable,
-                title: "LM Studio no está disponible.",
-                detail: "Verificá que el servidor local de LM Studio esté iniciado y que el modelo esté cargado.");
+                title: $"{providerName} no está disponible.",
+                detail: plantNetUsed
+                    ? "Verificá la configuración de PlantNet:ApiKey y la conexión a internet."
+                    : "Verificá que el servidor local de LM Studio esté iniciado y que el modelo esté cargado.");
         }
         catch (JsonException exception)
         {
-            logger.LogWarning(exception, "LM Studio devolvió una respuesta inválida al analizar la planta.");
+            var providerName = plantNetUsed ? "Pl@ntNet" : "LM Studio";
+            logger.LogWarning(exception, "{Provider} devolvió una respuesta inválida al analizar la planta.", providerName);
             return Problem(
                 statusCode: StatusCodes.Status502BadGateway,
-                title: "La respuesta de LM Studio no tiene el formato esperado.",
+                title: $"La respuesta de {providerName} no tiene el formato esperado.",
                 detail: "Volvé a intentar el análisis.");
+        }
+        catch (ArgumentException exception) when (plantNetUsed)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "La imagen no es compatible con Pl@ntNet.",
+                Detail = exception.Message
+            });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

@@ -50,6 +50,7 @@ builder.Services.AddScoped<IPlantClimateImpactService, PlantClimateImpactService
 builder.Services.AddScoped<IPlantService, PlantService>();
 
 builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
+builder.Services.Configure<PlantNetOptions>(builder.Configuration.GetSection(PlantNetOptions.SectionName));
 
 var jwtSettings = builder.Configuration.GetSection("JwtSettings");
 var secretKey = jwtSettings["SecretKey"] ?? throw new InvalidOperationException("Missing JWT SecretKey configuration.");
