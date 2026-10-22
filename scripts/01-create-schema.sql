@@ -1,4 +1,4 @@
--- BotanIA MVP2 - creación del esquema PostgreSQL unificado y completo
+-- BotanIA MVP2 - Creación del esquema PostgreSQL unificado y completo
 -- Ejecutar sobre una base vacía.
 
 BEGIN;
@@ -413,7 +413,8 @@ CREATE TABLE inbox.push_subscription (
 CREATE INDEX ix_push_subscription_user 
     ON inbox.push_subscription(user_id);
 
-CREATE TABLE inbox.notification (
+-- TABLA EN PLURAL: inbox.notifications
+CREATE TABLE inbox.notifications (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id uuid NOT NULL REFERENCES accounts.app_user(id) ON DELETE RESTRICT,
     title text NOT NULL,
@@ -424,9 +425,11 @@ CREATE TABLE inbox.notification (
     action_label text,
     source_type text NOT NULL,
     source_id uuid,
+    priority text NOT NULL DEFAULT 'normal',
     sent_via_push boolean NOT NULL DEFAULT false,
     sent_via_telegram boolean NOT NULL DEFAULT false,
     read_at timestamptz,
+    resolved_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT ck_notification_title_not_blank CHECK (btrim(title) <> ''),
     CONSTRAINT ck_notification_body_not_blank CHECK (btrim(body) <> ''),
@@ -440,20 +443,23 @@ CREATE TABLE inbox.notification (
     CONSTRAINT ck_notification_source_type CHECK (
         source_type IN ('task', 'sensor', 'diagnosis', 'weather', 'system')
     ),
+    CONSTRAINT ck_notification_priority CHECK (
+        priority IN ('normal', 'urgent')
+    ),
     CONSTRAINT ck_notification_action_label CHECK (
         action_label IS NULL OR btrim(action_label) <> ''
     )
 );
 
 CREATE INDEX ix_notification_user_created
-    ON inbox.notification (user_id, created_at DESC);
+    ON inbox.notifications (user_id, created_at DESC);
 
 CREATE INDEX ix_notification_user_unread
-    ON inbox.notification (user_id)
+    ON inbox.notifications (user_id)
     WHERE read_at IS NULL;
 
 CREATE UNIQUE INDEX ux_notification_user_source
-    ON inbox.notification (user_id, source_type, source_id)
+    ON inbox.notifications (user_id, source_type, source_id)
     WHERE source_id IS NOT NULL;
 
 -- ============================================================================
@@ -467,15 +473,9 @@ COMMENT ON TABLE iot.device_command IS
     'Una solicitud aceptada no implica ejecución física confirmada.';
 COMMENT ON TABLE iot.device_command_event IS
     'Historial auditable de transiciones y confirmaciones del dispositivo.';
-COMMENT ON TABLE inbox.notification IS
+COMMENT ON TABLE inbox.notifications IS
     'Bandeja de entrada unificada de notificaciones (Web Push, Telegram y centro de alertas in-app).';
 COMMENT ON TABLE inbox.push_subscription IS
     'Suscripciones Web Push (VAPID) por dispositivo/navegador.';
 
 COMMIT;
-
--- Reglas que debe validar el backend, no sólo Angular:
---   * freemium: máximo 3 filas garden.plant con archived_at IS NULL;
---   * premium: puede registrar, vincular y comandar dispositivos IoT;
---   * el límite exacto de plantas premium queda pendiente;
---   * toda operación debe validar que los recursos pertenezcan al usuario.
