@@ -29,13 +29,11 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     public DbSet<Notification> Notifications => Set<Notification>();
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(BotanIADbContext).Assembly);
 
-        // lo de abajo es provisorio , la tabla notification debe estar en plural "notifications"
         base.OnModelCreating(modelBuilder);
 
-        // Esto le dice a EF: "Cuando uses el DbSet Notifications, andá a la tabla 'notification' en el esquema 'inbox'"
-        modelBuilder.Entity<Notification>().ToTable("notification", "inbox");
+        // Esto le dice a EF: "Cuando uses el DbSet Notifications, andá a la tabla 'notifications' en el esquema 'inbox'"
+        modelBuilder.Entity<Notification>().ToTable("notifications", "inbox");
     }
 }
