@@ -1,0 +1,53 @@
+using BotanIA.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace BotanIA.Infrastructure.Persistence.Configurations;
+
+public sealed class NotificationConfiguration : IEntityTypeConfiguration<Notification>
+{
+    public void Configure(EntityTypeBuilder<Notification> builder)
+    {
+        builder.ToTable("notification", "inbox");
+        builder.HasKey(x => x.Id);
+
+        builder.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
+
+        builder.HasCheckConstraint("ck_notification_title_not_blank", "btrim(title) <> ''");
+        builder.HasCheckConstraint("ck_notification_body_not_blank", "btrim(body) <> ''");
+        builder.HasCheckConstraint("ck_notification_icon_not_blank", "btrim(icon) <> ''");
+        builder.HasCheckConstraint(
+            "ck_notification_kind",
+            "kind IN ('plant', 'device', 'general')");
+        builder.HasCheckConstraint(
+            "ck_notification_target",
+            """
+            (kind = 'plant' AND target_id IS NOT NULL)
+            OR (kind = 'device' AND target_id IS NOT NULL)
+            OR (kind = 'general' AND target_id IS NULL)
+            """);
+        builder.HasCheckConstraint(
+            "ck_notification_source_type",
+            "source_type IN ('task', 'sensor', 'diagnosis')");
+        builder.HasCheckConstraint(
+            "ck_notification_action_label",
+            "action_label IS NULL OR btrim(action_label) <> ''");
+
+        builder.HasIndex(x => new { x.UserId, x.CreatedAt })
+            .IsDescending(false, true)
+            .HasDatabaseName("ix_notification_user_created");
+
+        builder.HasIndex(x => x.UserId)
+            .HasFilter("read_at IS NULL")
+            .HasDatabaseName("ix_notification_user_unread");
+
+        builder.HasIndex(x => new { x.UserId, x.SourceType, x.SourceId })
+            .IsUnique()
+            .HasDatabaseName("ux_notification_user_source");
+
+        builder.HasOne<AppUser>()
+            .WithMany()
+            .HasForeignKey(x => x.UserId)
+            .OnDelete(DeleteBehavior.Restrict);
+    }
+}
