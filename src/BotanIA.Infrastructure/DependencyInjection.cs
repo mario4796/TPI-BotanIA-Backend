@@ -45,6 +45,7 @@ public static class DependencyInjection
         services.AddScoped<IDeviceCommandRepository, DeviceCommandRepository>();
         services.AddScoped<IDeviceCommandEventRepository, DeviceCommandEventRepository>();
         services.AddScoped<ISensorReadingRepository, SensorReadingRepository>();
+        services.AddScoped<IPlantCompatibilityRepository, PlantCompatibilityRepository>();
 
         services.AddScoped<IJwtGenerator, JwtGenerator>();
 
