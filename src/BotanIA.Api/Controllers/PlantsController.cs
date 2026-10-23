@@ -58,8 +58,8 @@ public class PlantsController(
         Guid id,
         CancellationToken cancellationToken)
     {
-        var archived = await plantService.ArchivePlantAsync(id, GetCurrentUserId(), cancellationToken);
-        return archived
+        var result = await plantService.ArchivePlantAsync(id, GetCurrentUserId(), cancellationToken);
+        return result == ArchivePlantResult.Success
             ? NoContent()
             : NotFound(new ProblemDetails
             {

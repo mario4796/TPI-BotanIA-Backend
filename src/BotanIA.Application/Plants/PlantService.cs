@@ -2,7 +2,6 @@ using BotanIA.Application.Devices.Interfaces;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Guidance.Interfaces;
 using BotanIA.Application.Locations;
-using BotanIA.Application.Plants.Interfaces;
 using BotanIA.Application.Plants.DTOs;
 using BotanIA.Application.Plants.Interfaces;
 using BotanIA.Domain.Entities;
@@ -486,23 +485,6 @@ public sealed class PlantService : IPlantService
         CancellationToken cancellationToken = default)
     {
         return _plantRepository.GetCatalogByUserIdAsync(userId, cancellationToken);
-    }
-
-    public async Task<bool> ArchivePlantAsync(
-        Guid plantId,
-        Guid userId,
-        CancellationToken cancellationToken = default)
-    {
-        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
-        if (plant is null || plant.OwnerUserId != userId || plant.ArchivedAt is not null)
-        {
-            return false;
-        }
-
-        plant.ArchivedAt = DateTimeOffset.UtcNow;
-        plant.UpdatedAt = plant.ArchivedAt.Value;
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return true;
     }
 
     public async Task<object?> GetSheetByIdAsync(
