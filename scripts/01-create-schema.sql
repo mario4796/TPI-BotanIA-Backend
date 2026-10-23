@@ -1,0 +1,481 @@
+-- BotanIA MVP2 - Creación del esquema PostgreSQL unificado y completo
+-- Ejecutar sobre una base vacía.
+
+BEGIN;
+
+CREATE SCHEMA IF NOT EXISTS accounts;
+CREATE SCHEMA IF NOT EXISTS garden;
+CREATE SCHEMA IF NOT EXISTS iot;
+CREATE SCHEMA IF NOT EXISTS guidance;
+CREATE SCHEMA IF NOT EXISTS inbox;
+
+-- ============================================================================
+-- 1. ACCOUNTS (Usuarios y autenticación)
+-- ============================================================================
+CREATE TABLE accounts.app_user (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    email text NOT NULL,
+    password_hash text NOT NULL,
+    display_name text NOT NULL,
+    phone text,
+    birth_date date,
+    avatar_url text,
+    temperature_unit text NOT NULL DEFAULT 'celsius',
+    plan_tier text NOT NULL DEFAULT 'freemium',
+    time_zone text NOT NULL DEFAULT 'America/Argentina/Buenos_Aires',
+    telegram_chat_id bigint,
+    telegram_link_code text,
+    telegram_link_expires_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    disabled_at timestamptz,
+    CONSTRAINT ck_app_user_email_not_blank CHECK (btrim(email) <> ''),
+    CONSTRAINT ck_app_user_password_hash_not_blank CHECK (btrim(password_hash) <> ''),
+    CONSTRAINT ck_app_user_display_name_not_blank CHECK (btrim(display_name) <> ''),
+    CONSTRAINT ck_app_user_plan_tier CHECK (plan_tier IN ('freemium', 'premium')),
+    CONSTRAINT ck_app_user_temperature_unit CHECK (temperature_unit IN ('celsius', 'fahrenheit'))
+);
+
+CREATE UNIQUE INDEX ux_app_user_email_normalized
+    ON accounts.app_user (lower(email));
+
+CREATE UNIQUE INDEX ux_app_user_telegram_chat_id 
+    ON accounts.app_user (telegram_chat_id) 
+    WHERE telegram_chat_id IS NOT NULL;
+
+CREATE INDEX ix_app_user_telegram_link_code 
+    ON accounts.app_user (telegram_link_code) 
+    WHERE telegram_link_code IS NOT NULL;
+
+-- ============================================================================
+-- 2. GARDEN (Ubicaciones, especies, plantas, fotos, cuidados y tareas)
+-- ============================================================================
+CREATE TABLE garden.location (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_user_id uuid NOT NULL REFERENCES accounts.app_user(id),
+    name text NOT NULL,
+    address_line text,
+    city text,
+    province text,
+    country_code char(2) NOT NULL DEFAULT 'AR',
+    latitude numeric(9,6),
+    longitude numeric(9,6),
+    time_zone text NOT NULL DEFAULT 'America/Argentina/Buenos_Aires',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_location_name_not_blank CHECK (btrim(name) <> ''),
+    CONSTRAINT ck_location_coordinates_complete CHECK (
+        (latitude IS NULL AND longitude IS NULL)
+        OR (latitude IS NOT NULL AND longitude IS NOT NULL)
+    ),
+    CONSTRAINT ck_location_latitude CHECK (latitude IS NULL OR latitude BETWEEN -90 AND 90),
+    CONSTRAINT ck_location_longitude CHECK (longitude IS NULL OR longitude BETWEEN -180 AND 180)
+);
+
+CREATE INDEX ix_location_owner ON garden.location(owner_user_id);
+
+CREATE TABLE garden.species (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    scientific_name text,
+    common_name text NOT NULL,
+    category text,
+    description text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_species_common_name_not_blank CHECK (btrim(common_name) <> '')
+);
+
+CREATE UNIQUE INDEX ux_species_scientific_name
+    ON garden.species(lower(scientific_name))
+    WHERE scientific_name IS NOT NULL;
+
+CREATE TABLE garden.plant (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_user_id uuid NOT NULL REFERENCES accounts.app_user(id),
+    species_id uuid REFERENCES garden.species(id),
+    location_id uuid REFERENCES garden.location(id),
+    name text NOT NULL,
+    lifecycle_stage text NOT NULL DEFAULT 'mature',
+    environment text,
+    pot_type text,
+    pot_volume_liters numeric(8,2),
+    acquired_at date,
+    notes text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    archived_at timestamptz,
+    CONSTRAINT ck_plant_name_not_blank CHECK (btrim(name) <> ''),
+    CONSTRAINT ck_plant_lifecycle_stage CHECK (
+        lifecycle_stage IN ('seed', 'seedling', 'juvenile', 'mature')
+    ),
+    CONSTRAINT ck_plant_environment CHECK (
+        environment IS NULL OR environment IN ('indoor', 'outdoor', 'covered')
+    ),
+    CONSTRAINT ck_plant_pot_volume CHECK (
+        pot_volume_liters IS NULL OR pot_volume_liters > 0
+    )
+);
+
+CREATE INDEX ix_plant_owner ON garden.plant(owner_user_id);
+CREATE INDEX ix_plant_location ON garden.plant(location_id);
+CREATE INDEX ix_plant_species ON garden.plant(species_id);
+
+CREATE TABLE garden.plant_photo (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    plant_id uuid NOT NULL REFERENCES garden.plant(id) ON DELETE CASCADE,
+    storage_key text NOT NULL,
+    kind text NOT NULL DEFAULT 'progress',
+    alt_text text,
+    captured_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_plant_photo_storage_key_not_blank CHECK (btrim(storage_key) <> ''),
+    CONSTRAINT ck_plant_photo_kind CHECK (
+        kind IN ('profile', 'identification', 'diagnosis', 'progress')
+    )
+);
+
+CREATE INDEX ix_plant_photo_plant_captured
+    ON garden.plant_photo(plant_id, captured_at DESC);
+
+-- ============================================================================
+-- 3. IOT (Dispositivos, sensores, lecturas y comandos)
+-- ============================================================================
+CREATE TABLE iot.device (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_user_id uuid NOT NULL REFERENCES accounts.app_user(id),
+    external_id text NOT NULL,
+    name text NOT NULL,
+    model text,
+    firmware_version text,
+    status text NOT NULL DEFAULT 'provisioning',
+    last_seen_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    retired_at timestamptz,
+    CONSTRAINT ck_device_external_id_not_blank CHECK (btrim(external_id) <> ''),
+    CONSTRAINT ck_device_name_not_blank CHECK (btrim(name) <> ''),
+    CONSTRAINT ck_device_status CHECK (
+        status IN ('provisioning', 'online', 'offline', 'fault', 'retired')
+    )
+);
+
+CREATE UNIQUE INDEX ux_device_external_id ON iot.device(external_id);
+CREATE INDEX ix_device_owner ON iot.device(owner_user_id);
+
+CREATE TABLE iot.device_plant_assignment (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    device_id uuid NOT NULL REFERENCES iot.device(id),
+    plant_id uuid NOT NULL REFERENCES garden.plant(id),
+    assigned_at timestamptz NOT NULL DEFAULT now(),
+    unassigned_at timestamptz,
+    CONSTRAINT ck_assignment_dates CHECK (
+        unassigned_at IS NULL OR unassigned_at >= assigned_at
+    )
+);
+
+CREATE UNIQUE INDEX ux_device_active_assignment
+    ON iot.device_plant_assignment(device_id)
+    WHERE unassigned_at IS NULL;
+
+CREATE INDEX ix_assignment_plant_history
+    ON iot.device_plant_assignment(plant_id, assigned_at DESC);
+
+CREATE TABLE iot.device_sensor (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    device_id uuid NOT NULL REFERENCES iot.device(id) ON DELETE CASCADE,
+    sensor_key text NOT NULL,
+    measurement_type text NOT NULL,
+    unit text NOT NULL,
+    calibration_version text,
+    enabled boolean NOT NULL DEFAULT true,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_device_sensor_key_not_blank CHECK (btrim(sensor_key) <> ''),
+    CONSTRAINT ck_device_sensor_measurement_not_blank CHECK (btrim(measurement_type) <> ''),
+    CONSTRAINT ck_device_sensor_unit_not_blank CHECK (btrim(unit) <> ''),
+    CONSTRAINT ux_device_sensor_key UNIQUE (device_id, sensor_key)
+);
+
+CREATE TABLE iot.sensor_reading (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    device_sensor_id uuid NOT NULL REFERENCES iot.device_sensor(id),
+    observed_at timestamptz NOT NULL,
+    received_at timestamptz NOT NULL DEFAULT now(),
+    value numeric(14,4) NOT NULL,
+    quality text NOT NULL DEFAULT 'valid',
+    raw_payload jsonb,
+    CONSTRAINT ck_sensor_reading_quality CHECK (
+        quality IN ('valid', 'suspect', 'invalid')
+    )
+);
+
+CREATE INDEX ix_sensor_reading_sensor_observed
+    ON iot.sensor_reading(device_sensor_id, observed_at DESC);
+
+CREATE INDEX ix_sensor_reading_observed_brin
+    ON iot.sensor_reading USING brin(observed_at);
+
+CREATE TABLE iot.device_command (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    device_id uuid NOT NULL REFERENCES iot.device(id),
+    plant_id uuid REFERENCES garden.plant(id),
+    requested_by_user_id uuid REFERENCES accounts.app_user(id),
+    command_type text NOT NULL,
+    source text NOT NULL DEFAULT 'user',
+    parameters jsonb NOT NULL DEFAULT '{}'::jsonb,
+    requested_duration_seconds integer,
+    status text NOT NULL DEFAULT 'requested',
+    requested_at timestamptz NOT NULL DEFAULT now(),
+    expires_at timestamptz NOT NULL,
+    completed_at timestamptz,
+    CONSTRAINT ck_device_command_type_not_blank CHECK (btrim(command_type) <> ''),
+    CONSTRAINT ck_device_command_source CHECK (source IN ('user', 'rule', 'system')),
+    CONSTRAINT ck_device_command_status CHECK (
+        status IN (
+            'requested', 'accepted', 'published', 'received', 'running',
+            'confirmed', 'rejected', 'timed_out', 'failed', 'cancelled'
+        )
+    ),
+    CONSTRAINT ck_device_command_expiration CHECK (expires_at > requested_at),
+    CONSTRAINT ck_device_command_duration CHECK (
+        requested_duration_seconds IS NULL
+        OR requested_duration_seconds BETWEEN 1 AND 1800
+    )
+);
+
+CREATE INDEX ix_device_command_device_requested
+    ON iot.device_command(device_id, requested_at DESC);
+
+CREATE INDEX ix_device_command_pending
+    ON iot.device_command(status, expires_at)
+    WHERE status IN ('requested', 'accepted', 'published', 'received', 'running');
+
+CREATE TABLE iot.device_command_event (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    command_id uuid NOT NULL REFERENCES iot.device_command(id) ON DELETE CASCADE,
+    event_type text NOT NULL,
+    occurred_at timestamptz NOT NULL DEFAULT now(),
+    details jsonb,
+    CONSTRAINT ck_device_command_event_type CHECK (
+        event_type IN (
+            'requested', 'accepted', 'published', 'received', 'started',
+            'confirmed', 'rejected', 'timed_out', 'failed', 'cancelled'
+        )
+    )
+);
+
+CREATE INDEX ix_command_event_command_time
+    ON iot.device_command_event(command_id, occurred_at);
+
+CREATE TABLE garden.care_event (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    plant_id uuid NOT NULL REFERENCES garden.plant(id),
+    performed_by_user_id uuid REFERENCES accounts.app_user(id),
+    related_command_id uuid REFERENCES iot.device_command(id),
+    care_type text NOT NULL,
+    amount numeric(12,3),
+    unit text,
+    notes text,
+    source text NOT NULL DEFAULT 'manual',
+    occurred_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_care_event_type_not_blank CHECK (btrim(care_type) <> ''),
+    CONSTRAINT ck_care_event_source CHECK (
+        source IN ('manual', 'device', 'system')
+    ),
+    CONSTRAINT ck_care_event_amount CHECK (amount IS NULL OR amount >= 0),
+    CONSTRAINT ck_care_event_amount_unit CHECK (
+        (amount IS NULL AND unit IS NULL)
+        OR (amount IS NOT NULL AND unit IS NOT NULL)
+    )
+);
+
+CREATE INDEX ix_care_event_plant_occurred
+    ON garden.care_event(plant_id, occurred_at DESC);
+
+CREATE TABLE garden.task (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    plant_id uuid NOT NULL REFERENCES garden.plant(id),
+    completed_by_care_event_id uuid REFERENCES garden.care_event(id),
+    action_type text NOT NULL,
+    title text NOT NULL,
+    instructions text,
+    source text NOT NULL DEFAULT 'user',
+    status text NOT NULL DEFAULT 'pending',
+    due_at timestamptz,
+    completed_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_task_action_not_blank CHECK (btrim(action_type) <> ''),
+    CONSTRAINT ck_task_title_not_blank CHECK (btrim(title) <> ''),
+    CONSTRAINT ck_task_source CHECK (source IN ('user', 'rule', 'recommendation')),
+    CONSTRAINT ck_task_status CHECK (
+        status IN ('pending', 'completed', 'skipped', 'cancelled')
+    )
+);
+
+CREATE INDEX ix_task_plant_status_due
+    ON garden.task(plant_id, status, due_at);
+
+-- ============================================================================
+-- 4. GUIDANCE (IA, evaluaciones de salud y recomendaciones)
+-- ============================================================================
+CREATE TABLE guidance.ai_run (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    plant_id uuid REFERENCES garden.plant(id),
+    purpose text NOT NULL,
+    provider text NOT NULL,
+    model text NOT NULL,
+    model_version text,
+    status text NOT NULL DEFAULT 'requested',
+    confidence numeric(5,4),
+    validated_result jsonb,
+    error_code text,
+    requested_at timestamptz NOT NULL DEFAULT now(),
+    completed_at timestamptz,
+    CONSTRAINT ck_ai_run_purpose CHECK (
+        purpose IN ('species_identification', 'diagnosis', 'follow_up')
+    ),
+    CONSTRAINT ck_ai_run_status CHECK (
+        status IN ('requested', 'running', 'completed', 'failed', 'invalid_response')
+    ),
+    CONSTRAINT ck_ai_run_confidence CHECK (
+        confidence IS NULL OR confidence BETWEEN 0 AND 1
+    )
+);
+
+CREATE INDEX ix_ai_run_plant_requested
+    ON guidance.ai_run(plant_id, requested_at DESC);
+
+CREATE TABLE guidance.health_assessment (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    plant_id uuid NOT NULL REFERENCES garden.plant(id),
+    ai_run_id uuid REFERENCES guidance.ai_run(id),
+    health_status text NOT NULL,
+    summary text NOT NULL,
+    source text NOT NULL,
+    confidence numeric(5,4),
+    assessed_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_health_assessment_status CHECK (
+        health_status IN ('healthy', 'mild_stress', 'critical', 'unknown')
+    ),
+    CONSTRAINT ck_health_assessment_source CHECK (
+        source IN ('human', 'rule', 'ai')
+    ),
+    CONSTRAINT ck_health_assessment_confidence CHECK (
+        confidence IS NULL OR confidence BETWEEN 0 AND 1
+    )
+);
+
+CREATE INDEX ix_health_assessment_plant_time
+    ON guidance.health_assessment(plant_id, assessed_at DESC);
+
+CREATE TABLE guidance.recommendation (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    plant_id uuid NOT NULL REFERENCES garden.plant(id),
+    health_assessment_id uuid REFERENCES guidance.health_assessment(id),
+    priority text NOT NULL,
+    action_type text NOT NULL,
+    reason text NOT NULL,
+    evidence_summary text,
+    evidence jsonb,
+    instructions text,
+    status text NOT NULL DEFAULT 'active',
+    review_after timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_recommendation_priority CHECK (
+        priority IN ('informational', 'attention', 'urgent')
+    ),
+    CONSTRAINT ck_recommendation_action_not_blank CHECK (btrim(action_type) <> ''),
+    CONSTRAINT ck_recommendation_status CHECK (
+        status IN ('active', 'accepted', 'dismissed', 'completed', 'expired')
+    )
+);
+
+CREATE INDEX ix_recommendation_plant_status_time
+    ON guidance.recommendation(plant_id, status, created_at DESC);
+
+-- ============================================================================
+-- 5. INBOX (Centro de notificaciones, Web Push y entrega Telegram/Push)
+-- ============================================================================
+CREATE TABLE inbox.push_subscription (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES accounts.app_user(id) ON DELETE CASCADE,
+    endpoint text NOT NULL,
+    p256dh text NOT NULL,
+    auth text NOT NULL,
+    user_agent text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    last_used_at timestamptz,
+    CONSTRAINT ux_push_subscription_endpoint UNIQUE (endpoint)
+);
+
+CREATE INDEX ix_push_subscription_user 
+    ON inbox.push_subscription(user_id);
+
+-- TABLA EN PLURAL: inbox.notifications
+CREATE TABLE inbox.notifications (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES accounts.app_user(id) ON DELETE RESTRICT,
+    title text NOT NULL,
+    body text NOT NULL,
+    kind text NOT NULL,
+    target_id uuid,
+    icon text NOT NULL,
+    action_label text,
+    source_type text NOT NULL,
+    source_id uuid,
+    priority text NOT NULL DEFAULT 'normal',
+    sent_via_push boolean NOT NULL DEFAULT false,
+    sent_via_telegram boolean NOT NULL DEFAULT false,
+    read_at timestamptz,
+    resolved_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_notification_title_not_blank CHECK (btrim(title) <> ''),
+    CONSTRAINT ck_notification_body_not_blank CHECK (btrim(body) <> ''),
+    CONSTRAINT ck_notification_icon_not_blank CHECK (btrim(icon) <> ''),
+    CONSTRAINT ck_notification_kind CHECK (kind IN ('plant', 'device', 'general')),
+    CONSTRAINT ck_notification_target CHECK (
+        (kind = 'plant' AND target_id IS NOT NULL)
+        OR (kind = 'device' AND target_id IS NOT NULL)
+        OR (kind = 'general' AND target_id IS NULL)
+    ),
+    CONSTRAINT ck_notification_source_type CHECK (
+        source_type IN ('task', 'sensor', 'diagnosis', 'weather', 'system')
+    ),
+    CONSTRAINT ck_notification_priority CHECK (
+        priority IN ('normal', 'urgent')
+    ),
+    CONSTRAINT ck_notification_action_label CHECK (
+        action_label IS NULL OR btrim(action_label) <> ''
+    )
+);
+
+CREATE INDEX ix_notification_user_created
+    ON inbox.notifications (user_id, created_at DESC);
+
+CREATE INDEX ix_notification_user_unread
+    ON inbox.notifications (user_id)
+    WHERE read_at IS NULL;
+
+CREATE UNIQUE INDEX ux_notification_user_source
+    ON inbox.notifications (user_id, source_type, source_id)
+    WHERE source_id IS NOT NULL;
+
+-- ============================================================================
+-- COMENTARIOS DE DOMINIO Y REGLAS DE NEGOCIO
+-- ============================================================================
+COMMENT ON COLUMN accounts.app_user.password_hash IS
+    'Hash de contraseña. Nunca debe contener la contraseña en texto plano.';
+COMMENT ON COLUMN accounts.app_user.plan_tier IS
+    'freemium: hasta 3 plantas activas y sin IoT; premium: habilita IoT y un límite superior aún pendiente.';
+COMMENT ON TABLE iot.device_command IS
+    'Una solicitud aceptada no implica ejecución física confirmada.';
+COMMENT ON TABLE iot.device_command_event IS
+    'Historial auditable de transiciones y confirmaciones del dispositivo.';
+COMMENT ON TABLE inbox.notifications IS
+    'Bandeja de entrada unificada de notificaciones (Web Push, Telegram y centro de alertas in-app).';
+COMMENT ON TABLE inbox.push_subscription IS
+    'Suscripciones Web Push (VAPID) por dispositivo/navegador.';
+
+COMMIT;
