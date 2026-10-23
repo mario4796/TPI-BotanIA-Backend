@@ -1,4 +1,5 @@
 using BotanIA.Application.Devices.Interfaces;
+using BotanIA.Application.Guidance.Interfaces;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
 using BotanIA.Application.Plants;
@@ -17,6 +18,9 @@ public sealed class PlantServiceArchiveTests
     private readonly Mock<IPlantPhotoStorage> _plantPhotoStorageMock = new();
     private readonly Mock<IDevicePlantAssignmentRepository> _devicePlantAssignmentRepositoryMock = new();
     private readonly Mock<IPlantTaskRepository> _plantTaskRepositoryMock = new();
+    private readonly Mock<IAiRunRepository> _aiRunRepositoryMock = new();
+    private readonly Mock<IHealthAssessmentRepository> _healthAssessmentRepositoryMock = new();
+    private readonly Mock<IPlantImageAnalyzer> _plantImageAnalyzerMock = new();
     private readonly Mock<IUnitOfWork> _unitOfWorkMock = new();
 
     private PlantService CreateService()
@@ -29,6 +33,9 @@ public sealed class PlantServiceArchiveTests
             _plantPhotoStorageMock.Object,
             _devicePlantAssignmentRepositoryMock.Object,
             _plantTaskRepositoryMock.Object,
+            _aiRunRepositoryMock.Object,
+            _healthAssessmentRepositoryMock.Object,
+            _plantImageAnalyzerMock.Object,
             _unitOfWorkMock.Object);
     }
 

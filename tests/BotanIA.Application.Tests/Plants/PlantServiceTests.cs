@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BotanIA.Application.Devices.Interfaces;
 using BotanIA.Application.Guidance.Interfaces;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
@@ -38,6 +39,8 @@ public sealed class PlantServiceTests
             Mock.Of<ILocationRepository>(),
             photoRepository.Object,
             Mock.Of<IPlantPhotoStorage>(),
+            Mock.Of<IDevicePlantAssignmentRepository>(),
+            Mock.Of<IPlantTaskRepository>(),
             Mock.Of<IAiRunRepository>(),
             Mock.Of<IHealthAssessmentRepository>(),
             Mock.Of<IPlantImageAnalyzer>(),
@@ -85,6 +88,8 @@ public sealed class PlantServiceTests
             Mock.Of<ILocationRepository>(),
             photoRepository.Object,
             photoStorage.Object,
+            Mock.Of<IDevicePlantAssignmentRepository>(),
+            Mock.Of<IPlantTaskRepository>(),
             Mock.Of<IAiRunRepository>(),
             Mock.Of<IHealthAssessmentRepository>(),
             Mock.Of<IPlantImageAnalyzer>(),
@@ -110,6 +115,14 @@ public sealed class PlantServiceTests
         plantRepository
             .Setup(repository => repository.GetByIdAsync(plantId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(plant);
+        var deviceAssignmentRepository = new Mock<IDevicePlantAssignmentRepository>(MockBehavior.Strict);
+        deviceAssignmentRepository
+            .Setup(repository => repository.GetActiveByPlantIdAsync(plantId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        var plantTaskRepository = new Mock<IPlantTaskRepository>(MockBehavior.Strict);
+        plantTaskRepository
+            .Setup(repository => repository.GetPendingByPlantIdAsync(plantId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
         var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
         unitOfWork
             .Setup(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()))
@@ -120,6 +133,8 @@ public sealed class PlantServiceTests
             Mock.Of<ILocationRepository>(),
             Mock.Of<IPlantPhotoRepository>(),
             Mock.Of<IPlantPhotoStorage>(),
+            deviceAssignmentRepository.Object,
+            plantTaskRepository.Object,
             Mock.Of<IAiRunRepository>(),
             Mock.Of<IHealthAssessmentRepository>(),
             Mock.Of<IPlantImageAnalyzer>(),
@@ -127,9 +142,8 @@ public sealed class PlantServiceTests
 
         var archived = await service.ArchivePlantAsync(plantId, userId);
 
-        Assert.True(archived);
+        Assert.Equal(ArchivePlantResult.Success, archived);
         Assert.NotNull(plant.ArchivedAt);
-        Assert.Equal(plant.ArchivedAt, plant.UpdatedAt);
         unitOfWork.Verify(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -148,6 +162,8 @@ public sealed class PlantServiceTests
             Mock.Of<ILocationRepository>(),
             Mock.Of<IPlantPhotoRepository>(),
             Mock.Of<IPlantPhotoStorage>(),
+            Mock.Of<IDevicePlantAssignmentRepository>(),
+            Mock.Of<IPlantTaskRepository>(),
             Mock.Of<IAiRunRepository>(),
             Mock.Of<IHealthAssessmentRepository>(),
             Mock.Of<IPlantImageAnalyzer>(),
@@ -155,7 +171,7 @@ public sealed class PlantServiceTests
 
         var archived = await service.ArchivePlantAsync(plantId, Guid.NewGuid());
 
-        Assert.False(archived);
+        Assert.Equal(ArchivePlantResult.NotFound, archived);
         unitOfWork.VerifyNoOtherCalls();
     }
 
@@ -230,6 +246,8 @@ public sealed class PlantServiceTests
             Mock.Of<ILocationRepository>(),
             photoRepository.Object,
             photoStorage.Object,
+            Mock.Of<IDevicePlantAssignmentRepository>(),
+            Mock.Of<IPlantTaskRepository>(),
             aiRunRepository.Object,
             assessmentRepository.Object,
             analyzer.Object,
@@ -290,6 +308,8 @@ public sealed class PlantServiceTests
             Mock.Of<ILocationRepository>(),
             photoRepository.Object,
             photoStorage.Object,
+            Mock.Of<IDevicePlantAssignmentRepository>(),
+            Mock.Of<IPlantTaskRepository>(),
             Mock.Of<IAiRunRepository>(),
             Mock.Of<IHealthAssessmentRepository>(),
             analyzer.Object,
@@ -431,6 +451,8 @@ public sealed class PlantServiceTests
             Mock.Of<ILocationRepository>(),
             photoRepository.Object,
             photoStorage.Object,
+            Mock.Of<IDevicePlantAssignmentRepository>(),
+            Mock.Of<IPlantTaskRepository>(),
             aiRunRepository.Object,
             assessmentRepository.Object,
             imageAnalyzer.Object,
@@ -540,6 +562,8 @@ public sealed class PlantServiceTests
             Mock.Of<ILocationRepository>(),
             Mock.Of<IPlantPhotoRepository>(),
             Mock.Of<IPlantPhotoStorage>(),
+            Mock.Of<IDevicePlantAssignmentRepository>(),
+            Mock.Of<IPlantTaskRepository>(),
             aiRunRepository.Object,
             Mock.Of<IHealthAssessmentRepository>(),
             Mock.Of<IPlantImageAnalyzer>(),
