@@ -270,6 +270,62 @@ public class PlantsController(
         }
     }
 
+    /// <summary>Archiva una planta o semilla del usuario autenticado.</summary>
+    [HttpPost("{id:guid}/archive")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Archive(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        var result = await plantService.ArchivePlantAsync(id, userId, cancellationToken);
+        return result switch
+        {
+            ArchivePlantResult.Success => NoContent(),
+            ArchivePlantResult.AlreadyArchived => BadRequest(new ProblemDetails
+            {
+                Title = "Planta ya archivada",
+                Detail = $"La planta con ID '{id}' ya se encuentra archivada."
+            }),
+            ArchivePlantResult.NotFound => NotFound(new ProblemDetails
+            {
+                Title = "Planta no encontrada",
+                Detail = $"No se encontró la planta con ID '{id}' para este usuario."
+            }),
+            _ => StatusCode(StatusCodes.Status500InternalServerError)
+        };
+    }
+
+    /// <summary>Desarchiva una planta o semilla previamente archivada del usuario autenticado.</summary>
+    [HttpPost("{id:guid}/unarchive")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Unarchive(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var userId = GetCurrentUserId();
+        var result = await plantService.UnarchivePlantAsync(id, userId, cancellationToken);
+        return result switch
+        {
+            UnarchivePlantResult.Success => NoContent(),
+            UnarchivePlantResult.NotArchived => BadRequest(new ProblemDetails
+            {
+                Title = "Planta no archivada",
+                Detail = $"La planta con ID '{id}' no se encuentra archivada."
+            }),
+            UnarchivePlantResult.NotFound => NotFound(new ProblemDetails
+            {
+                Title = "Planta no encontrada",
+                Detail = $"No se encontró la planta con ID '{id}' para este usuario."
+            }),
+            _ => StatusCode(StatusCodes.Status500InternalServerError)
+        };
+    }
+
     /// <summary>Obtiene un resumen de las plantas del usuario autenticado.</summary>
     [HttpGet("summaries")]
     [ProducesResponseType<IReadOnlyList<PlantSummaryDto>>(StatusCodes.Status200OK)]
