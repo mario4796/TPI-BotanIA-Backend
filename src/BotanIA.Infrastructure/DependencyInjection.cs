@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<IPlantRepository, PlantRepository>();
         services.AddScoped<IPlantPhotoRepository, PlantPhotoRepository>();
         services.AddSingleton<IPlantPhotoStorage>(new LocalPlantPhotoStorage(plantPhotoStoragePath));
+        services.AddSingleton<IPlantImageNormalizer, PlantImageNormalizer>();
         //services.AddScoped<IPlantPhotoStorage, CloudinaryPhotoStorage>();
         services.AddScoped<ICareEventRepository, CareEventRepository>();
         services.AddScoped<IPlantTaskRepository, PlantTaskRepository>();
