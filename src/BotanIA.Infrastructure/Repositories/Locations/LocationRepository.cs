@@ -14,6 +14,10 @@ public sealed class LocationRepository : ILocationRepository
     public Task<Location?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
         => _db.Locations.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
+    public async Task<IEnumerable<Location>> GetAllByUserIdAsync(Guid ownerUserId, CancellationToken cancellationToken = default)
+            => await _db.Locations
+                .Where(l => l.OwnerUserId == ownerUserId)
+                .ToListAsync(cancellationToken);
     public Task<Location?> GetByOwnerAndNameAsync(
         Guid ownerUserId,
         string name,

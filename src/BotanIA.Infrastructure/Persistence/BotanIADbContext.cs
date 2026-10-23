@@ -26,7 +26,7 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     public DbSet<AiRun> AiRuns => Set<AiRun>();
     public DbSet<HealthAssessment> HealthAssessments => Set<HealthAssessment>();
     public DbSet<Recommendation> Recommendations => Set<Recommendation>();
-
+    public DbSet<PlantCompatibility> PlantCompatibilities { get; set; }
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(BotanIADbContext).Assembly);
