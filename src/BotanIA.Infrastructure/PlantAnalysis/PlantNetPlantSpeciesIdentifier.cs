@@ -88,13 +88,13 @@ public sealed class PlantNetPlantSpeciesIdentifier(
             return UnableToIdentify();
         }
 
-        var confidence = score >= 0.75 ? "alta" : score >= 0.4 ? "media" : "baja";
+        var confidence = score >= 0.8 ? "alta" : score >= 0.6 ? "media" : "baja";
         logger.LogInformation(
             "Pl@ntNet identificó {PlantName} con score {Score:P0}.",
             scientificName ?? commonName,
             score);
-        var warnings = score < 0.4
-            ? new[] { "Pl@ntNet encontró una coincidencia de baja confianza; verificá la identificación." }
+        var warnings = score < 0.6
+            ? new[] { "Pl@ntNet encontró una coincidencia poco confiable; confirmá o corregí la especie antes de tomar los cuidados como válidos." }
             : Array.Empty<string>();
 
         return new PlantIdentificationResult
