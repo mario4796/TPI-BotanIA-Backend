@@ -266,6 +266,14 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_seen_at");
 
+                    b.Property<Guid?>("LocationAreaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("location_area_id");
+
+                    b.Property<Guid>("LocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("location_id");
+
                     b.Property<string>("Model")
                         .HasColumnType("text")
                         .HasColumnName("model");
@@ -301,8 +309,20 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_device_external_id");
 
+                    b.HasIndex("LocationAreaId")
+                        .HasDatabaseName("ix_device_location_area");
+
+                    b.HasIndex("LocationId")
+                        .HasDatabaseName("ix_device_location");
+
                     b.HasIndex("OwnerUserId")
                         .HasDatabaseName("ix_device_owner");
+
+                    b.HasIndex("LocationAreaId", "LocationId")
+                        .HasDatabaseName("ix_device_location_area_id_location_id");
+
+                    b.HasIndex("LocationId", "OwnerUserId")
+                        .HasDatabaseName("ix_device_location_id_owner_user_id");
 
                     b.ToTable("device", "iot", t =>
                         {
@@ -608,11 +628,12 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<string>("AddressLine")
-                        .HasColumnType("text")
-                        .HasColumnName("address_line");
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("archived_at");
 
                     b.Property<string>("City")
+                        .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("city");
 
@@ -629,12 +650,21 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
-                    b.Property<decimal?>("Latitude")
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_default");
+
+                    b.Property<decimal>("Latitude")
                         .HasPrecision(9, 6)
                         .HasColumnType("numeric(9,6)")
                         .HasColumnName("latitude");
 
-                    b.Property<decimal?>("Longitude")
+                    b.Property<string>("LocalityGeorefId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("locality_georef_id");
+
+                    b.Property<decimal>("Longitude")
                         .HasPrecision(9, 6)
                         .HasColumnType("numeric(9,6)")
                         .HasColumnName("longitude");
@@ -649,8 +679,14 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnName("owner_user_id");
 
                     b.Property<string>("Province")
+                        .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("province");
+
+                    b.Property<string>("ProvinceGeorefId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("province_georef_id");
 
                     b.Property<string>("TimeZone")
                         .IsRequired()
@@ -666,18 +702,200 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_location");
 
+                    b.HasAlternateKey("Id", "OwnerUserId")
+                        .HasName("ux_location_id_owner");
+
                     b.HasIndex("OwnerUserId")
                         .HasDatabaseName("ix_location_owner");
 
+                    b.HasIndex("ProvinceGeorefId", "LocalityGeorefId")
+                        .HasDatabaseName("ix_location_georef");
+
                     b.ToTable("location", "garden", t =>
                         {
-                            t.HasCheckConstraint("ck_location_coordinates_complete", "(latitude IS NULL AND longitude IS NULL) OR (latitude IS NOT NULL AND longitude IS NOT NULL)");
+                            t.HasCheckConstraint("ck_location_city_not_blank", "btrim(city) <> ''");
 
-                            t.HasCheckConstraint("ck_location_latitude", "latitude IS NULL OR latitude BETWEEN -90 AND 90");
+                            t.HasCheckConstraint("ck_location_country_code_ar", "country_code = 'AR'");
 
-                            t.HasCheckConstraint("ck_location_longitude", "longitude IS NULL OR longitude BETWEEN -180 AND 180");
+                            t.HasCheckConstraint("ck_location_latitude", "latitude BETWEEN -90 AND 90");
+
+                            t.HasCheckConstraint("ck_location_locality_georef_id_not_blank", "btrim(locality_georef_id) <> ''");
+
+                            t.HasCheckConstraint("ck_location_longitude", "longitude BETWEEN -180 AND 180");
 
                             t.HasCheckConstraint("ck_location_name_not_blank", "btrim(name) <> ''");
+
+                            t.HasCheckConstraint("ck_location_province_georef_id_not_blank", "btrim(province_georef_id) <> ''");
+
+                            t.HasCheckConstraint("ck_location_province_not_blank", "btrim(province) <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.LocationArea", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("archived_at");
+
+                    b.Property<string>("AreaType")
+                        .HasColumnType("text")
+                        .HasColumnName("area_type");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Exposure")
+                        .HasColumnType("text")
+                        .HasColumnName("exposure");
+
+                    b.Property<Guid>("LocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("location_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text")
+                        .HasColumnName("notes");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_location_area");
+
+                    b.HasAlternateKey("Id", "LocationId")
+                        .HasName("ux_location_area_id_location");
+
+                    b.HasIndex("LocationId")
+                        .HasDatabaseName("ix_location_area_location");
+
+                    b.HasIndex("LocationId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_location_area_active_name")
+                        .HasFilter("archived_at IS NULL");
+
+                    b.ToTable("location_area", "garden", t =>
+                        {
+                            t.HasCheckConstraint("ck_location_area_exposure", "exposure IS NULL OR exposure IN ('indoor', 'outdoor', 'covered')");
+
+                            t.HasCheckConstraint("ck_location_area_name_not_blank", "btrim(name) <> ''");
+
+                            t.HasCheckConstraint("ck_location_area_type", "area_type IS NULL OR area_type IN ('indoor', 'patio', 'balcony', 'terrace', 'garden', 'greenhouse', 'other')");
+                        });
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.Notification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ActionLabel")
+                        .HasColumnType("text")
+                        .HasColumnName("action_label");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("body");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Icon")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("icon");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("normal")
+                        .HasColumnName("priority");
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<Guid>("SourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("source_id");
+
+                    b.Property<string>("SourceType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("source_type");
+
+                    b.Property<Guid?>("TargetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_notifications");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_notification_user_unread")
+                        .HasFilter("read_at IS NULL");
+
+                    b.HasIndex("UserId", "CreatedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_notification_user_created");
+
+                    b.HasIndex("UserId", "SourceType", "SourceId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_notification_user_source");
+
+                    b.ToTable("notifications", "inbox", t =>
+                        {
+                            t.HasCheckConstraint("ck_notification_action_label", "action_label IS NULL OR btrim(action_label) <> ''");
+
+                            t.HasCheckConstraint("ck_notification_body_not_blank", "btrim(body) <> ''");
+
+                            t.HasCheckConstraint("ck_notification_icon_not_blank", "btrim(icon) <> ''");
+
+                            t.HasCheckConstraint("ck_notification_kind", "kind IN ('plant', 'device', 'general')");
+
+                            t.HasCheckConstraint("ck_notification_priority", "priority IN ('normal', 'urgent')");
+
+                            t.HasCheckConstraint("ck_notification_source_type", "source_type IN ('task', 'sensor', 'diagnosis', 'weather', 'system')");
+
+                            t.HasCheckConstraint("ck_notification_target", "(kind = 'plant' AND target_id IS NOT NULL)\r\nOR (kind = 'device' AND target_id IS NOT NULL)\r\nOR (kind = 'general' AND target_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_notification_title_not_blank", "btrim(title) <> ''");
                         });
                 });
 
@@ -711,7 +929,11 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("mature")
                         .HasColumnName("lifecycle_stage");
 
-                    b.Property<Guid?>("LocationId")
+                    b.Property<Guid?>("LocationAreaId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("location_area_id");
+
+                    b.Property<Guid>("LocationId")
                         .HasColumnType("uuid")
                         .HasColumnName("location_id");
 
@@ -748,6 +970,9 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_plant");
 
+                    b.HasIndex("LocationAreaId")
+                        .HasDatabaseName("ix_plant_location_area");
+
                     b.HasIndex("LocationId")
                         .HasDatabaseName("ix_plant_location");
 
@@ -756,6 +981,12 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("SpeciesId")
                         .HasDatabaseName("ix_plant_species");
+
+                    b.HasIndex("LocationAreaId", "LocationId")
+                        .HasDatabaseName("ix_plant_location_area_id_location_id");
+
+                    b.HasIndex("LocationId", "OwnerUserId")
+                        .HasDatabaseName("ix_plant_location_id_owner_user_id");
 
                     b.ToTable("plant", "garden", t =>
                         {
@@ -1132,6 +1363,21 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_device_app_user_owner_user_id");
+
+                    b.HasOne("BotanIA.Domain.Entities.LocationArea", null)
+                        .WithMany()
+                        .HasForeignKey("LocationAreaId", "LocationId")
+                        .HasPrincipalKey("Id", "LocationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_device_location_areas_location_area_id_location_id");
+
+                    b.HasOne("BotanIA.Domain.Entities.Location", null)
+                        .WithMany()
+                        .HasForeignKey("LocationId", "OwnerUserId")
+                        .HasPrincipalKey("Id", "OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_device_locations_location_id_owner_user_id");
                 });
 
             modelBuilder.Entity("BotanIA.Domain.Entities.DeviceCommand", b =>
@@ -1219,14 +1465,28 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_location_app_user_owner_user_id");
                 });
 
-            modelBuilder.Entity("BotanIA.Domain.Entities.Plant", b =>
+            modelBuilder.Entity("BotanIA.Domain.Entities.LocationArea", b =>
                 {
                     b.HasOne("BotanIA.Domain.Entities.Location", null)
                         .WithMany()
                         .HasForeignKey("LocationId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_plant_location_location_id");
+                        .IsRequired()
+                        .HasConstraintName("fk_location_area_locations_location_id");
+                });
 
+            modelBuilder.Entity("BotanIA.Domain.Entities.Notification", b =>
+                {
+                    b.HasOne("BotanIA.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_notifications_app_user_user_id");
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.Plant", b =>
+                {
                     b.HasOne("BotanIA.Domain.Entities.AppUser", null)
                         .WithMany()
                         .HasForeignKey("OwnerUserId")
@@ -1239,6 +1499,21 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasForeignKey("SpeciesId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_plant_species_species_id");
+
+                    b.HasOne("BotanIA.Domain.Entities.LocationArea", null)
+                        .WithMany()
+                        .HasForeignKey("LocationAreaId", "LocationId")
+                        .HasPrincipalKey("Id", "LocationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_plant_location_area_location_area_id_location_id");
+
+                    b.HasOne("BotanIA.Domain.Entities.Location", null)
+                        .WithMany()
+                        .HasForeignKey("LocationId", "OwnerUserId")
+                        .HasPrincipalKey("Id", "OwnerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_plant_location_location_id_owner_user_id");
                 });
 
             modelBuilder.Entity("BotanIA.Domain.Entities.PlantPhoto", b =>

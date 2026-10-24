@@ -43,10 +43,11 @@ public class PlantsController(
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<PlantCatalogItemDto>>(StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<PlantCatalogItemDto>>> GetCatalog(
+        [FromQuery] Guid? locationId,
         CancellationToken cancellationToken)
     {
         var userId = GetCurrentUserId();
-        var plants = await plantService.GetCatalogAsync(userId, cancellationToken);
+        var plants = await plantService.GetCatalogAsync(userId, cancellationToken, locationId);
         return Ok(plants);
     }
 
@@ -526,6 +527,7 @@ public class PlantsController(
             request.PotVolumeLiters,
             request.AcquiredAt,
             request.Notes,
+            request.LocationId,
             request.LocationName,
             normalizedImage,
             normalizedImage is null ? null : "image/jpeg",
@@ -920,6 +922,7 @@ public class PlantsController(
         public decimal? PotVolumeLiters { get; set; }
         public DateOnly? AcquiredAt { get; set; }
         public string? Notes { get; set; }
+        public Guid LocationId { get; set; }
         public string? LocationName { get; set; }
         public IFormFile? Photo { get; set; }
         public string? IdentificationResult { get; set; }
@@ -989,6 +992,7 @@ public class PlantsController(
                     GetCurrentUserId(),
                     commonName,
                     request.ScientificName,
+                    request.LocationId,
                     locationName,
                     request.Environment,
                     request.PotType,
@@ -1028,6 +1032,7 @@ public class PlantsController(
     {
         public string? CommonName { get; set; }
         public string? ScientificName { get; set; }
+        public Guid LocationId { get; set; }
         public string? LocationName { get; set; }
         public string? Environment { get; set; }
         public string? PotType { get; set; }

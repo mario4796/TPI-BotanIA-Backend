@@ -6,6 +6,7 @@ using BotanIA.Infrastructure.Climate;
 using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Application.Notifications;
 using BotanIA.Application.Notifications.Interfaces;
+using BotanIA.Application.Locations;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -51,6 +52,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IPlantClimateImpactService, PlantClimateImpactService>();
 builder.Services.AddScoped<IPlantService, PlantService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
+builder.Services.AddScoped<ILocationService, LocationService>();
 
 builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
 builder.Services.Configure<PlantNetOptions>(builder.Configuration.GetSection(PlantNetOptions.SectionName));

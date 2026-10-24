@@ -23,14 +23,17 @@ public sealed class WeatherService : IWeatherService
             throw new WeatherLocationNotFoundException(locationId);
         }
 
-        if (location.Latitude is null || location.Longitude is null)
+        // Una Location materializada sin inicializar usa (0, 0). GeoRef nunca
+        // devuelve ese punto para una localidad argentina, por lo que no debe
+        // consultarse el clima del Golfo de Guinea por accidente.
+        if (location.Latitude == 0 && location.Longitude == 0)
         {
             throw new WeatherLocationCoordinatesMissingException(locationId);
         }
 
         var snapshot = await _weatherProvider.GetAsync(
-            location.Latitude.Value,
-            location.Longitude.Value,
+            location.Latitude,
+            location.Longitude,
             cancellationToken);
 
         var daily = BuildDailyForecast(snapshot.Forecast, location.TimeZone);
@@ -42,8 +45,8 @@ public sealed class WeatherService : IWeatherService
                 location.City,
                 location.Province,
                 location.CountryCode,
-                location.Latitude.Value,
-                location.Longitude.Value,
+                location.Latitude,
+                location.Longitude,
                 location.TimeZone),
             snapshot.Current,
             snapshot.Forecast,

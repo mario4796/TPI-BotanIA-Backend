@@ -14,6 +14,7 @@ public sealed record CreatePlantCommand(
     decimal? PotVolumeLiters,
     DateOnly? AcquiredAt,
     string? Notes,
+    Guid LocationId,
     string? LocationName,
     Stream? Photo,
     string? PhotoContentType,
