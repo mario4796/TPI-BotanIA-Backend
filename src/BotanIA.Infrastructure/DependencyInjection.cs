@@ -10,6 +10,7 @@ using BotanIA.Application.SensorReadings;
 using BotanIA.Application.Users;
 using BotanIA.Infrastructure.Authentication;
 using BotanIA.Infrastructure.Climate;
+using BotanIA.Infrastructure.Geography;
 using BotanIA.Infrastructure.Persistence;
 using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Infrastructure.Repositories;
@@ -33,6 +34,7 @@ public static class DependencyInjection
         services.AddDbContext<BotanIADbContext>(options =>
             options.UseNpgsql(connectionString)
                 .UseSnakeCaseNamingConvention());
+        services.AddMemoryCache();
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<BotanIADbContext>());
         services.AddScoped<IAppUserRepository, AppUserRepository>();
@@ -79,6 +81,12 @@ public static class DependencyInjection
         {
             client.BaseAddress = new Uri(openWeatherOptions.BaseUrl.TrimEnd('/') + "/");
             client.Timeout = TimeSpan.FromSeconds(Math.Clamp(openWeatherOptions.TimeoutSeconds, 1, 60));
+        });
+
+        services.AddHttpClient<IGeographyProvider, GeorefClient>(client =>
+        {
+            client.BaseAddress = new Uri("https://apis.datos.gob.ar/georef/api/v2.0/");
+            client.Timeout = TimeSpan.FromSeconds(15);
         });
 
         return services;

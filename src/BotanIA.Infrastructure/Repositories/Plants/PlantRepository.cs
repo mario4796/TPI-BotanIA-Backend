@@ -125,11 +125,14 @@ public sealed class PlantRepository : IPlantRepository
 
     public async Task<IReadOnlyList<PlantCatalogItemDto>> GetCatalogByUserIdAsync(
         Guid userId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Guid? locationId = null)
     {
         var plants = await (
             from plant in _db.Plants
-            where plant.OwnerUserId == userId && plant.ArchivedAt == null
+            where plant.OwnerUserId == userId
+                  && plant.ArchivedAt == null
+                  && (!locationId.HasValue || plant.LocationId == locationId.Value)
             join species in _db.Species on plant.SpeciesId equals species.Id into speciesGroup
             from s in speciesGroup.DefaultIfEmpty()
             join loc in _db.Locations on plant.LocationId equals loc.Id into locGroup

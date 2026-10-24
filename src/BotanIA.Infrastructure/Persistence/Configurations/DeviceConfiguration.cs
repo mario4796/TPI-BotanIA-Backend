@@ -24,9 +24,22 @@ public sealed class DeviceConfiguration : IEntityTypeConfiguration<Device>
             .HasDatabaseName("ux_device_external_id");
         
         builder.HasIndex(x => x.OwnerUserId).HasDatabaseName("ix_device_owner");
+        builder.HasIndex(x => x.LocationId).HasDatabaseName("ix_device_location");
+        builder.HasIndex(x => x.LocationAreaId).HasDatabaseName("ix_device_location_area");
         builder.HasOne<AppUser>()
             .WithMany()
             .HasForeignKey(x => x.OwnerUserId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Location>()
+            .WithMany()
+            .HasForeignKey(x => new { x.LocationId, x.OwnerUserId })
+            .HasPrincipalKey(x => new { x.Id, x.OwnerUserId })
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<LocationArea>()
+            .WithMany()
+            .HasForeignKey(x => new { x.LocationAreaId, x.LocationId })
+            .HasPrincipalKey(x => new { x.Id, x.LocationId })
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

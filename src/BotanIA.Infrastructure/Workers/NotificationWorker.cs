@@ -112,7 +112,7 @@ public class NotificationWorker : BackgroundService
         {
             var task = item.Task;
             var ownerId = item.OwnerUserId;
-            var hoursUntilDue = (task.DueAt.Value - now).TotalHours;
+            var hoursUntilDue = (task.DueAt!.Value - now).TotalHours;
 
             if (hoursUntilDue <= 0)
             {
@@ -133,7 +133,6 @@ public class NotificationWorker : BackgroundService
     {
         var plantsToCheck = await db.Plants
             .Where(p => (p.Environment == "outdoor" || p.Environment == "covered")
-                     && p.LocationId != null
                      && p.ArchivedAt == null)
             .ToListAsync(stoppingToken);
 
@@ -141,14 +140,14 @@ public class NotificationWorker : BackgroundService
         {
             try
             {
-                var weatherData = await weatherService.GetByLocationIdAsync(plant.LocationId.Value, stoppingToken);
+                var weatherData = await weatherService.GetByLocationIdAsync(plant.LocationId, stoppingToken);
                 if (weatherData?.Current == null) continue;
 
                 string weatherCondition = weatherData.Current.Condition;
                 decimal temp = weatherData.Current.TemperatureCelsius;
 
                 decimal wind = weatherData.Current.WindSpeedKmh; 
-                var risk = EvaluateClimateRisk(plant.Environment, weatherCondition, temp, wind, hoursUntilEvent: 0);
+                var risk = EvaluateClimateRisk(plant.Environment!, weatherCondition, temp, wind, hoursUntilEvent: 0);
 
                 if (risk != null)
                 {

@@ -12,6 +12,7 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
 
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<Location> Locations => Set<Location>();
+    public DbSet<LocationArea> LocationAreas => Set<LocationArea>();
     public DbSet<Species> Species => Set<Species>();
     public DbSet<Plant> Plants => Set<Plant>();
     public DbSet<PlantPhoto> PlantPhotos => Set<PlantPhoto>();

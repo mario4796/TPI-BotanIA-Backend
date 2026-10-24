@@ -38,8 +38,8 @@ public sealed class WeatherServiceTests
         var weatherProviderMock = new Mock<IWeatherProvider>(MockBehavior.Strict);
         weatherProviderMock
             .Setup(provider => provider.GetAsync(
-                location.Latitude!.Value,
-                location.Longitude!.Value,
+                location.Latitude,
+                location.Longitude,
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(snapshot);
         var service = new WeatherService(

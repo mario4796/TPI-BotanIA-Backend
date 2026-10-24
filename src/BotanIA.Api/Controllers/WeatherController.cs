@@ -1,21 +1,29 @@
 using BotanIA.Application.Climate;
+using BotanIA.Application.Locations;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 
 namespace BotanIA.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class WeatherController : ControllerBase
 {
     private readonly IWeatherService _weatherService;
     private readonly IPlantClimateImpactService _plantClimateImpactService;
+    private readonly ILocationRepository _locations;
 
     public WeatherController(
         IWeatherService weatherService,
-        IPlantClimateImpactService plantClimateImpactService)
+        IPlantClimateImpactService plantClimateImpactService,
+        ILocationRepository locations)
     {
         _weatherService = weatherService;
         _plantClimateImpactService = plantClimateImpactService;
+        _locations = locations;
     }
 
     /// <summary>Obtiene el clima actual para una ubicación registrada.</summary>
@@ -31,6 +39,10 @@ public class WeatherController : ControllerBase
     {
         try
         {
+            if (await _locations.GetByIdAndOwnerAsync(locationId, GetCurrentUserId(), cancellationToken) is null)
+            {
+                return NotFound();
+            }
             return Ok(await _weatherService.GetByLocationIdAsync(locationId, cancellationToken));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -73,6 +85,10 @@ public class WeatherController : ControllerBase
     {
         try
         {
+            if (await _locations.GetByIdAndOwnerAsync(locationId, GetCurrentUserId(), cancellationToken) is null)
+            {
+                return NotFound();
+            }
             return Ok(await _plantClimateImpactService.GetByLocationIdAsync(locationId, cancellationToken));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -100,6 +116,16 @@ public class WeatherController : ControllerBase
                 title: "Servicio meteorológico no disponible",
                 detail: exception.Message);
         }
+    }
+
+    private Guid GetCurrentUserId()
+    {
+        var value = User.FindFirstValue(ClaimTypes.NameIdentifier)
+                    ?? User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value
+                    ?? User.FindFirst("sub")?.Value;
+        return Guid.TryParse(value, out var userId)
+            ? userId
+            : throw new UnauthorizedAccessException("La sesión no contiene un usuario válido.");
     }
 }
 

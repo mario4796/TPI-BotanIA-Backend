@@ -496,6 +496,7 @@ public sealed class PlantServiceTests
     {
         var userId = Guid.NewGuid();
         var plantId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
         Species? savedSpecies = null;
         Plant? savedPlant = null;
         AiRun? savedAiRun = null;
@@ -556,10 +557,18 @@ public sealed class PlantServiceTests
             .Setup(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(1);
 
+        var locationRepository = new Mock<ILocationRepository>(MockBehavior.Strict);
+        locationRepository
+            .Setup(repository => repository.GetByIdAndOwnerAsync(
+                locationId,
+                userId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Location { Id = locationId, OwnerUserId = userId, Name = "Casa" });
+
         var service = new PlantService(
             plantRepository.Object,
             speciesRepository.Object,
-            Mock.Of<ILocationRepository>(),
+            locationRepository.Object,
             Mock.Of<IPlantPhotoRepository>(),
             Mock.Of<IPlantPhotoStorage>(),
             Mock.Of<IDevicePlantAssignmentRepository>(),
@@ -599,6 +608,7 @@ public sealed class PlantServiceTests
             null,
             null,
             null,
+            locationId,
             null,
             null,
             null,

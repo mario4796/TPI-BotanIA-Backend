@@ -1,5 +1,6 @@
 using BotanIA.Application.Auth.DTOs;
 using BotanIA.Application.Users;
+using BotanIA.Application.Locations;
 using BotanIA.Domain.Entities;
 
 namespace BotanIA.Application.Auth;
@@ -8,10 +9,19 @@ public class AuthService : IAuthService
 {
     private readonly IAppUserRepository _userRepository;
     private readonly IJwtGenerator _jwtGenerator; 
-    public AuthService(IAppUserRepository userRepository, IJwtGenerator jwtGenerator)
+    private readonly ILocationRepository? _locationRepository;
+    private readonly IGeographyProvider? _geographyProvider;
+
+    public AuthService(
+        IAppUserRepository userRepository,
+        IJwtGenerator jwtGenerator,
+        ILocationRepository? locationRepository = null,
+        IGeographyProvider? geographyProvider = null)
     {
         _userRepository = userRepository;
         _jwtGenerator = jwtGenerator;
+        _locationRepository = locationRepository;
+        _geographyProvider = geographyProvider;
     }
 
     public async Task<AuthResponseDto?> LoginAsync(LoginRequestDto request, CancellationToken cancellationToken = default)
@@ -48,6 +58,20 @@ public class AuthService : IAuthService
 
         string passwordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
 
+        var locationName = request.LocationName.Trim();
+        if (string.IsNullOrWhiteSpace(locationName))
+        {
+            throw new InvalidOperationException("Ingresá un nombre para tu domicilio.");
+        }
+
+        var locality = await (_geographyProvider
+            ?? throw new InvalidOperationException("El servicio de localidades no está configurado."))
+            .GetLocalityAsync(
+            request.ProvinceId,
+            request.LocalityId,
+            cancellationToken) ?? throw new InvalidOperationException(
+                "La localidad seleccionada no pertenece a la provincia indicada.");
+
         var newUser = new AppUser
         {
             Id = Guid.NewGuid(),
@@ -61,6 +85,11 @@ public class AuthService : IAuthService
         };
 
         await _userRepository.AddAsync(newUser, cancellationToken);
+        await (_locationRepository
+            ?? throw new InvalidOperationException("El repositorio de domicilios no está configurado."))
+            .AddAsync(
+            LocationService.Build(newUser.Id, locationName, locality, isDefault: true),
+            cancellationToken);
         await _userRepository.SaveChangesAsync(cancellationToken);
 
         string tokenReal = _jwtGenerator.GenerateToken(newUser.Id, newUser.Email, newUser.PlanTier);

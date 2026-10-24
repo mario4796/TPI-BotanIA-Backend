@@ -388,34 +388,20 @@ public sealed class PlantService : IPlantService
             await _speciesRepository.AddAsync(species, cancellationToken);
         }
 
-        Guid? locationId = null;
-        if (!string.IsNullOrWhiteSpace(command.LocationName))
+        var location = await _locationRepository.GetByIdAndOwnerAsync(
+            command.LocationId,
+            command.OwnerUserId,
+            cancellationToken);
+        if (location is null)
         {
-            var locationName = command.LocationName.Trim();
-            var location = await _locationRepository.GetByOwnerAndNameAsync(
-                command.OwnerUserId,
-                locationName,
-                cancellationToken);
-            if (location is null)
-            {
-                location = new Location
-                {
-                    OwnerUserId = command.OwnerUserId,
-                    Name = locationName,
-                    CountryCode = "AR",
-                    TimeZone = "America/Argentina/Buenos_Aires"
-                };
-                await _locationRepository.AddAsync(location, cancellationToken);
-            }
-
-            locationId = location.Id;
+            throw new InvalidOperationException("El domicilio seleccionado no existe o no pertenece al usuario.");
         }
 
         var plant = new Plant
         {
             OwnerUserId = command.OwnerUserId,
             SpeciesId = species?.Id,
-            LocationId = locationId,
+            LocationId = location.Id,
             Name = command.Name.Trim(),
             LifecycleStage = command.LifecycleStage,
             Environment = command.Environment,
@@ -483,9 +469,10 @@ public sealed class PlantService : IPlantService
 
     public Task<IReadOnlyList<PlantCatalogItemDto>> GetCatalogAsync(
         Guid userId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Guid? locationId = null)
     {
-        return _plantRepository.GetCatalogByUserIdAsync(userId, cancellationToken);
+        return _plantRepository.GetCatalogByUserIdAsync(userId, cancellationToken, locationId);
     }
 
     public async Task<object?> GetSheetByIdAsync(
@@ -551,21 +538,13 @@ public sealed class PlantService : IPlantService
         CreateSeedCommand command,
         CancellationToken cancellationToken = default)
     {
-        var locationName = command.LocationName.Trim();
-        var location = await _locationRepository.GetByOwnerAndNameAsync(
+        var location = await _locationRepository.GetByIdAndOwnerAsync(
+            command.LocationId,
             command.OwnerUserId,
-            locationName,
             cancellationToken);
         if (location is null)
         {
-            location = new Location
-            {
-                OwnerUserId = command.OwnerUserId,
-                Name = locationName,
-                CountryCode = "AR",
-                TimeZone = "America/Argentina/Buenos_Aires"
-            };
-            await _locationRepository.AddAsync(location, cancellationToken);
+            throw new InvalidOperationException("El domicilio seleccionado no existe o no pertenece al usuario.");
         }
 
         var scientificName = NormalizeUnidentified(command.ScientificName);
@@ -608,7 +587,7 @@ public sealed class PlantService : IPlantService
             location.Name,
             command.Quantity,
             regadaHoy: false,
-           calendario:null);
+           calendario: []);
     }
     public async Task<bool> ConfirmSeedWateringAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default)
     {

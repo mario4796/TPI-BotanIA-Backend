@@ -4,6 +4,8 @@ public class Device
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid OwnerUserId { get; set; }
+    public Guid LocationId { get; set; }
+    public Guid? LocationAreaId { get; set; }
     public string ExternalId { get; set; } = null!;
     public string Name { get; set; } = null!;
     public string? Model { get; set; }
