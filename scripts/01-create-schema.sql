@@ -128,6 +128,9 @@ CREATE TABLE garden.plant_photo (
     alt_text text,
     captured_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
+    archived_at timestamptz,
+    health_status text,
+    health_summary text,
     CONSTRAINT ck_plant_photo_storage_key_not_blank CHECK (btrim(storage_key) <> ''),
     CONSTRAINT ck_plant_photo_kind CHECK (
         kind IN ('profile', 'identification', 'diagnosis', 'progress')
@@ -356,7 +359,7 @@ CREATE TABLE guidance.health_assessment (
     confidence numeric(5,4),
     assessed_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT ck_health_assessment_status CHECK (
-        health_status IN ('healthy', 'mild_stress', 'critical', 'unknown')
+        health_status IN ('healthy', 'recovering', 'stable', 'mild_stress', 'worsening', 'critical', 'unknown')
     ),
     CONSTRAINT ck_health_assessment_source CHECK (
         source IN ('human', 'rule', 'ai')
