@@ -1,3 +1,5 @@
+using BotanIA.Application.Plants.DTOs;
+
 namespace BotanIA.Application.Plants.Commands;
 
 public sealed record CreatePlantCommand(
@@ -12,7 +14,9 @@ public sealed record CreatePlantCommand(
     decimal? PotVolumeLiters,
     DateOnly? AcquiredAt,
     string? Notes,
+    Guid LocationId,
     string? LocationName,
     Stream? Photo,
-    string? PhotoContentType
+    string? PhotoContentType,
+    PlantIdentificationResult? IdentificationResult = null
 );

@@ -39,7 +39,7 @@ public sealed class PlantRepository : IPlantRepository
                 plant.PotType,
                 plant.PotVolumeLiters,
                 _db.PlantPhotos
-                    .Where(photo => photo.PlantId == plant.Id)
+                    .Where(photo => photo.PlantId == plant.Id && photo.ArchivedAt == null)
                     .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
                     .Select(photo => photo.StorageKey)
                     .FirstOrDefault(),
@@ -75,14 +75,16 @@ public sealed class PlantRepository : IPlantRepository
         }
 
         var photos = await _db.PlantPhotos
-            .Where(photo => photo.PlantId == plantId)
+            .Where(photo => photo.PlantId == plantId && photo.ArchivedAt == null)
             .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
             .Select(photo => new PlantPhotoDto(
                 photo.Id,
                 photo.StorageKey,
                 photo.Kind,
                 photo.AltText,
-                photo.CapturedAt
+                photo.CapturedAt ?? photo.CreatedAt,
+                photo.HealthStatus ?? (photo.Kind == "profile" ? "healthy" : null),
+                photo.HealthSummary
             ))
             .ToListAsync(cancellationToken);
 
@@ -123,11 +125,14 @@ public sealed class PlantRepository : IPlantRepository
 
     public async Task<IReadOnlyList<PlantCatalogItemDto>> GetCatalogByUserIdAsync(
         Guid userId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Guid? locationId = null)
     {
         var plants = await (
             from plant in _db.Plants
-            where plant.OwnerUserId == userId && plant.ArchivedAt == null
+            where plant.OwnerUserId == userId
+                  && plant.ArchivedAt == null
+                  && (!locationId.HasValue || plant.LocationId == locationId.Value)
             join species in _db.Species on plant.SpeciesId equals species.Id into speciesGroup
             from s in speciesGroup.DefaultIfEmpty()
             join loc in _db.Locations on plant.LocationId equals loc.Id into locGroup
@@ -139,13 +144,13 @@ public sealed class PlantRepository : IPlantRepository
                 Species = s,
                 Location = l,
                 Photo = _db.PlantPhotos
-                    .Where(photo => photo.PlantId == plant.Id)
+                    .Where(photo => photo.PlantId == plant.Id && photo.ArchivedAt == null)
                     .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
                     .FirstOrDefault(),
-                Health = _db.HealthAssessments
-                    .Where(h => h.PlantId == plant.Id)
-                    .OrderByDescending(h => h.AssessedAt)
-                    .Select(h => h.HealthStatus)
+                Health = _db.PlantPhotos
+                    .Where(photo => photo.PlantId == plant.Id && photo.ArchivedAt == null)
+                    .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
+                    .Select(photo => photo.HealthStatus ?? (photo.Kind == "profile" ? "healthy" : null))
                     .FirstOrDefault(),
                 NextWateringDate = _db.PlantTasks
                     .Where(t => t.PlantId == plant.Id && t.Status == "pending" && t.ActionType == "water")
@@ -198,13 +203,13 @@ public sealed class PlantRepository : IPlantRepository
                 Species = s,
                 Location = l,
                 Photo = _db.PlantPhotos
-                    .Where(photo => photo.PlantId == plant.Id)
+                    .Where(photo => photo.PlantId == plant.Id && photo.ArchivedAt == null)
                     .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
                     .FirstOrDefault(),
-                Health = _db.HealthAssessments
-                    .Where(h => h.PlantId == plant.Id)
-                    .OrderByDescending(h => h.AssessedAt)
-                    .Select(h => h.HealthStatus)
+                Health = _db.PlantPhotos
+                    .Where(photo => photo.PlantId == plant.Id && photo.ArchivedAt == null)
+                    .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
+                    .Select(photo => photo.HealthStatus ?? (photo.Kind == "profile" ? "healthy" : null))
                     .FirstOrDefault(),
                 NextWateringDate = _db.PlantTasks
                     .Where(t => t.PlantId == plant.Id && t.Status == "pending" && t.ActionType == "water")
@@ -242,9 +247,9 @@ public sealed class PlantRepository : IPlantRepository
     }
 
     public async Task<SeedSheetDataDto?> GetSeedSheetByIdAsync(
-        Guid plantId,
-        Guid userId,
-        CancellationToken cancellationToken = default)
+     Guid plantId,
+     Guid userId,
+     CancellationToken cancellationToken = default)
     {
         var inicioHoyUtc = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
 
@@ -261,7 +266,7 @@ public sealed class PlantRepository : IPlantRepository
                 Species = s,
                 Location = l,
                 Photo = _db.PlantPhotos
-                    .Where(p => p.PlantId == plant.Id)
+                    .Where(p => p.PlantId == plant.Id && p.ArchivedAt == null)
                     .OrderByDescending(p => p.CapturedAt ?? p.CreatedAt)
                     .FirstOrDefault(),
                 RegadaHoy = _db.CareEvents
@@ -271,32 +276,52 @@ public sealed class PlantRepository : IPlantRepository
 
         if (plantData is null) return null;
 
-        // pendiente de update bd: plant.seed_quantity
+        // LÓGICA DEL CALENDARIO
+        var hoyUtc = DateTimeOffset.UtcNow;
+        var startDate = hoyUtc.AddDays(-1);
+        var endDate = hoyUtc.AddDays(7);
+
+        var tareasRaw = await _db.PlantTasks
+            .Where(t => t.PlantId == plantId && t.DueAt >= startDate && t.DueAt <= endDate)
+            .OrderBy(t => t.DueAt)
+            .Select(t => new { t.Id, t.DueAt, t.Title, t.Status })
+            .ToListAsync(cancellationToken);
+
+        var culture = new System.Globalization.CultureInfo("es-AR");
+
+        var calendario = tareasRaw
+            .Select(t => new CalendarioItemDto(
+                Id: t.Id,
+                Dia: t.DueAt.HasValue ? t.DueAt.Value.ToString("dddd dd", culture) : "Pendiente",
+                Tarea: t.Title,
+                ColorTexto: t.Status == "completed" ? "text-healthy" : "text-muted",
+                EsHoy: t.DueAt.HasValue && t.DueAt.Value.Date == hoyUtc.Date
+            ))
+            .ToList();
+
         const int CantidadMock = 1;
 
         return new SeedSheetDataDto(
             Id: plantData.Plant.Id,
             Nombre: plantData.Plant.Name,
-            NombreCientifico: string.IsNullOrWhiteSpace(plantData.Species?.ScientificName)
-                ? "Sin identificar"
-                : plantData.Species!.ScientificName!,
-            ImageUrl: "/plants/seedling.png",
-            FechaSiembra: plantData.Plant.AcquiredAt?.ToString("yyyy-MM-dd")
-                          ?? plantData.Plant.CreatedAt.ToString("yyyy-MM-dd"),
+            NombreCientifico: string.IsNullOrWhiteSpace(plantData.Species?.ScientificName) ? "Sin identificar" : plantData.Species!.ScientificName!,
+            ImageUrl: plantData.Photo?.StorageKey ?? "/plants/seedling.png",
+            FechaSiembra: plantData.Plant.AcquiredAt?.ToString("yyyy-MM-dd") ?? plantData.Plant.CreatedAt.ToString("yyyy-MM-dd"),
             Ubicacion: plantData.Location?.Name ?? "General",
             DiasEstimadosGerminacion: 14,
             RegadaHoy: plantData.RegadaHoy,
             Notas: plantData.Plant.Notes ?? "",
             Cantidad: CantidadMock,
             Environment: plantData.Plant.Environment,
-            PotType: plantData.Plant.PotType
+            PotType: plantData.Plant.PotType,
+            Calendario: calendario // Agregado el calendario
         );
     }
 
-    public async Task<PlantSheetDataDto?> GetPlantSheetByIdAsync(
-        Guid plantId,
-        Guid userId,
-        CancellationToken cancellationToken = default)
+    public async Task<SeedlingSheetDataDto?> GetSeedlingSheetByIdAsync(
+     Guid plantId,
+     Guid userId,
+     CancellationToken cancellationToken = default)
     {
         var plantData = await (
             from plant in _db.Plants
@@ -311,13 +336,86 @@ public sealed class PlantRepository : IPlantRepository
                 Species = s,
                 Location = l,
                 Photo = _db.PlantPhotos
-                    .Where(p => p.PlantId == plant.Id)
+                    .Where(p => p.PlantId == plant.Id && p.ArchivedAt == null)
                     .OrderByDescending(p => p.CapturedAt ?? p.CreatedAt)
                     .FirstOrDefault(),
-                Health = _db.HealthAssessments
-                    .Where(h => h.PlantId == plant.Id)
-                    .OrderByDescending(h => h.AssessedAt)
-                    .Select(h => h.HealthStatus)
+                MoistureReading = (
+                    from a in _db.DevicePlantAssignments
+                    where a.PlantId == plant.Id && a.UnassignedAt == null
+                    join sensor in _db.DeviceSensors on a.DeviceId equals sensor.DeviceId
+                    where sensor.MeasurementType == "soil_moisture"
+                    join reading in _db.SensorReadings on sensor.Id equals reading.DeviceSensorId
+                    orderby reading.ObservedAt descending
+                    select (decimal?)reading.Value
+                ).FirstOrDefault()
+            }
+        ).FirstOrDefaultAsync(cancellationToken);
+
+        if (plantData is null) return null;
+
+        // LÓGICA DEL CALENDARIO
+        var hoyUtc = DateTimeOffset.UtcNow;
+        var startDate = hoyUtc.AddDays(-1);
+        var endDate = hoyUtc.AddDays(7);
+
+        var tareasRaw = await _db.PlantTasks
+            .Where(t => t.PlantId == plantId && t.DueAt >= startDate && t.DueAt <= endDate)
+            .OrderBy(t => t.DueAt)
+            .Select(t => new { t.Id, t.DueAt, t.Title, t.Status })
+            .ToListAsync(cancellationToken);
+
+        var culture = new System.Globalization.CultureInfo("es-AR");
+
+        var calendario = tareasRaw
+            .Select(t => new CalendarioItemDto(
+                Id: t.Id,
+                Dia: t.DueAt.HasValue ? t.DueAt.Value.ToString("dddd dd", culture) : "Pendiente",
+                Tarea: t.Title,
+                ColorTexto: t.Status == "completed" ? "text-healthy" : "text-muted",
+                EsHoy: t.DueAt.HasValue && t.DueAt.Value.Date == hoyUtc.Date
+            ))
+            .ToList();
+
+        string acclimationStage = plantData.Plant.LifecycleStage == "juvenile" ? "true_leaves" : "cotyledons";
+
+        return new SeedlingSheetDataDto(
+            Id: plantData.Plant.Id,
+            Name: plantData.Plant.Name,
+            ScientificName: string.IsNullOrWhiteSpace(plantData.Species?.ScientificName) ? "Sin identificar" : plantData.Species!.ScientificName,
+            Location: plantData.Location?.Name ?? "General",
+            SproutDate: plantData.Plant.AcquiredAt ?? DateOnly.FromDateTime(plantData.Plant.CreatedAt.UtcDateTime),
+            ImageUrl: plantData.Photo?.StorageKey,
+            Moisture: plantData.MoistureReading.HasValue ? (int?)Convert.ToInt32(Math.Round(plantData.MoistureReading.Value)) : null,
+            AcclimationStage: acclimationStage,
+            Calendario: calendario // Agregado el calendario
+        );
+    }
+
+    public async Task<PlantSheetDataDto?> GetPlantSheetByIdAsync(
+    Guid plantId,
+    Guid userId,
+    CancellationToken cancellationToken = default)
+    {
+        var plantData = await (
+            from plant in _db.Plants
+            where plant.Id == plantId && plant.OwnerUserId == userId && plant.ArchivedAt == null
+            join species in _db.Species on plant.SpeciesId equals species.Id into speciesGroup
+            from s in speciesGroup.DefaultIfEmpty()
+            join loc in _db.Locations on plant.LocationId equals loc.Id into locGroup
+            from l in locGroup.DefaultIfEmpty()
+            select new
+            {
+                Plant = plant,
+                Species = s,
+                Location = l,
+                Photo = _db.PlantPhotos
+                    .Where(p => p.PlantId == plant.Id && p.ArchivedAt == null)
+                    .OrderByDescending(p => p.CapturedAt ?? p.CreatedAt)
+                    .FirstOrDefault(),
+                Health = _db.PlantPhotos
+                    .Where(photo => photo.PlantId == plant.Id && photo.ArchivedAt == null)
+                    .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
+                    .Select(photo => photo.HealthStatus ?? (photo.Kind == "profile" ? "healthy" : null))
                     .FirstOrDefault(),
                 DeviceId = (
                     from a in _db.DevicePlantAssignments
@@ -351,10 +449,14 @@ public sealed class PlantRepository : IPlantRepository
             .Select(r => new RecomendacionItemDto(r.Reason ?? r.ActionType, r.Instructions ?? ""))
             .ToListAsync(cancellationToken);
 
+        // 1. Mantenemos las fechas como DateTimeOffset (UTC puro, Offset 0) para que Postgres no se queje
+        var hoyUtc = DateTimeOffset.UtcNow;
+        var startDate = hoyUtc.AddDays(-1);
+        var endDate = hoyUtc.AddDays(7);
+
         var tareasRaw = await _db.PlantTasks
-            .Where(t => t.PlantId == plantId)
+            .Where(t => t.PlantId == plantId && t.DueAt >= startDate && t.DueAt <= endDate)
             .OrderBy(t => t.DueAt)
-            .Take(5)
             .Select(t => new
             {
                 t.Id,
@@ -364,14 +466,16 @@ public sealed class PlantRepository : IPlantRepository
             })
             .ToListAsync(cancellationToken);
 
-        var hoy = DateTime.UtcNow.Date;
+        var culture = new System.Globalization.CultureInfo("es-AR");
+
+        // 2. Usamos "hoyUtc.Date" acá en memoria (C#), donde ya no afecta a la base de datos
         var calendario = tareasRaw
             .Select(t => new CalendarioItemDto(
-                t.Id,
-                t.DueAt.HasValue ? t.DueAt.Value.ToString("dd/MM") : "Pendiente",
-                t.Title,
-                t.Status == "completed" ? "#4CAF50" : "#2196F3",
-                t.DueAt.HasValue && t.DueAt.Value.UtcDateTime.Date == hoy
+                Id: t.Id,
+                Dia: t.DueAt.HasValue ? t.DueAt.Value.ToString("dddd dd", culture) : "Pendiente",
+                Tarea: t.Title,
+                ColorTexto: t.Status == "completed" ? "text-healthy" : "text-muted",
+                EsHoy: t.DueAt.HasValue && t.DueAt.Value.Date == hoyUtc.Date // Comparación segura en memoria
             ))
             .ToList();
 
@@ -392,7 +496,10 @@ public sealed class PlantRepository : IPlantRepository
         );
 
         var estado = MapHealthStatus(plantData.Health);
-        var etiquetas = $"{(plantData.Species?.Category ?? "Planta")} • {(plantData.Plant.Environment ?? "Interior")}";
+
+        // 2. Arreglado el error de sintaxis en el string
+        var etiquetas = $"{(plantData.Species?.Category ?? "Planta")} · {(plantData.Plant.Environment ?? "Interior")}";
+
         var descripcion = plantData.Species?.Description ?? plantData.Plant.Notes ?? "Sin descripción.";
         var proximaFert = plantData.ProximaFertilizacion.HasValue
             ? plantData.ProximaFertilizacion.Value.ToString("dd/MM/yyyy")
@@ -418,7 +525,10 @@ public sealed class PlantRepository : IPlantRepository
     private static string MapHealthStatus(string? status) => status?.ToLowerInvariant() switch
     {
         "healthy" => "Saludable",
+        "recovering" => "Recuperándose",
+        "stable" => "Estable",
         "mild_stress" => "Atender",
+        "worsening" => "Empeorando",
         "critical" => "Crítico",
         _ => "Sin diagnóstico"
     };
@@ -460,5 +570,9 @@ public sealed class PlantRepository : IPlantRepository
         return await _db.Plants
             .Where(p => p.LocationId == locationId && p.ArchivedAt == null)
             .ToListAsync(cancellationToken);
+    }
+    public async Task AddCareEventAsync(CareEvent careEvent, CancellationToken cancellationToken = default)
+    {
+        await _db.CareEvents.AddAsync(careEvent, cancellationToken);
     }
 }

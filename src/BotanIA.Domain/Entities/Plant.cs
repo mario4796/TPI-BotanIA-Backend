@@ -5,7 +5,8 @@ public class Plant
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid OwnerUserId { get; set; }
     public Guid? SpeciesId { get; set; }
-    public Guid? LocationId { get; set; }
+    public Guid LocationId { get; set; }
+    public Guid? LocationAreaId { get; set; }
     public string Name { get; set; } = null!;
     public string LifecycleStage { get; set; } = "mature";
     public string? Environment { get; set; }
@@ -16,4 +17,16 @@ public class Plant
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ArchivedAt { get; set; }
+
+    public void Archive()
+    {
+        ArchivedAt = DateTimeOffset.UtcNow;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
+
+    public void Unarchive()
+    {
+        ArchivedAt = null;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
 }
