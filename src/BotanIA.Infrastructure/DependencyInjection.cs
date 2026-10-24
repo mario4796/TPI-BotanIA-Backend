@@ -4,14 +4,16 @@ using BotanIA.Application.Devices;
 using BotanIA.Application.Guidance;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
+using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Plants;
 using BotanIA.Application.SensorReadings;
 using BotanIA.Application.Users;
-using BotanIA.Infrastructure.Authentication; 
+using BotanIA.Infrastructure.Authentication;
 using BotanIA.Infrastructure.Climate;
 using BotanIA.Infrastructure.Persistence;
 using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Infrastructure.Repositories;
+using BotanIA.Infrastructure.Repositories.Notifications;
 using BotanIA.Infrastructure.Storage;
 using BotanIA.Infrastructure.Workers;
 using Microsoft.EntityFrameworkCore;
@@ -39,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<IPlantRepository, PlantRepository>();
         services.AddScoped<IPlantPhotoRepository, PlantPhotoRepository>();
         services.AddSingleton<IPlantPhotoStorage>(new LocalPlantPhotoStorage(plantPhotoStoragePath));
+        services.AddSingleton<IPlantImageNormalizer, PlantImageNormalizer>();
         //services.AddScoped<IPlantPhotoStorage, CloudinaryPhotoStorage>();
         services.AddScoped<ICareEventRepository, CareEventRepository>();
         services.AddScoped<IPlantTaskRepository, PlantTaskRepository>();
@@ -48,7 +51,7 @@ public static class DependencyInjection
         services.AddScoped<IDeviceCommandRepository, DeviceCommandRepository>();
         services.AddScoped<IDeviceCommandEventRepository, DeviceCommandEventRepository>();
         services.AddScoped<ISensorReadingRepository, SensorReadingRepository>();
-        // Registra el proceso en segundo plano para que .NET lo encienda al arrancar
+        services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddHostedService<NotificationWorker>();
 
         services.AddScoped<IJwtGenerator, JwtGenerator>();
@@ -58,6 +61,13 @@ public static class DependencyInjection
             var options = serviceProvider.GetRequiredService<IOptions<LmStudioOptions>>().Value;
             client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
             client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+        });
+
+        services.AddHttpClient<IPlantSpeciesIdentifier, PlantNetPlantSpeciesIdentifier>((serviceProvider, client) =>
+        {
+            var options = serviceProvider.GetRequiredService<IOptions<PlantNetOptions>>().Value;
+            client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(options.TimeoutSeconds, 1, 60));
         });
 
         services.AddScoped<IAiRunRepository, AiRunRepository>();

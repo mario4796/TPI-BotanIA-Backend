@@ -5,7 +5,9 @@ public record PlantPhotoDto(
     string StorageKey,
     string Kind,
     string? AltText,
-    DateTimeOffset? CapturedAt
+    DateTimeOffset? CapturedAt,
+    string? HealthStatus,
+    string? HealthSummary
 );
 
 public record PlantDetailDto(

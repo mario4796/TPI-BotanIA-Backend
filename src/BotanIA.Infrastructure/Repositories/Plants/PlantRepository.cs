@@ -39,7 +39,7 @@ public sealed class PlantRepository : IPlantRepository
                 plant.PotType,
                 plant.PotVolumeLiters,
                 _db.PlantPhotos
-                    .Where(photo => photo.PlantId == plant.Id)
+                    .Where(photo => photo.PlantId == plant.Id && photo.ArchivedAt == null)
                     .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
                     .Select(photo => photo.StorageKey)
                     .FirstOrDefault(),
@@ -75,14 +75,16 @@ public sealed class PlantRepository : IPlantRepository
         }
 
         var photos = await _db.PlantPhotos
-            .Where(photo => photo.PlantId == plantId)
+            .Where(photo => photo.PlantId == plantId && photo.ArchivedAt == null)
             .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
             .Select(photo => new PlantPhotoDto(
                 photo.Id,
                 photo.StorageKey,
                 photo.Kind,
                 photo.AltText,
-                photo.CapturedAt
+                photo.CapturedAt ?? photo.CreatedAt,
+                photo.HealthStatus ?? (photo.Kind == "profile" ? "healthy" : null),
+                photo.HealthSummary
             ))
             .ToListAsync(cancellationToken);
 
@@ -139,13 +141,13 @@ public sealed class PlantRepository : IPlantRepository
                 Species = s,
                 Location = l,
                 Photo = _db.PlantPhotos
-                    .Where(photo => photo.PlantId == plant.Id)
+                    .Where(photo => photo.PlantId == plant.Id && photo.ArchivedAt == null)
                     .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
                     .FirstOrDefault(),
-                Health = _db.HealthAssessments
-                    .Where(h => h.PlantId == plant.Id)
-                    .OrderByDescending(h => h.AssessedAt)
-                    .Select(h => h.HealthStatus)
+                Health = _db.PlantPhotos
+                    .Where(photo => photo.PlantId == plant.Id && photo.ArchivedAt == null)
+                    .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
+                    .Select(photo => photo.HealthStatus ?? (photo.Kind == "profile" ? "healthy" : null))
                     .FirstOrDefault(),
                 NextWateringDate = _db.PlantTasks
                     .Where(t => t.PlantId == plant.Id && t.Status == "pending" && t.ActionType == "water")
@@ -198,13 +200,13 @@ public sealed class PlantRepository : IPlantRepository
                 Species = s,
                 Location = l,
                 Photo = _db.PlantPhotos
-                    .Where(photo => photo.PlantId == plant.Id)
+                    .Where(photo => photo.PlantId == plant.Id && photo.ArchivedAt == null)
                     .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
                     .FirstOrDefault(),
-                Health = _db.HealthAssessments
-                    .Where(h => h.PlantId == plant.Id)
-                    .OrderByDescending(h => h.AssessedAt)
-                    .Select(h => h.HealthStatus)
+                Health = _db.PlantPhotos
+                    .Where(photo => photo.PlantId == plant.Id && photo.ArchivedAt == null)
+                    .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
+                    .Select(photo => photo.HealthStatus ?? (photo.Kind == "profile" ? "healthy" : null))
                     .FirstOrDefault(),
                 NextWateringDate = _db.PlantTasks
                     .Where(t => t.PlantId == plant.Id && t.Status == "pending" && t.ActionType == "water")
@@ -261,7 +263,7 @@ public sealed class PlantRepository : IPlantRepository
                 Species = s,
                 Location = l,
                 Photo = _db.PlantPhotos
-                    .Where(p => p.PlantId == plant.Id)
+                    .Where(p => p.PlantId == plant.Id && p.ArchivedAt == null)
                     .OrderByDescending(p => p.CapturedAt ?? p.CreatedAt)
                     .FirstOrDefault(),
                 RegadaHoy = _db.CareEvents
@@ -331,7 +333,7 @@ public sealed class PlantRepository : IPlantRepository
                 Species = s,
                 Location = l,
                 Photo = _db.PlantPhotos
-                    .Where(p => p.PlantId == plant.Id)
+                    .Where(p => p.PlantId == plant.Id && p.ArchivedAt == null)
                     .OrderByDescending(p => p.CapturedAt ?? p.CreatedAt)
                     .FirstOrDefault(),
                 MoistureReading = (
@@ -404,13 +406,13 @@ public sealed class PlantRepository : IPlantRepository
                 Species = s,
                 Location = l,
                 Photo = _db.PlantPhotos
-                    .Where(p => p.PlantId == plant.Id)
+                    .Where(p => p.PlantId == plant.Id && p.ArchivedAt == null)
                     .OrderByDescending(p => p.CapturedAt ?? p.CreatedAt)
                     .FirstOrDefault(),
-                Health = _db.HealthAssessments
-                    .Where(h => h.PlantId == plant.Id)
-                    .OrderByDescending(h => h.AssessedAt)
-                    .Select(h => h.HealthStatus)
+                Health = _db.PlantPhotos
+                    .Where(photo => photo.PlantId == plant.Id && photo.ArchivedAt == null)
+                    .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
+                    .Select(photo => photo.HealthStatus ?? (photo.Kind == "profile" ? "healthy" : null))
                     .FirstOrDefault(),
                 DeviceId = (
                     from a in _db.DevicePlantAssignments
@@ -520,7 +522,10 @@ public sealed class PlantRepository : IPlantRepository
     private static string MapHealthStatus(string? status) => status?.ToLowerInvariant() switch
     {
         "healthy" => "Saludable",
+        "recovering" => "Recuperándose",
+        "stable" => "Estable",
         "mild_stress" => "Atender",
+        "worsening" => "Empeorando",
         "critical" => "Crítico",
         _ => "Sin diagnóstico"
     };
