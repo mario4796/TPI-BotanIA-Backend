@@ -15,7 +15,7 @@ public sealed class HealthAssessmentConfiguration : IEntityTypeConfiguration<Hea
 
         builder.HasCheckConstraint(
             "ck_health_assessment_status",
-            "health_status IN ('healthy', 'mild_stress', 'critical', 'unknown')");
+            "health_status IN ('healthy', 'recovering', 'stable', 'mild_stress', 'worsening', 'critical', 'unknown')");
         builder.HasCheckConstraint(
             "ck_health_assessment_source",
             "source IN ('human', 'rule', 'ai')");

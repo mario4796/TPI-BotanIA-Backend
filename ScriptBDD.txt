@@ -1,6 +1,5 @@
--- BotanIA MVP2 - creación del esquema PostgreSQL actual
--- Ejecutar sobre una base vacía antes de 02-seed-data.sql.
--- Este diseño sigue siendo una propuesta y todavía no es una migración de EF Core.
+-- BotanIA MVP2 - Creación del esquema PostgreSQL unificado y completo
+-- Ejecutar sobre una base vacía.
 
 BEGIN;
 
@@ -8,26 +7,49 @@ CREATE SCHEMA IF NOT EXISTS accounts;
 CREATE SCHEMA IF NOT EXISTS garden;
 CREATE SCHEMA IF NOT EXISTS iot;
 CREATE SCHEMA IF NOT EXISTS guidance;
+CREATE SCHEMA IF NOT EXISTS inbox;
 
+-- ============================================================================
+-- 1. ACCOUNTS (Usuarios y autenticación)
+-- ============================================================================
 CREATE TABLE accounts.app_user (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     email text NOT NULL,
     password_hash text NOT NULL,
     display_name text NOT NULL,
+    phone text,
+    birth_date date,
+    avatar_url text,
+    temperature_unit text NOT NULL DEFAULT 'celsius',
     plan_tier text NOT NULL DEFAULT 'freemium',
     time_zone text NOT NULL DEFAULT 'America/Argentina/Buenos_Aires',
+    telegram_chat_id bigint,
+    telegram_link_code text,
+    telegram_link_expires_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     disabled_at timestamptz,
     CONSTRAINT ck_app_user_email_not_blank CHECK (btrim(email) <> ''),
     CONSTRAINT ck_app_user_password_hash_not_blank CHECK (btrim(password_hash) <> ''),
     CONSTRAINT ck_app_user_display_name_not_blank CHECK (btrim(display_name) <> ''),
-    CONSTRAINT ck_app_user_plan_tier CHECK (plan_tier IN ('freemium', 'premium'))
+    CONSTRAINT ck_app_user_plan_tier CHECK (plan_tier IN ('freemium', 'premium')),
+    CONSTRAINT ck_app_user_temperature_unit CHECK (temperature_unit IN ('celsius', 'fahrenheit'))
 );
 
 CREATE UNIQUE INDEX ux_app_user_email_normalized
     ON accounts.app_user (lower(email));
 
+CREATE UNIQUE INDEX ux_app_user_telegram_chat_id 
+    ON accounts.app_user (telegram_chat_id) 
+    WHERE telegram_chat_id IS NOT NULL;
+
+CREATE INDEX ix_app_user_telegram_link_code 
+    ON accounts.app_user (telegram_link_code) 
+    WHERE telegram_link_code IS NOT NULL;
+
+-- ============================================================================
+-- 2. GARDEN (Ubicaciones, especies, plantas, fotos, cuidados y tareas)
+-- ============================================================================
 CREATE TABLE garden.location (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     owner_user_id uuid NOT NULL REFERENCES accounts.app_user(id),
@@ -106,6 +128,9 @@ CREATE TABLE garden.plant_photo (
     alt_text text,
     captured_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
+    archived_at timestamptz,
+    health_status text,
+    health_summary text,
     CONSTRAINT ck_plant_photo_storage_key_not_blank CHECK (btrim(storage_key) <> ''),
     CONSTRAINT ck_plant_photo_kind CHECK (
         kind IN ('profile', 'identification', 'diagnosis', 'progress')
@@ -115,6 +140,9 @@ CREATE TABLE garden.plant_photo (
 CREATE INDEX ix_plant_photo_plant_captured
     ON garden.plant_photo(plant_id, captured_at DESC);
 
+-- ============================================================================
+-- 3. IOT (Dispositivos, sensores, lecturas y comandos)
+-- ============================================================================
 CREATE TABLE iot.device (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     owner_user_id uuid NOT NULL REFERENCES accounts.app_user(id),
@@ -291,6 +319,9 @@ CREATE TABLE garden.task (
 CREATE INDEX ix_task_plant_status_due
     ON garden.task(plant_id, status, due_at);
 
+-- ============================================================================
+-- 4. GUIDANCE (IA, evaluaciones de salud y recomendaciones)
+-- ============================================================================
 CREATE TABLE guidance.ai_run (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     plant_id uuid REFERENCES garden.plant(id),
@@ -328,7 +359,7 @@ CREATE TABLE guidance.health_assessment (
     confidence numeric(5,4),
     assessed_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT ck_health_assessment_status CHECK (
-        health_status IN ('healthy', 'mild_stress', 'critical', 'unknown')
+        health_status IN ('healthy', 'recovering', 'stable', 'mild_stress', 'worsening', 'critical', 'unknown')
     ),
     CONSTRAINT ck_health_assessment_source CHECK (
         source IN ('human', 'rule', 'ai')
@@ -367,6 +398,76 @@ CREATE TABLE guidance.recommendation (
 CREATE INDEX ix_recommendation_plant_status_time
     ON guidance.recommendation(plant_id, status, created_at DESC);
 
+-- ============================================================================
+-- 5. INBOX (Centro de notificaciones, Web Push y entrega Telegram/Push)
+-- ============================================================================
+CREATE TABLE inbox.push_subscription (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES accounts.app_user(id) ON DELETE CASCADE,
+    endpoint text NOT NULL,
+    p256dh text NOT NULL,
+    auth text NOT NULL,
+    user_agent text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    last_used_at timestamptz,
+    CONSTRAINT ux_push_subscription_endpoint UNIQUE (endpoint)
+);
+
+CREATE INDEX ix_push_subscription_user 
+    ON inbox.push_subscription(user_id);
+
+-- TABLA EN PLURAL: inbox.notifications
+CREATE TABLE inbox.notifications (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES accounts.app_user(id) ON DELETE RESTRICT,
+    title text NOT NULL,
+    body text NOT NULL,
+    kind text NOT NULL,
+    target_id uuid,
+    icon text NOT NULL,
+    action_label text,
+    source_type text NOT NULL,
+    source_id uuid,
+    priority text NOT NULL DEFAULT 'normal',
+    sent_via_push boolean NOT NULL DEFAULT false,
+    sent_via_telegram boolean NOT NULL DEFAULT false,
+    read_at timestamptz,
+    resolved_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_notification_title_not_blank CHECK (btrim(title) <> ''),
+    CONSTRAINT ck_notification_body_not_blank CHECK (btrim(body) <> ''),
+    CONSTRAINT ck_notification_icon_not_blank CHECK (btrim(icon) <> ''),
+    CONSTRAINT ck_notification_kind CHECK (kind IN ('plant', 'device', 'general')),
+    CONSTRAINT ck_notification_target CHECK (
+        (kind = 'plant' AND target_id IS NOT NULL)
+        OR (kind = 'device' AND target_id IS NOT NULL)
+        OR (kind = 'general' AND target_id IS NULL)
+    ),
+    CONSTRAINT ck_notification_source_type CHECK (
+        source_type IN ('task', 'sensor', 'diagnosis', 'weather', 'system')
+    ),
+    CONSTRAINT ck_notification_priority CHECK (
+        priority IN ('normal', 'urgent')
+    ),
+    CONSTRAINT ck_notification_action_label CHECK (
+        action_label IS NULL OR btrim(action_label) <> ''
+    )
+);
+
+CREATE INDEX ix_notification_user_created
+    ON inbox.notifications (user_id, created_at DESC);
+
+CREATE INDEX ix_notification_user_unread
+    ON inbox.notifications (user_id)
+    WHERE read_at IS NULL;
+
+CREATE UNIQUE INDEX ux_notification_user_source
+    ON inbox.notifications (user_id, source_type, source_id)
+    WHERE source_id IS NOT NULL;
+
+-- ============================================================================
+-- COMENTARIOS DE DOMINIO Y REGLAS DE NEGOCIO
+-- ============================================================================
 COMMENT ON COLUMN accounts.app_user.password_hash IS
     'Hash de contraseña. Nunca debe contener la contraseña en texto plano.';
 COMMENT ON COLUMN accounts.app_user.plan_tier IS
@@ -375,11 +476,9 @@ COMMENT ON TABLE iot.device_command IS
     'Una solicitud aceptada no implica ejecución física confirmada.';
 COMMENT ON TABLE iot.device_command_event IS
     'Historial auditable de transiciones y confirmaciones del dispositivo.';
+COMMENT ON TABLE inbox.notifications IS
+    'Bandeja de entrada unificada de notificaciones (Web Push, Telegram y centro de alertas in-app).';
+COMMENT ON TABLE inbox.push_subscription IS
+    'Suscripciones Web Push (VAPID) por dispositivo/navegador.';
 
 COMMIT;
-
--- Reglas que debe validar el backend, no sólo Angular:
---   * freemium: máximo 3 filas garden.plant con archived_at IS NULL;
---   * premium: puede registrar, vincular y comandar dispositivos IoT;
---   * el límite exacto de plantas premium queda pendiente;
---   * toda operación debe validar que los recursos pertenezcan al usuario.

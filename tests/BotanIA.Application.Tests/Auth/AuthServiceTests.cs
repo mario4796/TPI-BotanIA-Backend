@@ -1,6 +1,7 @@
 ﻿using BotanIA.Application.Auth;
 using BotanIA.Application.Auth.DTOs;
 using BotanIA.Application.Users;
+using BotanIA.Application.Locations;
 using BotanIA.Domain.Entities;
 using Moq;
 
@@ -143,7 +144,10 @@ public sealed class AuthServiceTests
         {
             Email = "nuevo@botania.com",
             Password = "NewPassword123",
-            DisplayName = "Nuevo Usuario"
+            DisplayName = "Nuevo Usuario",
+            LocationName = "Casa",
+            ProvinceId = "06",
+            LocalityId = "06014010000"
         };
         var tokenEsperado = "TokenGeneradoEnElRegistro";
 
@@ -174,9 +178,31 @@ public sealed class AuthServiceTests
                 "freemium"))
             .Returns(tokenEsperado);
 
+        var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
+        locationRepositoryMock
+            .Setup(repository => repository.AddAsync(
+                It.IsAny<Location>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var geographyMock = new Mock<IGeographyProvider>(MockBehavior.Strict);
+        geographyMock
+            .Setup(provider => provider.GetLocalityAsync(
+                request.ProvinceId,
+                request.LocalityId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LocalityDto(
+                request.LocalityId,
+                "Adrogué",
+                request.ProvinceId,
+                "Buenos Aires",
+                -34.8005m,
+                -58.3881m));
+
         var service = new AuthService(
             userRepositoryMock.Object,
-            jwtGeneratorMock.Object);
+            jwtGeneratorMock.Object,
+            locationRepositoryMock.Object,
+            geographyMock.Object);
 
         var result = await service.RegisterAsync(request);
 
@@ -192,6 +218,9 @@ public sealed class AuthServiceTests
             It.IsAny<AppUser>(),
             It.IsAny<CancellationToken>()), Times.Once);
         userRepositoryMock.Verify(repository => repository.SaveChangesAsync(
+            It.IsAny<CancellationToken>()), Times.Once);
+        locationRepositoryMock.Verify(repository => repository.AddAsync(
+            It.Is<Location>(location => location.Name == request.LocationName && location.IsDefault),
             It.IsAny<CancellationToken>()), Times.Once);
         jwtGeneratorMock.Verify(generator => generator.GenerateToken(
             It.IsAny<Guid>(),

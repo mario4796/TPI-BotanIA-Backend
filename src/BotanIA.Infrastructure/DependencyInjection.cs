@@ -1,17 +1,22 @@
 using BotanIA.Application.Auth;
-using BotanIA.Application.Devices;
 using BotanIA.Application.Climate;
+using BotanIA.Application.Devices;
 using BotanIA.Application.Guidance;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
+using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Plants;
 using BotanIA.Application.SensorReadings;
 using BotanIA.Application.Users;
-using BotanIA.Infrastructure.Authentication; 
+using BotanIA.Infrastructure.Authentication;
+using BotanIA.Infrastructure.Climate;
+using BotanIA.Infrastructure.Geography;
 using BotanIA.Infrastructure.Persistence;
 using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Infrastructure.Repositories;
-using BotanIA.Infrastructure.Climate;
+using BotanIA.Infrastructure.Repositories.Notifications;
+using BotanIA.Infrastructure.Storage;
+using BotanIA.Infrastructure.Workers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -29,6 +34,7 @@ public static class DependencyInjection
         services.AddDbContext<BotanIADbContext>(options =>
             options.UseNpgsql(connectionString)
                 .UseSnakeCaseNamingConvention());
+        services.AddMemoryCache();
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<BotanIADbContext>());
         services.AddScoped<IAppUserRepository, AppUserRepository>();
@@ -37,6 +43,8 @@ public static class DependencyInjection
         services.AddScoped<IPlantRepository, PlantRepository>();
         services.AddScoped<IPlantPhotoRepository, PlantPhotoRepository>();
         services.AddSingleton<IPlantPhotoStorage>(new LocalPlantPhotoStorage(plantPhotoStoragePath));
+        services.AddSingleton<IPlantImageNormalizer, PlantImageNormalizer>();
+        //services.AddScoped<IPlantPhotoStorage, CloudinaryPhotoStorage>();
         services.AddScoped<ICareEventRepository, CareEventRepository>();
         services.AddScoped<IPlantTaskRepository, PlantTaskRepository>();
         services.AddScoped<IDeviceRepository, DeviceRepository>();
@@ -46,6 +54,8 @@ public static class DependencyInjection
         services.AddScoped<IDeviceCommandEventRepository, DeviceCommandEventRepository>();
         services.AddScoped<ISensorReadingRepository, SensorReadingRepository>();
         services.AddScoped<IPlantCompatibilityRepository, PlantCompatibilityRepository>();
+        services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddHostedService<NotificationWorker>();
 
         services.AddScoped<IJwtGenerator, JwtGenerator>();
 
@@ -54,6 +64,13 @@ public static class DependencyInjection
             var options = serviceProvider.GetRequiredService<IOptions<LmStudioOptions>>().Value;
             client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
             client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+        });
+
+        services.AddHttpClient<IPlantSpeciesIdentifier, PlantNetPlantSpeciesIdentifier>((serviceProvider, client) =>
+        {
+            var options = serviceProvider.GetRequiredService<IOptions<PlantNetOptions>>().Value;
+            client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(options.TimeoutSeconds, 1, 60));
         });
 
         services.AddScoped<IAiRunRepository, AiRunRepository>();
@@ -65,6 +82,12 @@ public static class DependencyInjection
         {
             client.BaseAddress = new Uri(openWeatherOptions.BaseUrl.TrimEnd('/') + "/");
             client.Timeout = TimeSpan.FromSeconds(Math.Clamp(openWeatherOptions.TimeoutSeconds, 1, 60));
+        });
+
+        services.AddHttpClient<IGeographyProvider, GeorefClient>(client =>
+        {
+            client.BaseAddress = new Uri("https://apis.datos.gob.ar/georef/api/v2.0/");
+            client.Timeout = TimeSpan.FromSeconds(15);
         });
 
         return services;
