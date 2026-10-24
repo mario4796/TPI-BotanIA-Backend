@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting;
 using BotanIA.Application.Climate;
 using BotanIA.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -147,7 +147,7 @@ public class NotificationWorker : BackgroundService
                 decimal temp = weatherData.Current.TemperatureCelsius;
 
                 decimal wind = weatherData.Current.WindSpeedKmh; 
-                var risk = EvaluateClimateRisk(plant.Environment!, weatherCondition, temp, wind, hoursUntilEvent: 0);
+                var risk = EvaluateClimateRisk(plant.Environment!, plant.LifecycleStage, weatherCondition, temp, wind, hoursUntilEvent: 0);
 
                 if (risk != null)
                 {
@@ -164,22 +164,65 @@ public class NotificationWorker : BackgroundService
     }
 
     private static NotificationAction? EvaluateClimateRisk(
-        string environment, string weatherCondition, decimal temperature, decimal windSpeedKmh, int hoursUntilEvent)
+        string environment, string? lifecycleStage, string weatherCondition, decimal temperature, decimal windSpeedKmh, int hoursUntilEvent)
     {
-        return (environment, weatherCondition, temperature, windSpeedKmh, hoursUntilEvent) switch
+        var env = (environment ?? string.Empty).ToLowerInvariant();
+        var stage = (lifecycleStage ?? "mature").ToLowerInvariant();
+
+        // 1. Lluvia / Tormenta en exterior
+        if (env == "outdoor" && weatherCondition is "Rain" or "Storm")
         {
-            ("outdoor", "Rain" or "Storm", _, _, <= 0)
-                => new NotificationAction("urgent", "¡Está lloviendo!", "Entrá la planta o protejela del exceso de agua.", "water_drop"),
-            ("outdoor", "Rain" or "Storm", _, _, <= 5)
-                => new NotificationAction("normal", "Pronóstico de lluvia", "Va a llover pronto. Preparate para resguardar la planta.", "cloud"),
-            ("outdoor" or "covered", _, < 5m, _, <= 0) // Agregada 'm'
-                => new NotificationAction("urgent", "¡Helada en curso!", "La temperatura cayó críticamente. Entrá la planta ya.", "ac_unit"),
-            ("outdoor" or "Outdoor", _, _, > 1m, <= 0) // Agregada 'm'
-                => new NotificationAction("urgent", "¡Vientos muy fuertes!", "Poné la planta a resguardo por el viento.", "air"),
-            (_, _, > 35m, _, _) // Agregada 'm'
-                => new NotificationAction("urgent", "Ola de Calor", "Controlá la humedad. Evitá el sol directo.", "wb_sunny"),
-            _ => null
-        };
+            if (hoursUntilEvent <= 0)
+                return new NotificationAction("urgent", "¡Está lloviendo!", "Entrá la planta o protejela del exceso de agua.", "water_drop");
+            if (hoursUntilEvent <= 5)
+                return new NotificationAction("normal", "Pronóstico de lluvia", "Va a llover pronto. Preparate para resguardar la planta.", "cloud");
+        }
+
+        // 2. Helada (en exterior o cubierta) según etapa de desarrollo / edad
+        if ((env is "outdoor" or "covered") && hoursUntilEvent <= 0)
+        {
+            bool isFrostRisk = stage switch
+            {
+                // Plantines: altamente vulnerables a daños o muerte entre 0 °C y 4 °C (incluye heladas agrometeorológicas)
+                "seedling" => temperature <= 4m,
+                // Semillas: altamente resistentes al frío extremo en reposo latente (sin agua libre)
+                "seed" => false,
+                // Plantas adultas / juveniles: sufren congelamiento y daño tisular a 0 °C o menos
+                _ => temperature <= 0m
+            };
+
+            if (isFrostRisk)
+            {
+                return new NotificationAction("urgent", "¡Helada en curso!", "La temperatura cayó críticamente. Entrá la planta ya.", "ac_unit");
+            }
+        }
+
+        // 3. Vientos fuertes (en exterior) según etapa de desarrollo / edad
+        if (env == "outdoor" && hoursUntilEvent <= 0)
+        {
+            bool isWindRisk = stage switch
+            {
+                // Semilla: vientos > 20 km/h resecan la capa superficial o vuelan el sustrato
+                "seed" => windSpeedKmh > 20m,
+                // Plantín: vientos > 25 km/h estrangulan o quiebran tallos tiernos y raíces jóvenes
+                "seedling" => windSpeedKmh > 25m,
+                // Planta adulta: vientos > 40 km/h quiebran ramas principales y provocan estrés hídrico severo
+                _ => windSpeedKmh > 40m
+            };
+
+            if (isWindRisk)
+            {
+                return new NotificationAction("urgent", "¡Vientos muy fuertes!", "Poné la planta a resguardo por el viento.", "air");
+            }
+        }
+
+        // 4. Ola de calor (> 35 °C en cualquier ambiente)
+        if (temperature > 35m)
+        {
+            return new NotificationAction("urgent", "Ola de Calor", "Controlá la humedad. Evitá el sol directo.", "wb_sunny");
+        }
+
+        return null;
     }
 
     private async Task UpsertNotificationAsync(
