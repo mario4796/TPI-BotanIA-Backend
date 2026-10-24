@@ -23,6 +23,81 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("BotanIA.Domain.Entities.AiRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<decimal?>("Confidence")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)")
+                        .HasColumnName("confidence");
+
+                    b.Property<string>("ErrorCode")
+                        .HasColumnType("text")
+                        .HasColumnName("error_code");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("model");
+
+                    b.Property<string>("ModelVersion")
+                        .HasColumnType("text")
+                        .HasColumnName("model_version");
+
+                    b.Property<Guid?>("PlantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("plant_id");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("purpose");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("requested")
+                        .HasColumnName("status");
+
+                    b.Property<JsonDocument>("ValidatedResult")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("validated_result");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ai_run");
+
+                    b.HasIndex("PlantId", "RequestedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_ai_run_plant_requested");
+
+                    b.ToTable("ai_run", "guidance", t =>
+                        {
+                            t.HasCheckConstraint("ck_ai_run_confidence", "confidence IS NULL OR confidence BETWEEN 0 AND 1");
+
+                            t.HasCheckConstraint("ck_ai_run_purpose", "purpose IN ('species_identification', 'diagnosis', 'follow_up')");
+
+                            t.HasCheckConstraint("ck_ai_run_status", "status IN ('requested', 'running', 'completed', 'failed', 'invalid_response')");
+                        });
+                });
+
             modelBuilder.Entity("BotanIA.Domain.Entities.AppUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -55,12 +130,16 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("PlanTier")
                         .IsRequired()
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("text")
+                        .HasDefaultValue("freemium")
                         .HasColumnName("plan_tier");
 
                     b.Property<string>("TimeZone")
                         .IsRequired()
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("text")
+                        .HasDefaultValue("America/Argentina/Buenos_Aires")
                         .HasColumnName("time_zone");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
@@ -70,7 +149,97 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_app_user");
 
-                    b.ToTable("app_user", "accounts");
+                    b.HasIndex("Email")
+                        .IsUnique()
+                        .HasDatabaseName("ux_app_user_email_normalized");
+
+                    b.ToTable("app_user", "accounts", t =>
+                        {
+                            t.HasCheckConstraint("ck_app_user_display_name_not_blank", "btrim(display_name) <> ''");
+
+                            t.HasCheckConstraint("ck_app_user_email_not_blank", "btrim(email) <> ''");
+
+                            t.HasCheckConstraint("ck_app_user_password_hash_not_blank", "btrim(password_hash) <> ''");
+
+                            t.HasCheckConstraint("ck_app_user_plan_tier", "plan_tier IN ('freemium', 'premium')");
+                        });
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.CareEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("Amount")
+                        .HasPrecision(12, 3)
+                        .HasColumnType("numeric(12,3)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("CareType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("care_type");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text")
+                        .HasColumnName("notes");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.Property<Guid?>("PerformedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("performed_by_user_id");
+
+                    b.Property<Guid>("PlantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("plant_id");
+
+                    b.Property<Guid?>("RelatedCommandId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("related_command_id");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("manual")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Unit")
+                        .HasColumnType("text")
+                        .HasColumnName("unit");
+
+                    b.HasKey("Id")
+                        .HasName("pk_care_event");
+
+                    b.HasIndex("PerformedByUserId")
+                        .HasDatabaseName("ix_care_event_performed_by_user_id");
+
+                    b.HasIndex("RelatedCommandId")
+                        .HasDatabaseName("ix_care_event_related_command_id");
+
+                    b.HasIndex("PlantId", "OccurredAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_care_event_plant_occurred");
+
+                    b.ToTable("care_event", "garden", t =>
+                        {
+                            t.HasCheckConstraint("ck_care_event_amount", "amount IS NULL OR amount >= 0");
+
+                            t.HasCheckConstraint("ck_care_event_amount_unit", "(amount IS NULL AND unit IS NULL) OR (amount IS NOT NULL AND unit IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_care_event_source", "source IN ('manual', 'device', 'system')");
+
+                            t.HasCheckConstraint("ck_care_event_type_not_blank", "btrim(care_type) <> ''");
+                        });
                 });
 
             modelBuilder.Entity("BotanIA.Domain.Entities.Device", b =>
@@ -116,7 +285,9 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Status")
                         .IsRequired()
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("text")
+                        .HasDefaultValue("provisioning")
                         .HasColumnName("status");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
@@ -126,10 +297,308 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_device");
 
-                    b.HasIndex("OwnerUserId")
-                        .HasDatabaseName("ix_device_owner_user_id");
+                    b.HasIndex("ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_device_external_id");
 
-                    b.ToTable("device", "iot");
+                    b.HasIndex("OwnerUserId")
+                        .HasDatabaseName("ix_device_owner");
+
+                    b.ToTable("device", "iot", t =>
+                        {
+                            t.HasCheckConstraint("ck_device_external_id_not_blank", "btrim(external_id) <> ''");
+
+                            t.HasCheckConstraint("ck_device_name_not_blank", "btrim(name) <> ''");
+
+                            t.HasCheckConstraint("ck_device_status", "status IN ('provisioning', 'online', 'offline', 'fault', 'retired')");
+                        });
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.DeviceCommand", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CommandType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("command_type");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<JsonDocument>("Parameters")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("parameters")
+                        .HasDefaultValueSql("'{}'::jsonb");
+
+                    b.Property<Guid?>("PlantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("plant_id");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<Guid?>("RequestedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<int?>("RequestedDurationSeconds")
+                        .HasColumnType("integer")
+                        .HasColumnName("requested_duration_seconds");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("user")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("requested")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id")
+                        .HasName("pk_device_command");
+
+                    b.HasIndex("PlantId")
+                        .HasDatabaseName("ix_device_command_plant_id");
+
+                    b.HasIndex("RequestedByUserId")
+                        .HasDatabaseName("ix_device_command_requested_by_user_id");
+
+                    b.HasIndex("DeviceId", "RequestedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_device_command_device_requested");
+
+                    b.HasIndex("Status", "ExpiresAt")
+                        .HasDatabaseName("ix_device_command_pending")
+                        .HasFilter("status IN ('requested', 'accepted', 'published', 'received', 'running')");
+
+                    b.ToTable("device_command", "iot", t =>
+                        {
+                            t.HasCheckConstraint("ck_device_command_duration", "requested_duration_seconds IS NULL OR requested_duration_seconds BETWEEN 1 AND 1800");
+
+                            t.HasCheckConstraint("ck_device_command_expiration", "expires_at > requested_at");
+
+                            t.HasCheckConstraint("ck_device_command_source", "source IN ('user', 'rule', 'system')");
+
+                            t.HasCheckConstraint("ck_device_command_status", "status IN ('requested', 'accepted', 'published', 'received', 'running', 'confirmed', 'rejected', 'timed_out', 'failed', 'cancelled')");
+
+                            t.HasCheckConstraint("ck_device_command_type_not_blank", "btrim(command_type) <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.DeviceCommandEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("CommandId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("command_id");
+
+                    b.Property<JsonDocument>("Details")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("details");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("event_type");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("occurred_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_device_command_event");
+
+                    b.HasIndex("CommandId", "OccurredAt")
+                        .HasDatabaseName("ix_command_event_command_time");
+
+                    b.ToTable("device_command_event", "iot", t =>
+                        {
+                            t.HasCheckConstraint("ck_device_command_event_type", "event_type IN ('requested', 'accepted', 'published', 'received', 'started', 'confirmed', 'rejected', 'timed_out', 'failed', 'cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.DevicePlantAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AssignedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("assigned_at");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<Guid>("PlantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("plant_id");
+
+                    b.Property<DateTimeOffset?>("UnassignedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("unassigned_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_device_plant_assignment");
+
+                    b.HasIndex("DeviceId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_device_active_assignment")
+                        .HasFilter("unassigned_at IS NULL");
+
+                    b.HasIndex("PlantId", "AssignedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_assignment_plant_history");
+
+                    b.ToTable("device_plant_assignment", "iot", t =>
+                        {
+                            t.HasCheckConstraint("ck_assignment_dates", "unassigned_at IS NULL OR unassigned_at >= assigned_at");
+                        });
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.DeviceSensor", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CalibrationVersion")
+                        .HasColumnType("text")
+                        .HasColumnName("calibration_version");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<bool>("Enabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("MeasurementType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("measurement_type");
+
+                    b.Property<string>("SensorKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("sensor_key");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("unit");
+
+                    b.HasKey("Id")
+                        .HasName("pk_device_sensor");
+
+                    b.HasIndex("DeviceId", "SensorKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_device_sensor_key");
+
+                    b.ToTable("device_sensor", "iot", t =>
+                        {
+                            t.HasCheckConstraint("ck_device_sensor_key_not_blank", "btrim(sensor_key) <> ''");
+
+                            t.HasCheckConstraint("ck_device_sensor_measurement_not_blank", "btrim(measurement_type) <> ''");
+
+                            t.HasCheckConstraint("ck_device_sensor_unit_not_blank", "btrim(unit) <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.HealthAssessment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AiRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ai_run_id");
+
+                    b.Property<DateTimeOffset>("AssessedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("assessed_at");
+
+                    b.Property<decimal?>("Confidence")
+                        .HasPrecision(5, 4)
+                        .HasColumnType("numeric(5,4)")
+                        .HasColumnName("confidence");
+
+                    b.Property<string>("HealthStatus")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("health_status");
+
+                    b.Property<Guid>("PlantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("plant_id");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Summary")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("summary");
+
+                    b.HasKey("Id")
+                        .HasName("pk_health_assessment");
+
+                    b.HasIndex("AiRunId")
+                        .HasDatabaseName("ix_health_assessment_ai_run_id");
+
+                    b.HasIndex("PlantId", "AssessedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_health_assessment_plant_time");
+
+                    b.ToTable("health_assessment", "guidance", t =>
+                        {
+                            t.HasCheckConstraint("ck_health_assessment_confidence", "confidence IS NULL OR confidence BETWEEN 0 AND 1");
+
+                            t.HasCheckConstraint("ck_health_assessment_source", "source IN ('human', 'rule', 'ai')");
+
+                            t.HasCheckConstraint("ck_health_assessment_status", "health_status IN ('healthy', 'recovering', 'stable', 'mild_stress', 'worsening', 'critical', 'unknown')");
+                        });
                 });
 
             modelBuilder.Entity("BotanIA.Domain.Entities.Location", b =>
@@ -149,8 +618,12 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("CountryCode")
                         .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("country_code");
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(2)
+                        .HasColumnType("character(2)")
+                        .HasDefaultValue("AR")
+                        .HasColumnName("country_code")
+                        .IsFixedLength();
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -181,7 +654,9 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("TimeZone")
                         .IsRequired()
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("text")
+                        .HasDefaultValue("America/Argentina/Buenos_Aires")
                         .HasColumnName("time_zone");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
@@ -192,9 +667,18 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasName("pk_location");
 
                     b.HasIndex("OwnerUserId")
-                        .HasDatabaseName("ix_location_owner_user_id");
+                        .HasDatabaseName("ix_location_owner");
 
-                    b.ToTable("location", "garden");
+                    b.ToTable("location", "garden", t =>
+                        {
+                            t.HasCheckConstraint("ck_location_coordinates_complete", "(latitude IS NULL AND longitude IS NULL) OR (latitude IS NOT NULL AND longitude IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_location_latitude", "latitude IS NULL OR latitude BETWEEN -90 AND 90");
+
+                            t.HasCheckConstraint("ck_location_longitude", "longitude IS NULL OR longitude BETWEEN -180 AND 180");
+
+                            t.HasCheckConstraint("ck_location_name_not_blank", "btrim(name) <> ''");
+                        });
                 });
 
             modelBuilder.Entity("BotanIA.Domain.Entities.Plant", b =>
@@ -222,7 +706,9 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("LifecycleStage")
                         .IsRequired()
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("text")
+                        .HasDefaultValue("mature")
                         .HasColumnName("lifecycle_stage");
 
                     b.Property<Guid?>("LocationId")
@@ -263,15 +749,24 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasName("pk_plant");
 
                     b.HasIndex("LocationId")
-                        .HasDatabaseName("ix_plant_location_id");
+                        .HasDatabaseName("ix_plant_location");
 
                     b.HasIndex("OwnerUserId")
-                        .HasDatabaseName("ix_plant_owner_user_id");
+                        .HasDatabaseName("ix_plant_owner");
 
                     b.HasIndex("SpeciesId")
-                        .HasDatabaseName("ix_plant_species_id");
+                        .HasDatabaseName("ix_plant_species");
 
-                    b.ToTable("plant", "garden");
+                    b.ToTable("plant", "garden", t =>
+                        {
+                            t.HasCheckConstraint("ck_plant_environment", "environment IS NULL OR environment IN ('indoor', 'outdoor', 'covered')");
+
+                            t.HasCheckConstraint("ck_plant_lifecycle_stage", "lifecycle_stage IN ('seed', 'seedling', 'juvenile', 'mature')");
+
+                            t.HasCheckConstraint("ck_plant_name_not_blank", "btrim(name) <> ''");
+
+                            t.HasCheckConstraint("ck_plant_pot_volume", "pot_volume_liters IS NULL OR pot_volume_liters > 0");
+                        });
                 });
 
             modelBuilder.Entity("BotanIA.Domain.Entities.PlantPhoto", b =>
@@ -285,6 +780,10 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("alt_text");
 
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("archived_at");
+
                     b.Property<DateTimeOffset?>("CapturedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("captured_at");
@@ -293,9 +792,19 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("HealthStatus")
+                        .HasColumnType("text")
+                        .HasColumnName("health_status");
+
+                    b.Property<string>("HealthSummary")
+                        .HasColumnType("text")
+                        .HasColumnName("health_summary");
+
                     b.Property<string>("Kind")
                         .IsRequired()
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("text")
+                        .HasDefaultValue("progress")
                         .HasColumnName("kind");
 
                     b.Property<Guid>("PlantId")
@@ -310,10 +819,177 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_plant_photo");
 
-                    b.HasIndex("PlantId")
-                        .HasDatabaseName("ix_plant_photo_plant_id");
+                    b.HasIndex("PlantId", "CapturedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_plant_photo_plant_captured");
 
-                    b.ToTable("plant_photo", "garden");
+                    b.ToTable("plant_photo", "garden", t =>
+                        {
+                            t.HasCheckConstraint("ck_plant_photo_kind", "kind IN ('profile', 'identification', 'diagnosis', 'progress')");
+
+                            t.HasCheckConstraint("ck_plant_photo_storage_key_not_blank", "btrim(storage_key) <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.PlantTask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ActionType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("action_type");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("completed_at");
+
+                    b.Property<Guid?>("CompletedByCareEventId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("completed_by_care_event_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("due_at");
+
+                    b.Property<string>("Instructions")
+                        .HasColumnType("text")
+                        .HasColumnName("instructions");
+
+                    b.Property<Guid>("PlantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("plant_id");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("user")
+                        .HasColumnName("source");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("pending")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task");
+
+                    b.HasIndex("CompletedByCareEventId")
+                        .HasDatabaseName("ix_task_completed_by_care_event_id");
+
+                    b.HasIndex("PlantId", "Status", "DueAt")
+                        .HasDatabaseName("ix_task_plant_status_due");
+
+                    b.ToTable("task", "garden", t =>
+                        {
+                            t.HasCheckConstraint("ck_task_action_not_blank", "btrim(action_type) <> ''");
+
+                            t.HasCheckConstraint("ck_task_source", "source IN ('user', 'rule', 'recommendation')");
+
+                            t.HasCheckConstraint("ck_task_status", "status IN ('pending', 'completed', 'skipped', 'cancelled')");
+
+                            t.HasCheckConstraint("ck_task_title_not_blank", "btrim(title) <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.Recommendation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ActionType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("action_type");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<JsonDocument>("Evidence")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("evidence");
+
+                    b.Property<string>("EvidenceSummary")
+                        .HasColumnType("text")
+                        .HasColumnName("evidence_summary");
+
+                    b.Property<Guid?>("HealthAssessmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("health_assessment_id");
+
+                    b.Property<string>("Instructions")
+                        .HasColumnType("text")
+                        .HasColumnName("instructions");
+
+                    b.Property<Guid>("PlantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("plant_id");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("priority");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset?>("ReviewAfter")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("review_after");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("active")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_recommendation");
+
+                    b.HasIndex("HealthAssessmentId")
+                        .HasDatabaseName("ix_recommendation_health_assessment_id");
+
+                    b.HasIndex("PlantId", "Status", "CreatedAt")
+                        .IsDescending(false, false, true)
+                        .HasDatabaseName("ix_recommendation_plant_status_time");
+
+                    b.ToTable("recommendation", "guidance", t =>
+                        {
+                            t.HasCheckConstraint("ck_recommendation_action_not_blank", "btrim(action_type) <> ''");
+
+                            t.HasCheckConstraint("ck_recommendation_priority", "priority IN ('informational', 'attention', 'urgent')");
+
+                            t.HasCheckConstraint("ck_recommendation_status", "status IN ('active', 'accepted', 'dismissed', 'completed', 'expired')");
+                        });
                 });
 
             modelBuilder.Entity("BotanIA.Domain.Entities.SensorReading", b =>
@@ -323,7 +999,7 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("id");
 
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
 
                     b.Property<Guid>("DeviceSensorId")
                         .HasColumnType("uuid")
@@ -335,7 +1011,9 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Quality")
                         .IsRequired()
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("text")
+                        .HasDefaultValue("valid")
                         .HasColumnName("quality");
 
                     b.Property<JsonDocument>("RawPayload")
@@ -347,14 +1025,26 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnName("received_at");
 
                     b.Property<decimal>("Value")
-                        .HasPrecision(18, 6)
-                        .HasColumnType("numeric(18,6)")
+                        .HasPrecision(14, 4)
+                        .HasColumnType("numeric(14,4)")
                         .HasColumnName("value");
 
                     b.HasKey("Id")
                         .HasName("pk_sensor_reading");
 
-                    b.ToTable("sensor_reading", "iot");
+                    b.HasIndex("ObservedAt")
+                        .HasDatabaseName("ix_sensor_reading_observed_brin");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("ObservedAt"), "brin");
+
+                    b.HasIndex("DeviceSensorId", "ObservedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_sensor_reading_sensor_observed");
+
+                    b.ToTable("sensor_reading", "iot", t =>
+                        {
+                            t.HasCheckConstraint("ck_sensor_reading_quality", "quality IN ('valid', 'suspect', 'invalid')");
+                        });
                 });
 
             modelBuilder.Entity("BotanIA.Domain.Entities.Species", b =>
@@ -392,7 +1082,46 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_species");
 
-                    b.ToTable("species", "garden");
+                    b.HasIndex("ScientificName")
+                        .IsUnique()
+                        .HasDatabaseName("ux_species_scientific_name")
+                        .HasFilter("scientific_name IS NOT NULL");
+
+                    b.ToTable("species", "garden", t =>
+                        {
+                            t.HasCheckConstraint("ck_species_common_name_not_blank", "btrim(common_name) <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.AiRun", b =>
+                {
+                    b.HasOne("BotanIA.Domain.Entities.Plant", null)
+                        .WithMany()
+                        .HasForeignKey("PlantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_ai_run_plants_plant_id");
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.CareEvent", b =>
+                {
+                    b.HasOne("BotanIA.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("PerformedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_care_event_app_user_performed_by_user_id");
+
+                    b.HasOne("BotanIA.Domain.Entities.Plant", null)
+                        .WithMany()
+                        .HasForeignKey("PlantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_care_event_plants_plant_id");
+
+                    b.HasOne("BotanIA.Domain.Entities.DeviceCommand", null)
+                        .WithMany()
+                        .HasForeignKey("RelatedCommandId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_care_event_device_commands_related_command_id");
                 });
 
             modelBuilder.Entity("BotanIA.Domain.Entities.Device", b =>
@@ -403,6 +1132,81 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_device_app_user_owner_user_id");
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.DeviceCommand", b =>
+                {
+                    b.HasOne("BotanIA.Domain.Entities.Device", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_device_command_devices_device_id");
+
+                    b.HasOne("BotanIA.Domain.Entities.Plant", null)
+                        .WithMany()
+                        .HasForeignKey("PlantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_device_command_plants_plant_id");
+
+                    b.HasOne("BotanIA.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_device_command_app_user_requested_by_user_id");
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.DeviceCommandEvent", b =>
+                {
+                    b.HasOne("BotanIA.Domain.Entities.DeviceCommand", null)
+                        .WithMany()
+                        .HasForeignKey("CommandId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_device_command_event_device_command_command_id");
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.DevicePlantAssignment", b =>
+                {
+                    b.HasOne("BotanIA.Domain.Entities.Device", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_device_plant_assignment_device_device_id");
+
+                    b.HasOne("BotanIA.Domain.Entities.Plant", null)
+                        .WithMany()
+                        .HasForeignKey("PlantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_device_plant_assignment_plants_plant_id");
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.DeviceSensor", b =>
+                {
+                    b.HasOne("BotanIA.Domain.Entities.Device", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_device_sensor_device_device_id");
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.HealthAssessment", b =>
+                {
+                    b.HasOne("BotanIA.Domain.Entities.AiRun", null)
+                        .WithMany()
+                        .HasForeignKey("AiRunId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_health_assessment_ai_run_ai_run_id");
+
+                    b.HasOne("BotanIA.Domain.Entities.Plant", null)
+                        .WithMany()
+                        .HasForeignKey("PlantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_health_assessment_plants_plant_id");
                 });
 
             modelBuilder.Entity("BotanIA.Domain.Entities.Location", b =>
@@ -447,6 +1251,47 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_plant_photo_plant_plant_id");
                 });
 
+            modelBuilder.Entity("BotanIA.Domain.Entities.PlantTask", b =>
+                {
+                    b.HasOne("BotanIA.Domain.Entities.CareEvent", null)
+                        .WithMany()
+                        .HasForeignKey("CompletedByCareEventId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_task_care_event_completed_by_care_event_id");
+
+                    b.HasOne("BotanIA.Domain.Entities.Plant", null)
+                        .WithMany()
+                        .HasForeignKey("PlantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_plant_plant_id");
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.Recommendation", b =>
+                {
+                    b.HasOne("BotanIA.Domain.Entities.HealthAssessment", null)
+                        .WithMany()
+                        .HasForeignKey("HealthAssessmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_recommendation_health_assessment_health_assessment_id");
+
+                    b.HasOne("BotanIA.Domain.Entities.Plant", null)
+                        .WithMany()
+                        .HasForeignKey("PlantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_recommendation_plant_plant_id");
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.SensorReading", b =>
+                {
+                    b.HasOne("BotanIA.Domain.Entities.DeviceSensor", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceSensorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_sensor_reading_device_sensor_device_sensor_id");
+                });
 #pragma warning restore 612, 618
         }
     }

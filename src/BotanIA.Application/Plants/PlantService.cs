@@ -1,7 +1,12 @@
+using BotanIA.Application.Devices.Interfaces;
 using BotanIA.Application.Interfaces;
+using BotanIA.Application.Guidance.Interfaces;
 using BotanIA.Application.Locations;
+using BotanIA.Application.Plants.DTOs;
+using BotanIA.Application.Plants.Interfaces;
 using BotanIA.Domain.Entities;
 using System.Globalization;
+using System.Text.Json;
 
 namespace BotanIA.Application.Plants;
 
@@ -12,13 +17,24 @@ public sealed class PlantService : IPlantService
     private readonly ILocationRepository _locationRepository;
     private readonly IPlantPhotoRepository _plantPhotoRepository;
     private readonly IPlantPhotoStorage _plantPhotoStorage;
+    private readonly IAiRunRepository _aiRunRepository;
+    private readonly IHealthAssessmentRepository _healthAssessmentRepository;
+    private readonly IPlantImageAnalyzer _plantImageAnalyzer;
+    private readonly IDevicePlantAssignmentRepository _devicePlantAssignmentRepository;
+    private readonly IPlantTaskRepository _plantTaskRepository;
     private readonly IUnitOfWork _unitOfWork;
+
     public PlantService(
         IPlantRepository plantRepository,
         ISpeciesRepository speciesRepository,
         ILocationRepository locationRepository,
         IPlantPhotoRepository plantPhotoRepository,
         IPlantPhotoStorage plantPhotoStorage,
+        IDevicePlantAssignmentRepository devicePlantAssignmentRepository,
+        IPlantTaskRepository plantTaskRepository,
+        IAiRunRepository aiRunRepository,
+        IHealthAssessmentRepository healthAssessmentRepository,
+        IPlantImageAnalyzer plantImageAnalyzer,
         IUnitOfWork unitOfWork)
     {
         _plantRepository = plantRepository;
@@ -26,8 +42,275 @@ public sealed class PlantService : IPlantService
         _locationRepository = locationRepository;
         _plantPhotoRepository = plantPhotoRepository;
         _plantPhotoStorage = plantPhotoStorage;
+        _devicePlantAssignmentRepository = devicePlantAssignmentRepository;
+        _plantTaskRepository = plantTaskRepository;
+        _aiRunRepository = aiRunRepository;
+        _healthAssessmentRepository = healthAssessmentRepository;
+        _plantImageAnalyzer = plantImageAnalyzer;
         _unitOfWork = unitOfWork;
     }
+
+    public async Task<ArchivePlantResult> ArchivePlantAsync(
+        Guid plantId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
+        if (plant is null || plant.OwnerUserId != userId)
+        {
+            return ArchivePlantResult.NotFound;
+        }
+
+        if (plant.ArchivedAt is not null)
+        {
+            return ArchivePlantResult.AlreadyArchived;
+        }
+
+        plant.Archive();
+
+        var activeAssignments = await _devicePlantAssignmentRepository.GetActiveByPlantIdAsync(plantId, cancellationToken);
+        foreach (var assignment in activeAssignments)
+        {
+            assignment.UnassignedAt = DateTimeOffset.UtcNow;
+        }
+
+        var pendingTasks = await _plantTaskRepository.GetPendingByPlantIdAsync(plantId, cancellationToken);
+        foreach (var task in pendingTasks)
+        {
+            task.Status = "cancelled";
+            task.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return ArchivePlantResult.Success;
+    }
+
+    public async Task<UnarchivePlantResult> UnarchivePlantAsync(
+        Guid plantId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
+        if (plant is null || plant.OwnerUserId != userId)
+        {
+            return UnarchivePlantResult.NotFound;
+        }
+
+        if (plant.ArchivedAt is null)
+        {
+            return UnarchivePlantResult.NotArchived;
+        }
+
+        plant.Unarchive();
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return UnarchivePlantResult.Success;
+    }
+
+    public async Task<PlantComparisonDiagnosisDto?> DiagnoseByPhotoComparisonAsync(
+        Guid plantId,
+        Guid userId,
+        Stream currentPhoto,
+        string contentType,
+        CancellationToken cancellationToken = default)
+    {
+        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
+        if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != userId)
+        {
+            return null;
+        }
+
+        var referencePhoto = await _plantPhotoRepository.GetComparisonReferencePhotoAsync(plantId, cancellationToken);
+        if (referencePhoto is null || referencePhoto.ArchivedAt is not null)
+        {
+            throw new InvalidOperationException("La planta no tiene una foto activa guardada para comparar.");
+        }
+
+        await using var originalStream = await _plantPhotoStorage.OpenReadAsync(
+            referencePhoto.StorageKey,
+            cancellationToken);
+        using var originalImage = new MemoryStream();
+        await originalStream.CopyToAsync(originalImage, cancellationToken);
+        originalImage.Position = 0;
+        using var currentImage = new MemoryStream();
+        await currentPhoto.CopyToAsync(currentImage, cancellationToken);
+        currentImage.Position = 0;
+
+        var result = ImagesAreIdentical(originalImage, currentImage)
+            ? new PlantComparisonDiagnosisDto(
+                "unknown",
+                1m,
+                "Las fotos son idénticas; no hay cambios visuales que comparar.",
+                [],
+                [],
+                ["Tomá una foto nueva desde otro ángulo o con cambios visibles para evaluar la evolución."],
+                DateTimeOffset.UtcNow,
+                string.Empty,
+                string.Empty,
+                DateTimeOffset.MinValue,
+                string.Empty)
+            : await AnalyzePhotoComparisonAsync(
+                plant,
+                referencePhoto,
+                originalImage,
+                currentImage,
+                contentType,
+                cancellationToken);
+
+        var assessedAt = DateTimeOffset.UtcNow;
+        var assessedResult = result with
+        {
+            AssessedAt = assessedAt,
+            ReferencePhotoStorageKey = referencePhoto.StorageKey,
+            ReferencePhotoKind = referencePhoto.Kind,
+            ReferencePhotoCapturedAt = referencePhoto.CapturedAt ?? referencePhoto.CreatedAt
+        };
+
+        string? storedPhotoKey = null;
+        try
+        {
+            currentImage.Position = 0;
+            storedPhotoKey = await _plantPhotoStorage.SaveAsync(
+                currentImage,
+                contentType,
+                cancellationToken);
+            assessedResult = assessedResult with { CurrentPhotoStorageKey = storedPhotoKey };
+            var aiRun = new AiRun
+            {
+                PlantId = plant.Id,
+                Purpose = "follow_up",
+                Provider = "LM Studio",
+                Model = "LM Studio vision model",
+                Status = "completed",
+                Confidence = result.Confidence,
+                ValidatedResult = JsonSerializer.SerializeToDocument(assessedResult),
+                CompletedAt = assessedAt
+            };
+            var healthAssessment = new HealthAssessment
+            {
+                PlantId = plant.Id,
+                AiRunId = aiRun.Id,
+                HealthStatus = result.HealthStatus,
+                Summary = result.Summary,
+                Source = "ai",
+                Confidence = result.Confidence,
+                AssessedAt = assessedAt
+            };
+            await _plantPhotoRepository.AddAsync(new PlantPhoto
+            {
+                PlantId = plant.Id,
+                StorageKey = storedPhotoKey,
+                Kind = "diagnosis",
+                AltText = $"Foto para seguimiento de {plant.Name}",
+                CapturedAt = assessedAt,
+                CreatedAt = assessedAt,
+                HealthStatus = result.HealthStatus,
+                HealthSummary = result.Summary
+            }, cancellationToken);
+            await _aiRunRepository.AddAsync(aiRun, cancellationToken);
+            await _healthAssessmentRepository.AddAsync(healthAssessment, cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            if (storedPhotoKey is not null)
+            {
+                await _plantPhotoStorage.DeleteAsync(storedPhotoKey, CancellationToken.None);
+            }
+
+            throw;
+        }
+
+        return assessedResult;
+    }
+
+    public async Task<bool> ArchivePhotoAsync(
+        Guid plantId,
+        Guid photoId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var photo = await GetOwnedPlantPhotoAsync(plantId, photoId, userId, cancellationToken);
+        if (photo is null)
+        {
+            return false;
+        }
+
+        photo.ArchivedAt ??= DateTimeOffset.UtcNow;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public async Task<bool> DeletePhotoAsync(
+        Guid plantId,
+        Guid photoId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var photo = await GetOwnedPlantPhotoAsync(plantId, photoId, userId, cancellationToken);
+        if (photo is null)
+        {
+            return false;
+        }
+
+        await _plantPhotoStorage.DeleteAsync(photo.StorageKey, cancellationToken);
+        await _plantPhotoRepository.RemoveWithRelatedDiagnosisAsync(photo, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    private async Task<PlantPhoto?> GetOwnedPlantPhotoAsync(
+        Guid plantId,
+        Guid photoId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
+        if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != userId)
+        {
+            return null;
+        }
+
+        var photo = await _plantPhotoRepository.GetByIdAsync(photoId, cancellationToken);
+        return photo?.PlantId == plantId ? photo : null;
+    }
+
+    private static string GetImageContentType(string storageKey) =>
+        Path.GetExtension(storageKey).ToLowerInvariant() switch
+        {
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".png" => "image/png",
+            ".webp" => "image/webp",
+            _ => throw new InvalidOperationException("El formato de la foto original no es compatible para el diagnóstico.")
+        };
+
+    private async Task<PlantComparisonDiagnosisDto> AnalyzePhotoComparisonAsync(
+        Plant plant,
+        PlantPhoto referencePhoto,
+        Stream originalImage,
+        Stream currentImage,
+        string currentContentType,
+        CancellationToken cancellationToken)
+    {
+        var scientificName = plant.SpeciesId is { } speciesId
+            ? await _speciesRepository.GetByIdAsync(speciesId, cancellationToken)
+            : null;
+        originalImage.Position = 0;
+        currentImage.Position = 0;
+        return await _plantImageAnalyzer.ComparePlantPhotosAsync(
+            originalImage,
+            GetImageContentType(referencePhoto.StorageKey),
+            currentImage,
+            currentContentType,
+            plant.Name,
+            scientificName?.ScientificName ?? string.Empty,
+            cancellationToken);
+    }
+
+    private static bool ImagesAreIdentical(MemoryStream first, MemoryStream second) =>
+        first.Length == second.Length
+        && first.GetBuffer().AsSpan(0, checked((int)first.Length))
+            .SequenceEqual(second.GetBuffer().AsSpan(0, checked((int)second.Length)));
 
     public async Task<bool> TransplantPlantAsync(
         Guid plantId,
@@ -157,11 +440,28 @@ public sealed class PlantService : IPlantService
                     PlantId = plant.Id,
                     StorageKey = storageKey,
                     Kind = "profile",
-                    AltText = command.CommonName.Trim()
+                    AltText = command.CommonName.Trim(),
+                    HealthStatus = "healthy",
+                    HealthSummary = "Estado inicial al registrar la planta."
                 }, cancellationToken);
             }
 
             await _plantRepository.AddAsync(plant, cancellationToken);
+            if (command.IdentificationResult is { } identificationResult)
+            {
+                var completedAt = DateTimeOffset.UtcNow;
+                await _aiRunRepository.AddAsync(new AiRun
+                {
+                    PlantId = plant.Id,
+                    Purpose = "species_identification",
+                    Provider = "BotanIA",
+                    Model = "plant-identification-workflow",
+                    Status = "completed",
+                    ValidatedResult = JsonSerializer.SerializeToDocument(identificationResult),
+                    CompletedAt = completedAt
+                }, cancellationToken);
+            }
+
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
         catch
@@ -409,7 +709,4 @@ public sealed class PlantService : IPlantService
             plant.PotType,
             calendario); 
     }
-
-
-
 }

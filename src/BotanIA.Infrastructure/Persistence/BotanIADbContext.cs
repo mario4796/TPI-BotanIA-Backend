@@ -27,13 +27,20 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     public DbSet<HealthAssessment> HealthAssessments => Set<HealthAssessment>();
     public DbSet<Recommendation> Recommendations => Set<Recommendation>();
     public DbSet<Notification> Notifications => Set<Notification>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(BotanIADbContext).Assembly);
 
-        base.OnModelCreating(modelBuilder);
+        if (Database.ProviderName == "Microsoft.EntityFrameworkCore.InMemory")
+        {
+            modelBuilder.Entity<AiRun>().Ignore(x => x.ValidatedResult);
+            modelBuilder.Entity<DeviceCommand>().Ignore(x => x.Parameters);
+            modelBuilder.Entity<DeviceCommandEvent>().Ignore(x => x.Details);
+            modelBuilder.Entity<Recommendation>().Ignore(x => x.Evidence);
+            modelBuilder.Entity<SensorReading>().Ignore(x => x.RawPayload);
+        }
 
-        // Esto le dice a EF: "Cuando uses el DbSet Notifications, andá a la tabla 'notifications' en el esquema 'inbox'"
-        modelBuilder.Entity<Notification>().ToTable("notifications", "inbox");
+        base.OnModelCreating(modelBuilder);
     }
 }
