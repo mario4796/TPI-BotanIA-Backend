@@ -1,6 +1,7 @@
 using BotanIA.Application.Auth;
 using BotanIA.Application.Climate;
 using BotanIA.Application.Plants;
+using BotanIA.Application.Users;
 using BotanIA.Infrastructure;
 using BotanIA.Infrastructure.Climate;
 using BotanIA.Infrastructure.PlantAnalysis;
@@ -49,6 +50,7 @@ builder.Services.AddInfrastructure(
 builder.Services.AddScoped<IWeatherService, WeatherService>();
 
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IPlantClimateImpactService, PlantClimateImpactService>();
 builder.Services.AddScoped<IPlantService, PlantService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
