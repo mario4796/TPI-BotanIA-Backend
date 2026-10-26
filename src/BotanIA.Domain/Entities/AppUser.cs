@@ -6,8 +6,15 @@ public class AppUser
     public string Email { get; set; } = null!;
     public string PasswordHash { get; set; } = null!;
     public string DisplayName { get; set; } = null!;
+    public string? Phone { get; set; }
+    public DateOnly? BirthDate { get; set; }
+    public string? AvatarUrl { get; set; }
+    public string TemperatureUnit { get; set; } = "celsius";
     public string PlanTier { get; set; } = "freemium";
     public string TimeZone { get; set; } = "America/Argentina/Buenos_Aires";
+    public long? TelegramChatId { get; set; }
+    public string? TelegramLinkCode { get; set; }
+    public DateTimeOffset? TelegramLinkExpiresAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? DisabledAt { get; set; }
