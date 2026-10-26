@@ -1122,31 +1122,7 @@ public class PlantsController(
             });
         }
     }
-    [HttpPost("{id:guid}/transplant")]
-    [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> RegisterTransplant(
-        Guid id,
-        CancellationToken cancellationToken)
-    {
-        try
-        {
-            var updated = await plantService.RegisterTransplantAsync(
-                id,
-                GetCurrentUserId(),
-                cancellationToken);
-            return updated ? NoContent() : NotFound();
-        }
-        catch (InvalidOperationException exception)
-        {
-            return BadRequest(new ProblemDetails
-            {
-                Title = "No se pudo registrar el trasplante.",
-                Detail = exception.Message
-            });
-        }
-    }
+
 
     public sealed class UploadSeedlingPhotoRequest
     {

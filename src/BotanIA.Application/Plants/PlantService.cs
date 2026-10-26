@@ -320,9 +320,9 @@ public sealed class PlantService : IPlantService
             .SequenceEqual(second.GetBuffer().AsSpan(0, checked((int)second.Length)));
 
     public async Task<bool> TransplantPlantAsync(
-        Guid plantId,
-        Guid userId,
-        CancellationToken cancellationToken = default)
+    Guid plantId,
+    Guid userId,
+    CancellationToken cancellationToken = default)
     {
         var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
         if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != userId)
@@ -332,27 +332,25 @@ public sealed class PlantService : IPlantService
 
         if (!string.Equals(plant.LifecycleStage, "seedling", StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException("La planta no está en estado 'seedling'.");
-        }
-
-        // Verificación de antigüedad mínima (si se dispone de AcquiredAt)
-        const int MinDaysForTransplant = 14; // ajustar según requisitos
-        if (plant.AcquiredAt.HasValue)
-        {
-            var acquired = plant.AcquiredAt.Value;
-            var now = DateOnly.FromDateTime(DateTime.UtcNow);
-            var days = (now.ToDateTime(TimeOnly.MinValue) - acquired.ToDateTime(TimeOnly.MinValue)).TotalDays;
-            if (days < MinDaysForTransplant)
+            if (plant.TransplantedAt.HasValue)
             {
-                throw new InvalidOperationException($"La planta debe tener al menos {MinDaysForTransplant} días desde la siembra para trasplantar.");
+                return true; // Si ya fue trasplantada antes, devolvemos true (Idempotencia)
             }
+            throw new InvalidOperationException("Solo se puede registrar el trasplante de una planta en estado 'seedling'.");
         }
 
-        // TODO: Verificar los tres hitos (si dispones de la información) -> comprobar en eventos, tareas o mediciones
-        // if (!CheckMilestones(plantId)) { throw new InvalidOperationException("No se han alcanzado los hitos necesarios para el trasplante."); }
+        // Verificación de los 3 hitos de desarrollo obligatorios
+        if (!plant.CotyledonsUnfoldedAt.HasValue
+            || !plant.TrueLeavesAppearedAt.HasValue
+            || !plant.StemHardenedAt.HasValue)
+        {
+            throw new InvalidOperationException("Para registrar el trasplante, primero debés marcar los tres hitos de desarrollo de la planta.");
+        }
 
-        plant.LifecycleStage = "mature";
+        plant.TransplantedAt = DateTimeOffset.UtcNow;
+        plant.LifecycleStage = "juvenile";
         plant.UpdatedAt = DateTimeOffset.UtcNow;
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -902,36 +900,7 @@ public sealed class PlantService : IPlantService
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return true;
     }
-    public async Task<bool> RegisterTransplantAsync(
-        Guid plantId,
-        Guid userId,
-        CancellationToken cancellationToken = default)
-    {
-        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
-        if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != userId)
-        {
-            return false;
-        }
-        if (!string.Equals(plant.LifecycleStage, "seedling", StringComparison.OrdinalIgnoreCase))
-        {
-            if (plant.TransplantedAt.HasValue)
-            {
-                return true;
-            }
-            throw new InvalidOperationException("Solo se puede registrar el trasplante de una seedling.");
-        }
-        if (!plant.CotyledonsUnfoldedAt.HasValue
-            || !plant.TrueLeavesAppearedAt.HasValue
-            || !plant.StemHardenedAt.HasValue)
-        {
-            throw new InvalidOperationException("Para registrar el trasplante, primero marcá los tres hitos de desarrollo.");
-        }
-        plant.TransplantedAt = DateTimeOffset.UtcNow;
-        plant.LifecycleStage = "juvenile";
-        plant.UpdatedAt = DateTimeOffset.UtcNow;
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return true;
-    }
+   
     private static PlantTaskDto ToPlantTaskDto(PlantTask task) =>
         new(task.Id, task.PlantId, task.ActionType, task.Title, task.Instructions, task.Status, task.DueAt);
 }
