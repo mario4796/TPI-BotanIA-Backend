@@ -69,8 +69,4 @@ public interface IPlantService
         string milestone,
         bool completed,
         CancellationToken cancellationToken = default);
-    Task<bool> RegisterTransplantAsync(
-        Guid plantId,
-        Guid userId,
-        CancellationToken cancellationToken = default);
 }
