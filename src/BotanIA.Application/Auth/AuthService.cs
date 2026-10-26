@@ -38,14 +38,7 @@ public class AuthService : IAuthService
         return new AuthResponseDto
         {
             Token = tokenReal,
-            User = new AppUserDto
-            {
-                Id = user.Id,
-                Email = user.Email,
-                DisplayName = user.DisplayName,
-                PlanTier = user.PlanTier,
-                TimeZone = user.TimeZone
-            }
+            User = MapToDto(user)
         };
     }
 
@@ -78,6 +71,9 @@ public class AuthService : IAuthService
             Email = request.Email,
             PasswordHash = passwordHash,
             DisplayName = request.DisplayName,
+            Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
+            BirthDate = request.BirthDate,
+            TemperatureUnit = "celsius",
             PlanTier = "freemium",
             TimeZone = "America/Argentina/Buenos_Aires",
             CreatedAt = DateTimeOffset.UtcNow,
@@ -97,14 +93,20 @@ public class AuthService : IAuthService
         return new AuthResponseDto
         {
             Token = tokenReal,
-            User = new AppUserDto
-            {
-                Id = newUser.Id,
-                Email = newUser.Email,
-                DisplayName = newUser.DisplayName,
-                PlanTier = newUser.PlanTier,
-                TimeZone = newUser.TimeZone
-            }
+            User = MapToDto(newUser)
         };
     }
+
+    private static AppUserDto MapToDto(AppUser user) => new()
+    {
+        Id = user.Id,
+        Email = user.Email,
+        DisplayName = user.DisplayName,
+        Phone = user.Phone,
+        BirthDate = user.BirthDate,
+        AvatarUrl = user.AvatarUrl,
+        TemperatureUnit = user.TemperatureUnit,
+        PlanTier = user.PlanTier,
+        TimeZone = user.TimeZone
+    };
 }
