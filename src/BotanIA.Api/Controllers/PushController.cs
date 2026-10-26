@@ -154,10 +154,10 @@ public class PushController : ControllerBase
 
         var message = new PushNotificationMessage(
             Title: "🌱 BotanIA - Prueba de Notificación",
-            Body: "¡Tu dispositivo está correctamente conectado para recibir alertas de BotanIA!",
+            Body: $"¡Tu dispositivo está correctamente conectado para recibir alertas de BotanIA! ({DateTime.UtcNow:HH:mm:ss} UTC)",
             TargetUrl: "/inicio",
             Icon: "/logos/favicon.svg",
-            Tag: "test-notification",
+            Tag: $"test-{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}",
             Priority: "normal"
         );
 
