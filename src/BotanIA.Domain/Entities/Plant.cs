@@ -14,6 +14,11 @@ public class Plant
     public decimal? PotVolumeLiters { get; set; }
     public DateOnly? AcquiredAt { get; set; }
     public string? Notes { get; set; }
+    public DateTimeOffset? SeedlingStartedAt { get; set; }
+    public DateTimeOffset? CotyledonsUnfoldedAt { get; set; }
+    public DateTimeOffset? TrueLeavesAppearedAt { get; set; }
+    public DateTimeOffset? StemHardenedAt { get; set; }
+    public DateTimeOffset? TransplantedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ArchivedAt { get; set; }

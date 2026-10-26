@@ -10,6 +10,7 @@ public interface IPlantRepository
     Task<PlantDetailDto?> GetDetailByIdAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<PlantClimateCandidateDto>> GetClimateCandidatesByLocationIdAsync(
         Guid locationId,
+        Guid userId,
         CancellationToken cancellationToken = default);
     Task<IReadOnlyList<PlantCatalogItemDto>> GetCatalogByUserIdAsync(Guid userId, CancellationToken cancellationToken = default, Guid? locationId = null);
     Task<PlantCatalogItemDto?> GetCatalogItemByIdAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default);
@@ -19,4 +20,9 @@ public interface IPlantRepository
     Task<SeedSheetDataDto?> GetSeedSheetByIdAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default);
     Task<string?> GetLifecycleStageAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default);
     Task AddAsync(Plant plant, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<PlantTaskListItemDto>> GetTasksByUserIdAsync(
+        Guid userId,
+        DateTimeOffset? from,
+        DateTimeOffset? to,
+        CancellationToken cancellationToken = default);
 }

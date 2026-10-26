@@ -7,4 +7,8 @@ public interface IPlantTaskRepository //La tarea pendiente ("regar el viernes") 
     Task<PlantTask?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<PlantTask>> GetPendingByPlantIdAsync(Guid plantId, CancellationToken cancellationToken = default);
     Task AddAsync(PlantTask task, CancellationToken cancellationToken = default);
+    Task<PlantTask?> GetNextPendingAsync(
+        Guid plantId,
+        string actionType,
+        CancellationToken cancellationToken = default);
 }

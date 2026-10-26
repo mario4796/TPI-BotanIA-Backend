@@ -1,8 +1,9 @@
 namespace BotanIA.Domain.Entities;
 
+
 public class Notification
 {
-    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid Id { get; set; }
     public Guid UserId { get; set; }
     public string Title { get; set; } = null!;
     public string Body { get; set; } = null!;
@@ -13,7 +14,7 @@ public class Notification
     public string SourceType { get; set; } = null!;
     public Guid SourceId { get; set; }
     public string Priority { get; set; } = "normal";
+    public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? ReadAt { get; set; }
     public DateTimeOffset? ResolvedAt { get; set; }
-    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }

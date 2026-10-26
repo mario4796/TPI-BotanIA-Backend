@@ -247,12 +247,11 @@ public sealed class PlantRepository : IPlantRepository
     }
 
     public async Task<SeedSheetDataDto?> GetSeedSheetByIdAsync(
-     Guid plantId,
-     Guid userId,
-     CancellationToken cancellationToken = default)
+        Guid plantId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
     {
         var inicioHoyUtc = new DateTimeOffset(DateTime.UtcNow.Date, TimeSpan.Zero);
-
         var plantData = await (
             from plant in _db.Plants
             where plant.Id == plantId && plant.OwnerUserId == userId && plant.ArchivedAt == null
@@ -266,55 +265,69 @@ public sealed class PlantRepository : IPlantRepository
                 Species = s,
                 Location = l,
                 Photo = _db.PlantPhotos
-                    .Where(p => p.PlantId == plant.Id && p.ArchivedAt == null)
+                    .Where(p => p.PlantId == plant.Id)
                     .OrderByDescending(p => p.CapturedAt ?? p.CreatedAt)
                     .FirstOrDefault(),
-                RegadaHoy = _db.CareEvents
-                    .Any(c => c.PlantId == plant.Id && c.CareType == "watering" && c.OccurredAt >= inicioHoyUtc)
             }
         ).FirstOrDefaultAsync(cancellationToken);
-
         if (plantData is null) return null;
-
-        // LÓGICA DEL CALENDARIO
-        var hoyUtc = DateTimeOffset.UtcNow;
-        var startDate = hoyUtc.AddDays(-1);
-        var endDate = hoyUtc.AddDays(7);
-
-        var tareasRaw = await _db.PlantTasks
-            .Where(t => t.PlantId == plantId && t.DueAt >= startDate && t.DueAt <= endDate)
-            .OrderBy(t => t.DueAt)
-            .Select(t => new { t.Id, t.DueAt, t.Title, t.Status })
+        var tareasRiego = await _db.PlantTasks
+            .Where(task => task.PlantId == plantId
+                           && task.ActionType == "water"
+                           && task.Status != "cancelled")
+            .OrderBy(task => task.DueAt)
+            .Take(20)
+            .Select(task => new
+            {
+                task.Id,
+                task.DueAt,
+                task.Title,
+                task.Status
+            })
             .ToListAsync(cancellationToken);
-
-        var culture = new System.Globalization.CultureInfo("es-AR");
-
-        var calendario = tareasRaw
-            .Select(t => new CalendarioItemDto(
-                Id: t.Id,
-                Dia: t.DueAt.HasValue ? t.DueAt.Value.ToString("dddd dd", culture) : "Pendiente",
-                Tarea: t.Title,
-                ColorTexto: t.Status == "completed" ? "text-healthy" : "text-muted",
-                EsHoy: t.DueAt.HasValue && t.DueAt.Value.Date == hoyUtc.Date
-            ))
-            .ToList();
-
+        var regadaHoy = await _db.PlantTasks.AnyAsync(task =>
+                             task.PlantId == plantId
+                             && task.ActionType == "water"
+                             && (task.Status == "completed" || task.Status == "skipped")
+                             && task.CompletedAt >= inicioHoyUtc
+                             && task.CompletedAt < inicioHoyUtc.AddDays(1),
+                         cancellationToken)
+                         || await _db.CareEvents.AnyAsync(
+                             care => care.PlantId == plantId
+                                     && care.CareType == "watering"
+                                     && care.OccurredAt >= inicioHoyUtc
+                                     && care.OccurredAt < inicioHoyUtc.AddDays(1),
+                             cancellationToken);
+        var calendarioSeed = tareasRiego
+            .Select(task => new CalendarioItemDto(
+                task.Id,
+                task.DueAt.HasValue ? task.DueAt.Value.ToString("dd/MM") : "Pendiente",
+                task.Title,
+                task.Status is "completed" or "skipped" ? "#4CAF50" : "#2196F3",
+                task.DueAt.HasValue && task.DueAt.Value.UtcDateTime.Date == DateTime.UtcNow.Date,
+                "water",
+                task.Status,
+                task.DueAt))
+            .ToArray();
+        // pendiente de update bd: plant.seed_quantity
         const int CantidadMock = 1;
-
         return new SeedSheetDataDto(
             Id: plantData.Plant.Id,
             Nombre: plantData.Plant.Name,
-            NombreCientifico: string.IsNullOrWhiteSpace(plantData.Species?.ScientificName) ? "Sin identificar" : plantData.Species!.ScientificName!,
-            ImageUrl: plantData.Photo?.StorageKey ?? "/plants/seedling.png",
-            FechaSiembra: plantData.Plant.AcquiredAt?.ToString("yyyy-MM-dd") ?? plantData.Plant.CreatedAt.ToString("yyyy-MM-dd"),
+            NombreCientifico: string.IsNullOrWhiteSpace(plantData.Species?.ScientificName)
+                ? "Sin identificar"
+                : plantData.Species!.ScientificName!,
+            ImageUrl: "/plants/seedling.png",
+            FechaSiembra: plantData.Plant.AcquiredAt?.ToString("yyyy-MM-dd")
+                          ?? plantData.Plant.CreatedAt.ToString("yyyy-MM-dd"),
             Ubicacion: plantData.Location?.Name ?? "General",
             DiasEstimadosGerminacion: 14,
-            RegadaHoy: plantData.RegadaHoy,
+            RegadaHoy: regadaHoy,
             Notas: plantData.Plant.Notes ?? "",
             Cantidad: CantidadMock,
             Environment: plantData.Plant.Environment,
             PotType: plantData.Plant.PotType,
-            Calendario: calendario // Agregado el calendario
+            Calendario: calendarioSeed
         );
     }
 
@@ -353,7 +366,6 @@ public sealed class PlantRepository : IPlantRepository
 
         if (plantData is null) return null;
 
-        // LÓGICA DEL CALENDARIO
         var hoyUtc = DateTimeOffset.UtcNow;
         var startDate = hoyUtc.AddDays(-1);
         var endDate = hoyUtc.AddDays(7);
@@ -361,18 +373,21 @@ public sealed class PlantRepository : IPlantRepository
         var tareasRaw = await _db.PlantTasks
             .Where(t => t.PlantId == plantId && t.DueAt >= startDate && t.DueAt <= endDate)
             .OrderBy(t => t.DueAt)
-            .Select(t => new { t.Id, t.DueAt, t.Title, t.Status })
+            .Select(t => new { t.Id, t.DueAt, t.Title, t.Status, t.ActionType })
             .ToListAsync(cancellationToken);
 
         var culture = new System.Globalization.CultureInfo("es-AR");
 
         var calendario = tareasRaw
             .Select(t => new CalendarioItemDto(
-                Id: t.Id,
-                Dia: t.DueAt.HasValue ? t.DueAt.Value.ToString("dddd dd", culture) : "Pendiente",
-                Tarea: t.Title,
-                ColorTexto: t.Status == "completed" ? "text-healthy" : "text-muted",
-                EsHoy: t.DueAt.HasValue && t.DueAt.Value.Date == hoyUtc.Date
+                t.Id,
+                t.DueAt.HasValue ? t.DueAt.Value.ToString("dddd dd", culture) : "Pendiente",
+                t.Title,
+                t.Status is "completed" or "skipped" ? "#4CAF50" : "#2196F3",
+                t.DueAt.HasValue && t.DueAt.Value.UtcDateTime.Date == hoyUtc.Date,
+                t.ActionType,
+                t.Status,
+                t.DueAt
             ))
             .ToList();
 
@@ -392,9 +407,9 @@ public sealed class PlantRepository : IPlantRepository
     }
 
     public async Task<PlantSheetDataDto?> GetPlantSheetByIdAsync(
-    Guid plantId,
-    Guid userId,
-    CancellationToken cancellationToken = default)
+       Guid plantId,
+       Guid userId,
+       CancellationToken cancellationToken = default)
     {
         var plantData = await (
             from plant in _db.Plants
@@ -409,13 +424,13 @@ public sealed class PlantRepository : IPlantRepository
                 Species = s,
                 Location = l,
                 Photo = _db.PlantPhotos
-                    .Where(p => p.PlantId == plant.Id && p.ArchivedAt == null)
+                    .Where(p => p.PlantId == plant.Id)
                     .OrderByDescending(p => p.CapturedAt ?? p.CreatedAt)
                     .FirstOrDefault(),
-                Health = _db.PlantPhotos
-                    .Where(photo => photo.PlantId == plant.Id && photo.ArchivedAt == null)
-                    .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
-                    .Select(photo => photo.HealthStatus ?? (photo.Kind == "profile" ? "healthy" : null))
+                Health = _db.HealthAssessments
+                    .Where(h => h.PlantId == plant.Id)
+                    .OrderByDescending(h => h.AssessedAt)
+                    .Select(h => h.HealthStatus)
                     .FirstOrDefault(),
                 DeviceId = (
                     from a in _db.DevicePlantAssignments
@@ -439,72 +454,74 @@ public sealed class PlantRepository : IPlantRepository
                     .FirstOrDefault()
             }
         ).FirstOrDefaultAsync(cancellationToken);
-
         if (plantData is null) return null;
-
         var recomendaciones = await _db.Recommendations
             .Where(r => r.PlantId == plantId && r.Status == "active")
             .OrderByDescending(r => r.CreatedAt)
             .Take(3)
             .Select(r => new RecomendacionItemDto(r.Reason ?? r.ActionType, r.Instructions ?? ""))
             .ToListAsync(cancellationToken);
-
-        // 1. Mantenemos las fechas como DateTimeOffset (UTC puro, Offset 0) para que Postgres no se queje
-        var hoyUtc = DateTimeOffset.UtcNow;
-        var startDate = hoyUtc.AddDays(-1);
-        var endDate = hoyUtc.AddDays(7);
-
         var tareasRaw = await _db.PlantTasks
-            .Where(t => t.PlantId == plantId && t.DueAt >= startDate && t.DueAt <= endDate)
+            .Where(t => t.PlantId == plantId
+                        && t.Status != "cancelled"
+                        && (t.ActionType == "water"
+                            || (plantData.Plant.LifecycleStage != "seedling" && t.ActionType == "diagnosis")))
             .OrderBy(t => t.DueAt)
+            .Take(5)
             .Select(t => new
             {
                 t.Id,
                 t.DueAt,
+                t.ActionType,
                 t.Title,
                 t.Status
             })
             .ToListAsync(cancellationToken);
-
-        var culture = new System.Globalization.CultureInfo("es-AR");
-
-        // 2. Usamos "hoyUtc.Date" acá en memoria (C#), donde ya no afecta a la base de datos
+        var hoy = DateTime.UtcNow.Date;
         var calendario = tareasRaw
             .Select(t => new CalendarioItemDto(
-                Id: t.Id,
-                Dia: t.DueAt.HasValue ? t.DueAt.Value.ToString("dddd dd", culture) : "Pendiente",
-                Tarea: t.Title,
-                ColorTexto: t.Status == "completed" ? "text-healthy" : "text-muted",
-                EsHoy: t.DueAt.HasValue && t.DueAt.Value.Date == hoyUtc.Date // Comparación segura en memoria
+                t.Id,
+                t.DueAt.HasValue ? t.DueAt.Value.ToString("dd/MM") : "Pendiente",
+                t.Title,
+                t.Status is "completed" or "skipped" ? "#4CAF50" : "#2196F3",
+                t.DueAt.HasValue && t.DueAt.Value.UtcDateTime.Date == hoy,
+                t.ActionType,
+                t.Status,
+                t.DueAt
             ))
             .ToList();
-
+        var desarrolloSeedling = string.Equals(
+            plantData.Plant.LifecycleStage,
+            "seedling",
+            StringComparison.OrdinalIgnoreCase)
+            ? new SeedlingDevelopmentDto(
+                plantData.Plant.CotyledonsUnfoldedAt.HasValue,
+                plantData.Plant.TrueLeavesAppearedAt.HasValue,
+                plantData.Plant.StemHardenedAt.HasValue,
+                plantData.Plant.SeedlingStartedAt.HasValue
+                    ? Math.Max(0, 15 - (int)(DateTimeOffset.UtcNow - plantData.Plant.SeedlingStartedAt.Value).TotalDays)
+                    : null,
+                plantData.Plant.TransplantedAt)
+            : null;
         var sensorInfo = new SensorInfoDto(
             Conectado: !string.IsNullOrEmpty(plantData.DeviceId),
             IdUnidad: plantData.DeviceId
         );
-
         var luzInfo = new LuzInfoDto(
             Tipo: "Luz natural indirecta",
             Detalle: "6-8 horas diarias recomendadas",
             Porcentaje: 75
         );
-
         var humedadInfo = new HumedadInfoDto(
             Actual: plantData.MoistureReading,
             RangoOptimo: "40% - 60%"
         );
-
         var estado = MapHealthStatus(plantData.Health);
-
-        // 2. Arreglado el error de sintaxis en el string
-        var etiquetas = $"{(plantData.Species?.Category ?? "Planta")} · {(plantData.Plant.Environment ?? "Interior")}";
-
+        var etiquetas = $"{(plantData.Species?.Category ?? "Planta")} • {(plantData.Plant.Environment ?? "Interior")}";
         var descripcion = plantData.Species?.Description ?? plantData.Plant.Notes ?? "Sin descripción.";
         var proximaFert = plantData.ProximaFertilizacion.HasValue
             ? plantData.ProximaFertilizacion.Value.ToString("dd/MM/yyyy")
             : "En 15 días";
-
         return new PlantSheetDataDto(
             Id: plantData.Plant.Id,
             Nombre: plantData.Plant.Name,
@@ -518,7 +535,8 @@ public sealed class PlantRepository : IPlantRepository
             Humedad: humedadInfo,
             ProximaFertilizacion: proximaFert,
             Recomendaciones: recomendaciones,
-            Calendario: calendario
+            Calendario: calendario,
+            DesarrolloSeedling: desarrolloSeedling
         );
     }
 
@@ -548,26 +566,66 @@ public sealed class PlantRepository : IPlantRepository
 
     public async Task<IReadOnlyList<PlantClimateCandidateDto>> GetClimateCandidatesByLocationIdAsync(
         Guid locationId,
+        Guid userId,
         CancellationToken cancellationToken = default)
     {
         return await (
             from plant in _db.Plants
-            where plant.LocationId == locationId && plant.ArchivedAt == null
+            where plant.LocationId == locationId
+                  && plant.OwnerUserId == userId
+                  && plant.ArchivedAt == null
+                  && plant.LifecycleStage != "seed"
             join species in _db.Species on plant.SpeciesId equals species.Id into speciesGroup
             from species in speciesGroup.DefaultIfEmpty()
             join location in _db.Locations on plant.LocationId equals location.Id
             select new PlantClimateCandidateDto(
                 plant.Id,
+                plant.OwnerUserId,
                 plant.Name,
                 species != null ? species.CommonName : null,
                 species != null ? species.ScientificName : null,
                 location.Name,
-                plant.Environment)
+                 plant.Environment,
+                plant.LifecycleStage)
         ).ToListAsync(cancellationToken);
     }
 
     public async Task AddCareEventAsync(CareEvent careEvent, CancellationToken cancellationToken = default)
     {
         await _db.CareEvents.AddAsync(careEvent, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<PlantTaskListItemDto>> GetTasksByUserIdAsync(
+        Guid userId,
+        DateTimeOffset? from,
+        DateTimeOffset? to,
+        CancellationToken cancellationToken = default)
+    {
+        return await _db.PlantTasks
+            .Where(task => task.Status != "cancelled" && task.DueAt.HasValue)
+            .Join(
+                _db.Plants.Where(plant => plant.OwnerUserId == userId && plant.ArchivedAt == null),
+                task => task.PlantId,
+                plant => plant.Id,
+                (task, plant) => new { Task = task, Plant = plant })
+            .Where(item =>
+                (!from.HasValue || item.Task.DueAt >= from)
+                && (!to.HasValue || item.Task.DueAt <= to)
+                && (item.Task.ActionType == "water"
+                    || (item.Task.ActionType == "diagnosis"
+                        && item.Plant.LifecycleStage != "seed"
+                        && item.Plant.LifecycleStage != "seedling")))
+            .OrderBy(item => item.Task.DueAt)
+            .Select(item => new PlantTaskListItemDto(
+                item.Task.Id,
+                item.Plant.Id,
+                item.Plant.Name,
+                item.Task.ActionType,
+                item.Task.Title,
+                item.Task.Instructions,
+                item.Task.Status,
+                item.Task.DueAt))
+            .Take(100)
+            .ToListAsync(cancellationToken);
     }
 }

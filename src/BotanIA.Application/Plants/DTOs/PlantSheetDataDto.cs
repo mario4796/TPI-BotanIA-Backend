@@ -26,9 +26,18 @@ public record CalendarioItemDto(
     string Dia,
     string Tarea,
     string ColorTexto,
-    bool EsHoy
+    bool EsHoy,
+    string ActionType,
+    string Status,
+    DateTimeOffset? DueAt
 );
-
+public record SeedlingDevelopmentDto(
+    bool CotyledonsUnfolded,
+    bool TrueLeavesAppeared,
+    bool StemHardened,
+    int? DaysUntilAcclimationComplete,
+    DateTimeOffset? TransplantedAt
+);
 public record PlantSheetDataDto(
     Guid Id,
     string Nombre,
@@ -42,6 +51,8 @@ public record PlantSheetDataDto(
     HumedadInfoDto Humedad,
     string ProximaFertilizacion,
     IReadOnlyList<RecomendacionItemDto> Recomendaciones,
-    IReadOnlyList<CalendarioItemDto> Calendario
+    IReadOnlyList<CalendarioItemDto> Calendario,
+    SeedlingDevelopmentDto? DesarrolloSeedling
 );
+
 

@@ -75,7 +75,7 @@ public sealed class NotificationService : INotificationService
 
         if (notification.SourceType == "task" && _plantTasks is not null)
         {
-            var task = await _plantTasks.GetByIdAsync(notification.SourceId, cancellationToken);
+            var task = await _plantTasks.GetByIdAsync(notification.SourceId.Value, cancellationToken);
             if (task is not null && task.Status == "pending")
             {
                 task.Status = "completed";
