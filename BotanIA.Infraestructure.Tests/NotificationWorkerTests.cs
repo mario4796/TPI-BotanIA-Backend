@@ -99,7 +99,8 @@ public class NotificationWorkerTests : IDisposable
         string condition = "Clear",
         decimal temperatureCelsius = 20m,
         decimal windSpeedKmh = 0m,
-        bool hasCurrent = true)
+        bool hasCurrent = true,
+        IReadOnlyList<ForecastPeriodDto>? hourlyForecast = null)
     {
         var location = new WeatherLocationDto(
             Id: Guid.NewGuid(),
@@ -134,11 +135,27 @@ public class NotificationWorkerTests : IDisposable
         return new WeatherDto(
             Location: location,
             Current: current!,
-            HourlyForecast: Array.Empty<ForecastPeriodDto>(),
+            HourlyForecast: hourlyForecast ?? Array.Empty<ForecastPeriodDto>(),
             DailyForecast: Array.Empty<DailyWeatherDto>(),
             UpdatedAt: DateTimeOffset.UtcNow,
             Source: "Mock");
     }
+
+    private static ForecastPeriodDto CreateForecast(DateTimeOffset forecastAt) =>
+        new(
+            forecastAt,
+            18m,
+            18m,
+            70,
+            1013,
+            10m,
+            180,
+            80,
+            2m,
+            500,
+            "Rain",
+            "lluvia",
+            "10d");
 
     #region 1. Tareas Recurrentes (GenerateRecurringTasksAsync)
 
@@ -478,6 +495,212 @@ public class NotificationWorkerTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task Given_LluviaPronosticada_When_WorkerSeEjecuta_Then_GeneraNotificacionConHoraEsperada()
+    {
+        var plantId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        var forecastAt = DateTimeOffset.UtcNow.AddHours(5);
+
+        await using (var db = CreateDbContext())
+        {
+            db.Plants.Add(CreatePlant(
+                plantId: plantId,
+                ownerUserId: userId,
+                locationId: locationId,
+                environment: "outdoor"));
+            await db.SaveChangesAsync();
+        }
+        _weatherMock.Setup(weather => weather.GetByLocationIdAsync(
+                locationId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateWeatherDto(hourlyForecast: [CreateForecast(forecastAt)]));
+
+        await RunWorkerCycleAsync();
+
+        await using (var db = CreateDbContext())
+        {
+            var notification = await db.Notifications.SingleAsync(
+                item => item.TargetId == plantId && item.SourceType == "weather");
+            Assert.Equal("Pronóstico de lluvia", notification.Title);
+            Assert.Equal(forecastAt, notification.ExpectedAt);
+            Assert.Null(notification.ResolvedAt);
+        }
+    }
+
+    [Fact]
+    public async Task Given_LluviaPronosticadaEnPeriodosConsecutivos_When_WorkerSeEjecuta_Then_GeneraUnSoloAvisoParaElEvento()
+    {
+        var plantId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        var firstRainAt = DateTimeOffset.UtcNow.AddHours(5);
+
+        await using (var db = CreateDbContext())
+        {
+            db.Plants.Add(CreatePlant(
+                plantId: plantId,
+                ownerUserId: userId,
+                locationId: locationId,
+                environment: "outdoor"));
+            await db.SaveChangesAsync();
+        }
+        _weatherMock.Setup(weather => weather.GetByLocationIdAsync(
+                locationId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateWeatherDto(hourlyForecast:
+            [
+                CreateForecast(firstRainAt),
+                CreateForecast(firstRainAt.AddHours(3))
+            ]));
+
+        await RunWorkerCycleAsync();
+
+        await using (var db = CreateDbContext())
+        {
+            var notification = await db.Notifications.SingleAsync(
+                item => item.TargetId == plantId && item.SourceType == "weather");
+            Assert.Equal(firstRainAt, notification.ExpectedAt);
+        }
+    }
+
+    [Fact]
+    public async Task Given_LluviaDejaDeEstarPronosticadaAntesDeOcurrir_When_WorkerSeEjecuta_Then_ResuelveLaNotificacion()
+    {
+        var plantId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        var notification = ForecastNotification(plantId, userId, DateTimeOffset.UtcNow.AddHours(2));
+
+        await using (var db = CreateDbContext())
+        {
+            db.Plants.Add(CreatePlant(plantId: plantId, ownerUserId: userId, locationId: locationId));
+            db.Notifications.Add(notification);
+            await db.SaveChangesAsync();
+        }
+        _weatherMock.Setup(weather => weather.GetByLocationIdAsync(
+                locationId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateWeatherDto());
+
+        await RunWorkerCycleAsync();
+
+        await using (var db = CreateDbContext())
+        {
+            Assert.NotNull((await db.Notifications.FindAsync(notification.Id))?.ResolvedAt);
+        }
+    }
+
+    [Fact]
+    public async Task Given_PasaLaHoraPronosticadaYSinLluvia_When_WorkerSeEjecuta_Then_ResuelveLaNotificacion()
+    {
+        var plantId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        var notification = ForecastNotification(plantId, userId, DateTimeOffset.UtcNow.AddMinutes(-5));
+
+        await using (var db = CreateDbContext())
+        {
+            db.Plants.Add(CreatePlant(plantId: plantId, ownerUserId: userId, locationId: locationId));
+            db.Notifications.Add(notification);
+            await db.SaveChangesAsync();
+        }
+        _weatherMock.Setup(weather => weather.GetByLocationIdAsync(
+                locationId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateWeatherDto());
+
+        await RunWorkerCycleAsync();
+
+        await using (var db = CreateDbContext())
+        {
+            Assert.NotNull((await db.Notifications.FindAsync(notification.Id))?.ResolvedAt);
+        }
+    }
+
+    [Fact]
+    public async Task Given_PasaLaHoraPronosticadaYSeRegistraLluvia_When_WorkerSeEjecuta_Then_ConservaAlertaComoOcurrida()
+    {
+        var plantId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        var notification = ForecastNotification(plantId, userId, DateTimeOffset.UtcNow.AddMinutes(-5));
+
+        await using (var db = CreateDbContext())
+        {
+            db.Plants.Add(CreatePlant(plantId: plantId, ownerUserId: userId, locationId: locationId));
+            db.Notifications.Add(notification);
+            await db.SaveChangesAsync();
+        }
+        _weatherMock.Setup(weather => weather.GetByLocationIdAsync(
+                locationId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateWeatherDto(condition: "Rain"));
+
+        await RunWorkerCycleAsync();
+
+        await using (var db = CreateDbContext())
+        {
+            var actual = await db.Notifications.FindAsync(notification.Id);
+            Assert.NotNull(actual);
+            Assert.Null(actual.ExpectedAt);
+            Assert.Null(actual.ResolvedAt);
+            Assert.Equal("¡Está lloviendo!", actual.Title);
+        }
+    }
+
+    [Fact]
+    public async Task Given_CambiaElHorarioPronosticado_When_WorkerSeEjecuta_Then_CierraElAvisoAnteriorYGeneraElNuevo()
+    {
+        var plantId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        var previousForecastAt = DateTimeOffset.UtcNow.AddHours(5);
+        var nextForecastAt = DateTimeOffset.UtcNow.AddHours(8);
+        var previousNotification = ForecastNotification(plantId, userId, previousForecastAt);
+
+        await using (var db = CreateDbContext())
+        {
+            db.Plants.Add(CreatePlant(plantId: plantId, ownerUserId: userId, locationId: locationId));
+            db.Notifications.Add(previousNotification);
+            await db.SaveChangesAsync();
+        }
+        _weatherMock.Setup(weather => weather.GetByLocationIdAsync(
+                locationId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CreateWeatherDto(hourlyForecast: [CreateForecast(nextForecastAt)]));
+
+        await RunWorkerCycleAsync();
+
+        await using (var db = CreateDbContext())
+        {
+            var notifications = await db.Notifications
+                .Where(item => item.TargetId == plantId && item.SourceType == "weather")
+                .ToListAsync();
+            Assert.Equal(2, notifications.Count);
+            Assert.NotNull(notifications.Single(item => item.Id == previousNotification.Id).ResolvedAt);
+            Assert.Equal(nextForecastAt, notifications.Single(item => item.ResolvedAt == null).ExpectedAt);
+        }
+    }
+
+    private static Notification ForecastNotification(Guid plantId, Guid userId, DateTimeOffset expectedAt) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            Title = "Pronóstico de lluvia",
+            Body = "Lluvia prevista",
+            Kind = "plant",
+            TargetId = plantId,
+            Icon = "cloud",
+            SourceType = "weather",
+            SourceId = Guid.NewGuid(),
+            Priority = "normal",
+            CreatedAt = DateTimeOffset.UtcNow,
+            ExpectedAt = expectedAt
+        };
+
     // --- HELADAS SEGÚN ETAPA / EDAD ---
 
     [Fact]
@@ -631,9 +854,9 @@ public class NotificationWorkerTests : IDisposable
     // --- VIENTO SEGÚN ETAPA / EDAD ---
 
     [Fact]
-    public async Task Given_Semilla_ConVientoMayorA20Kmh_When_WorkerSeEjecuta_Then_GeneraAlertaDeVientoUrgente()
+    public async Task Given_Semilla_ExpuestaAClimaExtremo_When_WorkerSeEjecuta_Then_NoConsultaClimaNiGeneraNotificacion()
     {
-        // Given (Semilla en exterior con viento de 22 km/h > 20 km/h)
+        // Given
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var locationId = Guid.NewGuid();
@@ -644,21 +867,18 @@ public class NotificationWorkerTests : IDisposable
             await db.SaveChangesAsync();
         }
 
-        _weatherMock.Setup(w => w.GetByLocationIdAsync(locationId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(CreateWeatherDto(condition: "Clear", temperatureCelsius: 20m, windSpeedKmh: 22m));
-
         // When
         await RunWorkerCycleAsync();
 
         // Then
         await using (var db = CreateDbContext())
         {
-            var notificacion = await db.Notifications.FirstOrDefaultAsync(n => n.UserId == userId && n.SourceType == "weather");
-            Assert.NotNull(notificacion);
-            Assert.Equal("urgent", notificacion.Priority);
-            Assert.Equal("¡Vientos muy fuertes!", notificacion.Title);
-            Assert.Equal("air", notificacion.Icon);
+            var notificaciones = await db.Notifications
+                .Where(n => n.UserId == userId && n.SourceType == "weather")
+                .ToListAsync();
+            Assert.Empty(notificaciones);
         }
+        _weatherMock.Verify(w => w.GetByLocationIdAsync(locationId, It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

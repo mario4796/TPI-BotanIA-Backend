@@ -133,6 +133,7 @@ public class NotificationWorker : BackgroundService
     {
         var plantsToCheck = await db.Plants
             .Where(p => (p.Environment == "outdoor" || p.Environment == "covered")
+                     && p.LifecycleStage != "seed"
                      && p.ArchivedAt == null)
             .ToListAsync(stoppingToken);
 
@@ -143,16 +144,36 @@ public class NotificationWorker : BackgroundService
                 var weatherData = await weatherService.GetByLocationIdAsync(plant.LocationId, stoppingToken);
                 if (weatherData?.Current == null) continue;
 
-                string weatherCondition = weatherData.Current.Condition;
+                var observedRain = await ReconcileRainForecastsAsync(
+                    db,
+                    plant,
+                    weatherData,
+                    DateTimeOffset.UtcNow,
+                    stoppingToken);
+                var alreadyNotifiedRain = observedRain || await db.Notifications.AnyAsync(
+                    notification => notification.TargetId == plant.Id
+                        && notification.SourceType == "weather"
+                        && notification.ExpectedAt == null
+                        && notification.ResolvedAt == null
+                        && notification.Title == "¡Está lloviendo!",
+                    stoppingToken);
+
                 decimal temp = weatherData.Current.TemperatureCelsius;
 
-                decimal wind = weatherData.Current.WindSpeedKmh; 
-                var risk = EvaluateClimateRisk(plant.Environment!, plant.LifecycleStage, weatherCondition, temp, wind, hoursUntilEvent: 0);
+                decimal wind = weatherData.Current.WindSpeedKmh;
+                var risk = EvaluateClimateRisk(plant.Environment!, plant.LifecycleStage, temp, wind);
 
-                if (risk != null)
+                if (risk is not null && (risk.Title != "¡Está lloviendo!" || !alreadyNotifiedRain))
                 {
                     await UpsertNotificationAsync(db, plant.OwnerUserId, risk.Priority,
                         risk.Title, risk.Body, risk.Icon,
+                        "plant", plant.Id, "weather", plant.Id);
+                }
+
+                if (IsObservedRain(weatherData.Current) && !alreadyNotifiedRain)
+                {
+                    await UpsertNotificationAsync(db, plant.OwnerUserId, "urgent",
+                        "¡Está lloviendo!", "Se registró lluvia. Revisá el drenaje y protegé la planta del exceso de agua.", "water_drop",
                         "plant", plant.Id, "weather", plant.Id);
                 }
             }
@@ -163,30 +184,119 @@ public class NotificationWorker : BackgroundService
         }
     }
 
+    private static async Task<bool> ReconcileRainForecastsAsync(
+        BotanIADbContext db,
+        Plant plant,
+        WeatherDto weather,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var activeForecasts = await db.Notifications
+            .Where(notification => notification.TargetId == plant.Id
+                && notification.SourceType == "weather"
+                && notification.ExpectedAt != null
+                && notification.ResolvedAt == null)
+            .ToListAsync(cancellationToken);
+        var forecastPeriods = weather.HourlyForecast
+            .Where(period => period.ForecastAt > now
+                && period.ForecastAt <= now.AddHours(24)
+                && IsRainForecast(period))
+            .OrderBy(period => period.ForecastAt)
+            .GroupBy(period => period.ForecastAt)
+            .Select(group => group.First())
+            .ToArray();
+        var rainEvents = new List<ForecastPeriodDto>();
+        DateTimeOffset? lastRainPeriodAt = null;
+        foreach (var period in forecastPeriods)
+        {
+            if (!lastRainPeriodAt.HasValue
+                || period.ForecastAt - lastRainPeriodAt.Value > TimeSpan.FromHours(4))
+            {
+                rainEvents.Add(period);
+            }
+            lastRainPeriodAt = period.ForecastAt;
+        }
+        var observedRain = IsObservedRain(weather.Current);
+        var rainWasObservedForForecast = false;
+
+        foreach (var notification in activeForecasts)
+        {
+            var expectedAt = notification.ExpectedAt!.Value;
+            if (expectedAt <= now)
+            {
+                if (observedRain)
+                {
+                    notification.ExpectedAt = null;
+                    notification.Title = "¡Está lloviendo!";
+                    notification.Body = "Se registró lluvia. Revisá el drenaje y protegé la planta del exceso de agua.";
+                    notification.Priority = "urgent";
+                    notification.Icon = "water_drop";
+                    rainWasObservedForForecast = true;
+                }
+                else
+                {
+                    notification.ResolvedAt = now;
+                }
+                continue;
+            }
+
+            if (!rainEvents.Any(period => period.ForecastAt == expectedAt))
+            {
+                notification.ResolvedAt = now;
+            }
+        }
+
+        foreach (var period in rainEvents)
+        {
+            if (activeForecasts.Any(notification => notification.ExpectedAt == period.ForecastAt
+                && notification.ResolvedAt == null))
+            {
+                continue;
+            }
+
+            var hoursUntilRain = Math.Max(1, (int)Math.Ceiling((period.ForecastAt - now).TotalHours));
+            db.Notifications.Add(new Notification
+            {
+                Id = Guid.NewGuid(),
+                UserId = plant.OwnerUserId,
+                Title = "Pronóstico de lluvia",
+                Body = $"Se espera lluvia en aproximadamente {hoursUntilRain} horas. Revisá si necesitás resguardar la planta.",
+                Kind = "plant",
+                TargetId = plant.Id,
+                Icon = "cloud",
+                SourceType = "weather",
+                SourceId = Guid.NewGuid(),
+                Priority = "normal",
+                CreatedAt = now,
+                ExpectedAt = period.ForecastAt
+            });
+        }
+
+        return rainWasObservedForForecast;
+    }
+
+    private static bool IsRainForecast(ForecastPeriodDto period) =>
+        period.ConditionCode is >= 200 and < 600
+        || period.RainProbabilityPercent >= 70
+        || period.RainVolumeMm > 0;
+
+    private static bool IsObservedRain(CurrentWeatherDto current) =>
+        current.RainLastHourMm > 0
+        || current.ConditionCode is >= 200 and < 400 or >= 500 and < 600;
+
     private static NotificationAction? EvaluateClimateRisk(
-        string environment, string? lifecycleStage, string weatherCondition, decimal temperature, decimal windSpeedKmh, int hoursUntilEvent)
+        string environment, string? lifecycleStage, decimal temperature, decimal windSpeedKmh)
     {
         var env = (environment ?? string.Empty).ToLowerInvariant();
         var stage = (lifecycleStage ?? "mature").ToLowerInvariant();
 
-        // 1. Lluvia / Tormenta en exterior
-        if (env == "outdoor" && weatherCondition is "Rain" or "Storm")
-        {
-            if (hoursUntilEvent <= 0)
-                return new NotificationAction("urgent", "¡Está lloviendo!", "Entrá la planta o protejela del exceso de agua.", "water_drop");
-            if (hoursUntilEvent <= 5)
-                return new NotificationAction("normal", "Pronóstico de lluvia", "Va a llover pronto. Preparate para resguardar la planta.", "cloud");
-        }
-
-        // 2. Helada (en exterior o cubierta) según etapa de desarrollo / edad
-        if ((env is "outdoor" or "covered") && hoursUntilEvent <= 0)
+        // 1. Helada (en exterior o cubierta) según etapa de desarrollo / edad
+        if (env is "outdoor" or "covered")
         {
             bool isFrostRisk = stage switch
             {
                 // Plantines: altamente vulnerables a daños o muerte entre 0 °C y 4 °C (incluye heladas agrometeorológicas)
                 "seedling" => temperature <= 4m,
-                // Semillas: altamente resistentes al frío extremo en reposo latente (sin agua libre)
-                "seed" => false,
                 // Plantas adultas / juveniles: sufren congelamiento y daño tisular a 0 °C o menos
                 _ => temperature <= 0m
             };
@@ -197,13 +307,11 @@ public class NotificationWorker : BackgroundService
             }
         }
 
-        // 3. Vientos fuertes (en exterior) según etapa de desarrollo / edad
-        if (env == "outdoor" && hoursUntilEvent <= 0)
+        // 2. Vientos fuertes (en exterior) según etapa de desarrollo / edad
+        if (env == "outdoor")
         {
             bool isWindRisk = stage switch
             {
-                // Semilla: vientos > 20 km/h resecan la capa superficial o vuelan el sustrato
-                "seed" => windSpeedKmh > 20m,
                 // Plantín: vientos > 25 km/h estrangulan o quiebran tallos tiernos y raíces jóvenes
                 "seedling" => windSpeedKmh > 25m,
                 // Planta adulta: vientos > 40 km/h quiebran ramas principales y provocan estrés hídrico severo
@@ -216,7 +324,7 @@ public class NotificationWorker : BackgroundService
             }
         }
 
-        // 4. Ola de calor (> 35 °C en cualquier ambiente)
+        // 3. Ola de calor (> 35 °C en cualquier ambiente)
         if (temperature > 35m)
         {
             return new NotificationAction("urgent", "Ola de Calor", "Controlá la humedad. Evitá el sol directo.", "wb_sunny");

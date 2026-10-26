@@ -2,6 +2,7 @@ using BotanIA.Application.Devices.Interfaces;
 using BotanIA.Application.Guidance.Interfaces;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
+using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Plants.Interfaces;
 using BotanIA.Domain.Entities;
@@ -36,7 +37,9 @@ public sealed class PlantServiceArchiveTests
             _aiRunRepositoryMock.Object,
             _healthAssessmentRepositoryMock.Object,
             _plantImageAnalyzerMock.Object,
-            _unitOfWorkMock.Object);
+            _unitOfWorkMock.Object,
+            Mock.Of<ICareEventRepository>(),
+            Mock.Of<INotificationRepository>());
     }
 
     [Fact]

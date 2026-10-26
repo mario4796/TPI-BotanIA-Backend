@@ -371,7 +371,11 @@ public sealed class PlantRepository : IPlantRepository
         var endDate = hoyUtc.AddDays(7);
 
         var tareasRaw = await _db.PlantTasks
-            .Where(t => t.PlantId == plantId && t.DueAt >= startDate && t.DueAt <= endDate)
+            .Where(t => t.PlantId == plantId
+                        && (t.ActionType == "water" || t.ActionType == "climate")
+                        && t.Status != "cancelled"
+                        && t.DueAt >= startDate
+                        && t.DueAt <= endDate)
             .OrderBy(t => t.DueAt)
             .Select(t => new { t.Id, t.DueAt, t.Title, t.Status, t.ActionType })
             .ToListAsync(cancellationToken);
@@ -390,6 +394,35 @@ public sealed class PlantRepository : IPlantRepository
                 t.DueAt
             ))
             .ToList();
+        var climateAlerts = await _db.Notifications
+            .Where(notification => notification.TargetId == plantId
+                && notification.SourceType == "weather"
+                && notification.ResolvedAt == null
+                && (notification.ExpectedAt ?? notification.CreatedAt) >= startDate
+                && (notification.ExpectedAt ?? notification.CreatedAt) <= endDate)
+            .OrderBy(notification => notification.ExpectedAt ?? notification.CreatedAt)
+            .Select(notification => new
+            {
+                notification.Id,
+                notification.Title,
+                notification.ExpectedAt,
+                notification.CreatedAt
+            })
+            .ToListAsync(cancellationToken);
+        calendario.AddRange(climateAlerts.Select(alert =>
+        {
+            var dueAt = alert.ExpectedAt ?? alert.CreatedAt;
+            return new CalendarioItemDto(
+                alert.Id,
+                dueAt.ToString("dddd dd", culture),
+                alert.Title,
+                "#2196F3",
+                dueAt.UtcDateTime.Date == hoyUtc.UtcDateTime.Date,
+                "climate",
+                "pending",
+                dueAt);
+        }));
+        calendario = calendario.OrderBy(item => item.DueAt).ToList();
 
         string acclimationStage = plantData.Plant.LifecycleStage == "juvenile" ? "true_leaves" : "cotyledons";
 
@@ -398,11 +431,14 @@ public sealed class PlantRepository : IPlantRepository
             Name: plantData.Plant.Name,
             ScientificName: string.IsNullOrWhiteSpace(plantData.Species?.ScientificName) ? "Sin identificar" : plantData.Species!.ScientificName,
             Location: plantData.Location?.Name ?? "General",
-            SproutDate: plantData.Plant.AcquiredAt ?? DateOnly.FromDateTime(plantData.Plant.CreatedAt.UtcDateTime),
+            SproutDate: plantData.Plant.SeedlingStartedAt.HasValue
+                ? DateOnly.FromDateTime(plantData.Plant.SeedlingStartedAt.Value.UtcDateTime)
+                : plantData.Plant.AcquiredAt ?? DateOnly.FromDateTime(plantData.Plant.CreatedAt.UtcDateTime),
             ImageUrl: plantData.Photo?.StorageKey,
             Moisture: plantData.MoistureReading.HasValue ? (int?)Convert.ToInt32(Math.Round(plantData.MoistureReading.Value)) : null,
             AcclimationStage: acclimationStage,
-            Calendario: calendario // Agregado el calendario
+            Calendario: calendario,
+            DesarrolloSeedling: BuildSeedlingDevelopment(plantData.Plant)
         );
     }
 
@@ -465,7 +501,10 @@ public sealed class PlantRepository : IPlantRepository
             .Where(t => t.PlantId == plantId
                         && t.Status != "cancelled"
                         && (t.ActionType == "water"
-                            || (plantData.Plant.LifecycleStage != "seedling" && t.ActionType == "diagnosis")))
+                            || t.ActionType == "climate"
+                            || (plantData.Plant.LifecycleStage != "seed"
+                                && plantData.Plant.LifecycleStage != "seedling"
+                                && t.ActionType == "diagnosis")))
             .OrderBy(t => t.DueAt)
             .Take(5)
             .Select(t => new
@@ -490,18 +529,43 @@ public sealed class PlantRepository : IPlantRepository
                 t.DueAt
             ))
             .ToList();
+        var climateAlertStart = DateTimeOffset.UtcNow.AddDays(-1);
+        var climateAlertEnd = DateTimeOffset.UtcNow.AddDays(7);
+        var climateAlerts = await _db.Notifications
+            .Where(notification => notification.TargetId == plantId
+                && notification.SourceType == "weather"
+                && notification.ResolvedAt == null
+                && (notification.ExpectedAt ?? notification.CreatedAt) >= climateAlertStart
+                && (notification.ExpectedAt ?? notification.CreatedAt) <= climateAlertEnd)
+            .OrderBy(notification => notification.ExpectedAt ?? notification.CreatedAt)
+            .Take(20)
+            .Select(notification => new
+            {
+                notification.Id,
+                notification.Title,
+                notification.ExpectedAt,
+                notification.CreatedAt
+            })
+            .ToListAsync(cancellationToken);
+        calendario.AddRange(climateAlerts.Select(alert =>
+        {
+            var dueAt = alert.ExpectedAt ?? alert.CreatedAt;
+            return new CalendarioItemDto(
+                alert.Id,
+                dueAt.ToString("dd/MM"),
+                alert.Title,
+                "#2196F3",
+                dueAt.UtcDateTime.Date == hoy,
+                "climate",
+                "pending",
+                dueAt);
+        }));
+        calendario = calendario.OrderBy(item => item.DueAt).ToList();
         var desarrolloSeedling = string.Equals(
             plantData.Plant.LifecycleStage,
             "seedling",
             StringComparison.OrdinalIgnoreCase)
-            ? new SeedlingDevelopmentDto(
-                plantData.Plant.CotyledonsUnfoldedAt.HasValue,
-                plantData.Plant.TrueLeavesAppearedAt.HasValue,
-                plantData.Plant.StemHardenedAt.HasValue,
-                plantData.Plant.SeedlingStartedAt.HasValue
-                    ? Math.Max(0, 15 - (int)(DateTimeOffset.UtcNow - plantData.Plant.SeedlingStartedAt.Value).TotalDays)
-                    : null,
-                plantData.Plant.TransplantedAt)
+            ? BuildSeedlingDevelopment(plantData.Plant)
             : null;
         var sensorInfo = new SensorInfoDto(
             Conectado: !string.IsNullOrEmpty(plantData.DeviceId),
@@ -539,6 +603,16 @@ public sealed class PlantRepository : IPlantRepository
             DesarrolloSeedling: desarrolloSeedling
         );
     }
+
+    private static SeedlingDevelopmentDto BuildSeedlingDevelopment(Plant plant) =>
+        new(
+            plant.CotyledonsUnfoldedAt.HasValue,
+            plant.TrueLeavesAppearedAt.HasValue,
+            plant.StemHardenedAt.HasValue,
+            plant.SeedlingStartedAt.HasValue
+                ? Math.Max(0, 15 - (int)(DateTimeOffset.UtcNow - plant.SeedlingStartedAt.Value).TotalDays)
+                : null,
+            plant.TransplantedAt);
 
     private static string MapHealthStatus(string? status) => status?.ToLowerInvariant() switch
     {

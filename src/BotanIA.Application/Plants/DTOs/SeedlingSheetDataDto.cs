@@ -13,6 +13,7 @@ namespace BotanIA.Application.Plants.DTOs
       string? ImageUrl,
       int? Moisture,
       string AcclimationStage,
-      IReadOnlyList<CalendarioItemDto> Calendario
+      IReadOnlyList<CalendarioItemDto> Calendario,
+      SeedlingDevelopmentDto DesarrolloSeedling
   );
 }
