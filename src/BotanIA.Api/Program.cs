@@ -53,6 +53,7 @@ builder.Services.AddScoped<IPlantClimateImpactService, PlantClimateImpactService
 builder.Services.AddScoped<IPlantService, PlantService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<ILocationService, LocationService>();
+builder.Services.AddScoped<IPlantCompatibilityService, PlantCompatibilityService>();
 
 builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
 builder.Services.Configure<PlantNetOptions>(builder.Configuration.GetSection(PlantNetOptions.SectionName));

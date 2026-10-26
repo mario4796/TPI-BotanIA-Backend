@@ -7,59 +7,61 @@ public class PlantCompatibilityService : IPlantCompatibilityService
 {
     private readonly IPlantCompatibilityRepository _plantCompatibilityRepository;
     private readonly IPlantRepository _plantRepository;
-    private readonly ILocationRepository _locationRepository;
+    private readonly ILocationAreaRepository _locationAreaRepository;
     private readonly ISpeciesRepository _speciesRepository;
 
     public PlantCompatibilityService(
         IPlantRepository plantRepository,
         IPlantCompatibilityRepository plantCompatibilityRepository,
-        ILocationRepository locationRepository,
+        ILocationAreaRepository locationAreaRepository,
         ISpeciesRepository speciesRepository)
     {
         _plantCompatibilityRepository = plantCompatibilityRepository;
         _plantRepository = plantRepository;
-        _locationRepository = locationRepository;
+        _locationAreaRepository = locationAreaRepository;
         _speciesRepository = speciesRepository;
     }
 
-    public async Task<List<LocationCompatibilityDto>> GetLocationCompatibilityBySpeciesIdAsync(Guid speciesId, Guid userId)
+    public async Task<List<LocationAreaCompatibilityDto>> GetLocationAreaCompatibilityBySpeciesIdAsync(Guid speciesId, Guid userId)
     {
-        var userLocations = await _locationRepository.GetAllByUserIdAsync(userId);
+        var userAreas = await _locationAreaRepository.GetAllByUserIdAsync(userId);
 
         var plantsCompatibility = await _plantCompatibilityRepository.GetCompatibilitiesBySpeciesIdAsync(speciesId);
 
         var speciesPlantCompanion = GetCompanionRelationships(speciesId, plantsCompatibility);
 
-        var listLocationCompatibilityDto = await EvaluateLocationsCompatibilityAsync(userLocations, speciesPlantCompanion);
+        var listAreaCompatibilityDto = await EvaluateLocationAreasCompatibilityAsync(userAreas, speciesPlantCompanion);
 
-        return listLocationCompatibilityDto;
+        return listAreaCompatibilityDto;
     }
 
-    private async Task<List<LocationCompatibilityDto>> EvaluateLocationsCompatibilityAsync(
-        IEnumerable<Location> userLocations,
+    private async Task<List<LocationAreaCompatibilityDto>> EvaluateLocationAreasCompatibilityAsync(
+        IEnumerable<LocationArea> userAreas,
         List<(Guid CompanionId, string RelationshipType, string Reason)> companionRules)
     {
-        var listLocationCompatibilityDto = new List<LocationCompatibilityDto>();
+        var listAreaCompatibilityDto = new List<LocationAreaCompatibilityDto>();
 
-
-        foreach (var location in userLocations)
+        foreach (var area in userAreas)
         {
-            LocationCompatibilityDto locationCompatibility = await EvaluateSingleLocationAsync(companionRules, location);
+            LocationAreaCompatibilityDto areaCompatibility = await EvaluateSingleLocationAreaAsync(companionRules, area);
 
-            listLocationCompatibilityDto.Add(locationCompatibility);
+            listAreaCompatibilityDto.Add(areaCompatibility);
         }
 
-        return listLocationCompatibilityDto;
+        return listAreaCompatibilityDto;
     }
 
-    private async Task<LocationCompatibilityDto> EvaluateSingleLocationAsync(List<(Guid CompanionId, string RelationshipType, string Reason)> companionRules, Location location)
+    private async Task<LocationAreaCompatibilityDto> EvaluateSingleLocationAreaAsync(
+        List<(Guid CompanionId, string RelationshipType, string Reason)> companionRules, 
+        LocationArea locationArea)
     {
-        LocationCompatibilityDto locationCompatibility = new LocationCompatibilityDto();
-        locationCompatibility.LocationId = location.Id;
-        locationCompatibility.LocationName = location.Name;
+        LocationAreaCompatibilityDto locationCompatibility = new LocationAreaCompatibilityDto();
+
+        locationCompatibility.LocationId = locationArea.Id;
+        locationCompatibility.LocationName = locationArea.Name;
         locationCompatibility.Details = new List<CompatibilityDetailDto>();
 
-        var locationPlants = await _plantRepository.GetPlantsByLocationId(location.Id);
+        var locationPlants = await _plantRepository.GetPlantsByLocationAreaId(locationArea.Id);
 
         List<Guid?> speciesLocationPlants = locationPlants.Select(lP => lP.SpeciesId).ToList();
 
@@ -79,7 +81,6 @@ public class PlantCompatibilityService : IPlantCompatibilityService
 
                     locationCompatibility.Details.Add(compatibilityDetailDto);
                 }
-
             }
         }
 

@@ -16,7 +16,7 @@ public class PlantCompatibilityRepository : IPlantCompatibilityRepository
 
     public async Task<IEnumerable<PlantCompatibility>> GetCompatibilitiesBySpeciesIdAsync(Guid speciesId)
     {
-        return await _context.PlantCompatibilities
+        return await _context.PlantCompatibility
             .Where(p => p.SpeciesA_Id == speciesId || p.SpeciesB_Id == speciesId)
             .ToListAsync();
     }

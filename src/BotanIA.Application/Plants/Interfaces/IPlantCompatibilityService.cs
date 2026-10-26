@@ -6,6 +6,6 @@ namespace BotanIA.Application.Plants.Interfaces
 {
     public interface IPlantCompatibilityService
     {
-        Task<List<LocationCompatibilityDto>> GetLocationCompatibilityBySpeciesIdAsync(Guid speciesId, Guid userId);
+        Task<List<LocationAreaCompatibilityDto>> GetLocationAreaCompatibilityBySpeciesIdAsync(Guid speciesId, Guid userId);
     }
 }
