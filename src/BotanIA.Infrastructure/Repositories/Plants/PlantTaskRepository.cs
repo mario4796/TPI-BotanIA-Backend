@@ -19,9 +19,6 @@ public sealed class PlantTaskRepository : IPlantTaskRepository
             .Where(x => x.PlantId == plantId && x.Status == "pending")
             .ToListAsync(cancellationToken);
 
-    public async Task AddAsync(PlantTask task, CancellationToken cancellationToken = default)
-        => await _db.PlantTasks.AddAsync(task, cancellationToken);
-
     public Task<PlantTask?> GetNextPendingAsync(
         Guid plantId,
         string actionType,

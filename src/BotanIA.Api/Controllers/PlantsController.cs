@@ -978,47 +978,7 @@ public class PlantsController(
         }
     }
 
-    [HttpPost("{id:guid}/tasks")]
-    [ProducesResponseType<PlantTaskDto>(StatusCodes.Status201Created)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<PlantTaskDto>> CreateTask(
-        Guid id,
-        [FromBody] CreateTaskRequest request,
-        CancellationToken cancellationToken)
-    {
-        if (string.IsNullOrWhiteSpace(request.Title)
-            || request.Title.Trim().Length > 200
-            || request.DueAt is null)
-        {
-            return BadRequest(new ProblemDetails
-            {
-                Title = "La tarea no es válida.",
-                Detail = "Indicá un título de hasta 200 caracteres y una fecha límite."
-            });
-        }
-        try
-        {
-            var task = await plantService.CreateTaskAsync(
-                id,
-                GetCurrentUserId(),
-                new CreatePlantTaskCommand(
-                    request.ActionType ?? "",
-                    request.Title,
-                    request.Instructions,
-                    request.DueAt.Value),
-                cancellationToken);
-            return task is null ? NotFound() : StatusCode(StatusCodes.Status201Created, task);
-        }
-        catch (InvalidOperationException exception)
-        {
-            return BadRequest(new ProblemDetails
-            {
-                Title = "No se pudo registrar la tarea.",
-                Detail = exception.Message
-            });
-        }
-    }
+  
     [HttpPost("{id:guid}/tasks/{taskId:guid}/complete")]
     [ProducesResponseType<PlantTaskDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]

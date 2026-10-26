@@ -720,48 +720,7 @@ public sealed class PlantService : IPlantService
         return _plantRepository.GetTasksByUserIdAsync(userId, from, to, cancellationToken);
     }
 
-    public async Task<PlantTaskDto?> CreateTaskAsync(
-        Guid plantId,
-        Guid userId,
-        CreatePlantTaskCommand command,
-        CancellationToken cancellationToken = default)
-    {
-        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
-        if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != userId)
-        {
-            return null;
-        }
-        var actionType = command.ActionType.Trim().ToLowerInvariant();
-        if (string.IsNullOrWhiteSpace(command.Title) || command.Title.Trim().Length > 200)
-        {
-            throw new InvalidOperationException("El título de la tarea debe tener entre 1 y 200 caracteres.");
-        }
-        if (actionType is not ("water" or "diagnosis"))
-        {
-            throw new InvalidOperationException("Solo se pueden registrar tareas de riego o diagnóstico.");
-        }
-        if (actionType == "diagnosis"
-            && plant.LifecycleStage is "seed" or "seedling")
-        {
-            throw new InvalidOperationException("Las tareas de diagnóstico solo están disponibles para plantas.");
-        }
-        var task = new PlantTask
-        {
-            PlantId = plant.Id,
-            ActionType = actionType,
-            Title = command.Title.Trim(),
-            Instructions = string.IsNullOrWhiteSpace(command.Instructions)
-                ? null
-                : command.Instructions.Trim(),
-            DueAt = command.DueAt,
-            Source = "user",
-            Status = "pending",
-            UpdatedAt = DateTimeOffset.UtcNow
-        };
-        await _plantTaskRepository.AddAsync(task, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return ToPlantTaskDto(task);
-    }
+    
     public async Task<PlantTaskDto?> CompleteDiagnosisTaskAsync(
         Guid plantId,
         Guid taskId,
