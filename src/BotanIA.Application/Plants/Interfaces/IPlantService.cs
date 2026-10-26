@@ -44,11 +44,7 @@ public interface IPlantService
        DateTimeOffset? from,
        DateTimeOffset? to,
        CancellationToken cancellationToken = default);
-    Task<PlantTaskDto?> CreateTaskAsync(
-       Guid plantId,
-       Guid userId,
-       CreatePlantTaskCommand command,
-       CancellationToken cancellationToken = default);
+
     Task<PlantTaskDto?> CompleteDiagnosisTaskAsync(
         Guid plantId,
         Guid taskId,
