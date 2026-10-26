@@ -15,6 +15,7 @@ public class Notification
     public Guid SourceId { get; set; }
     public string Priority { get; set; } = "normal";
     public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? ExpectedAt { get; set; }
     public DateTimeOffset? ReadAt { get; set; }
     public DateTimeOffset? ResolvedAt { get; set; }
 }

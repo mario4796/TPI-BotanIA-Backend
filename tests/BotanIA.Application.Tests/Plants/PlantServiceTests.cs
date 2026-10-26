@@ -3,6 +3,7 @@ using BotanIA.Application.Devices.Interfaces;
 using BotanIA.Application.Guidance.Interfaces;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
+using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Plants.DTOs;
 using BotanIA.Application.Plants.Interfaces;
@@ -44,7 +45,9 @@ public sealed class PlantServiceTests
             Mock.Of<IAiRunRepository>(),
             Mock.Of<IHealthAssessmentRepository>(),
             Mock.Of<IPlantImageAnalyzer>(),
-            unitOfWork.Object);
+            unitOfWork.Object,
+            Mock.Of<ICareEventRepository>(),
+            Mock.Of<INotificationRepository>());
 
         var result = await service.ArchivePhotoAsync(plantId, photoId, userId);
 
@@ -93,7 +96,9 @@ public sealed class PlantServiceTests
             Mock.Of<IAiRunRepository>(),
             Mock.Of<IHealthAssessmentRepository>(),
             Mock.Of<IPlantImageAnalyzer>(),
-            unitOfWork.Object);
+            unitOfWork.Object,
+            Mock.Of<ICareEventRepository>(),
+            Mock.Of<INotificationRepository>());
 
         var result = await service.DeletePhotoAsync(plantId, photoId, userId);
 
@@ -138,7 +143,9 @@ public sealed class PlantServiceTests
             Mock.Of<IAiRunRepository>(),
             Mock.Of<IHealthAssessmentRepository>(),
             Mock.Of<IPlantImageAnalyzer>(),
-            unitOfWork.Object);
+            unitOfWork.Object,
+            Mock.Of<ICareEventRepository>(),
+            Mock.Of<INotificationRepository>());
 
         var archived = await service.ArchivePlantAsync(plantId, userId);
 
@@ -167,7 +174,9 @@ public sealed class PlantServiceTests
             Mock.Of<IAiRunRepository>(),
             Mock.Of<IHealthAssessmentRepository>(),
             Mock.Of<IPlantImageAnalyzer>(),
-            unitOfWork.Object);
+            unitOfWork.Object,
+            Mock.Of<ICareEventRepository>(),
+            Mock.Of<INotificationRepository>());
 
         var archived = await service.ArchivePlantAsync(plantId, Guid.NewGuid());
 
@@ -251,7 +260,9 @@ public sealed class PlantServiceTests
             aiRunRepository.Object,
             assessmentRepository.Object,
             analyzer.Object,
-            unitOfWork.Object);
+            unitOfWork.Object,
+            Mock.Of<ICareEventRepository>(),
+            Mock.Of<INotificationRepository>());
 
         using var currentPhoto = new MemoryStream([1, 2, 3]);
         var result = await service.DiagnoseByPhotoComparisonAsync(
@@ -313,7 +324,9 @@ public sealed class PlantServiceTests
             Mock.Of<IAiRunRepository>(),
             Mock.Of<IHealthAssessmentRepository>(),
             analyzer.Object,
-            Mock.Of<IUnitOfWork>());
+            Mock.Of<IUnitOfWork>(),
+            Mock.Of<ICareEventRepository>(),
+            Mock.Of<INotificationRepository>());
 
         using var currentPhoto = new MemoryStream([4, 5, 6]);
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -456,7 +469,9 @@ public sealed class PlantServiceTests
             aiRunRepository.Object,
             assessmentRepository.Object,
             imageAnalyzer.Object,
-            unitOfWork.Object);
+            unitOfWork.Object,
+            Mock.Of<ICareEventRepository>(),
+            Mock.Of<INotificationRepository>());
 
         using var currentPhoto = new MemoryStream([4, 5, 6]);
         var diagnosis = await service.DiagnoseByPhotoComparisonAsync(
@@ -576,7 +591,9 @@ public sealed class PlantServiceTests
             aiRunRepository.Object,
             Mock.Of<IHealthAssessmentRepository>(),
             Mock.Of<IPlantImageAnalyzer>(),
-            unitOfWork.Object);
+            unitOfWork.Object,
+            Mock.Of<ICareEventRepository>(),
+            Mock.Of<INotificationRepository>());
 
         var identification = new PlantIdentificationResult
         {

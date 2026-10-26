@@ -11,12 +11,14 @@ public sealed class PlantClimateImpactServiceTests
     {
         // Given
         var locationId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
         var outdoorPlant = Candidate("Albahaca exterior", "Ocimum basilicum", "outdoor");
         var indoorPlant = Candidate("Monstera interior", "Monstera deliciosa", "indoor");
         var plantRepositoryMock = new Mock<IPlantRepository>(MockBehavior.Strict);
         plantRepositoryMock
             .Setup(repository => repository.GetClimateCandidatesByLocationIdAsync(
                 locationId,
+                userId,
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync([indoorPlant, outdoorPlant]);
         var weatherServiceMock = new Mock<IWeatherService>(MockBehavior.Strict);
@@ -30,7 +32,7 @@ public sealed class PlantClimateImpactServiceTests
             weatherServiceMock.Object);
 
         // When
-        var result = await service.GetByLocationIdAsync(locationId);
+        var result = await service.GetByLocationIdAsync(locationId, userId);
 
         // Then
         Assert.Equal(outdoorPlant.PlantId, result[0].PlantId);
@@ -38,6 +40,7 @@ public sealed class PlantClimateImpactServiceTests
         Assert.Equal("informational", result[1].Priority);
         plantRepositoryMock.Verify(repository => repository.GetClimateCandidatesByLocationIdAsync(
             locationId,
+            userId,
             It.IsAny<CancellationToken>()), Times.Once);
         weatherServiceMock.Verify(weatherService => weatherService.GetByLocationIdAsync(
             locationId,
@@ -49,11 +52,13 @@ public sealed class PlantClimateImpactServiceTests
     {
         // Given
         var locationId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
         var basil = Candidate("Albahaca", "Ocimum basilicum", "covered");
         var plantRepositoryMock = new Mock<IPlantRepository>(MockBehavior.Strict);
         plantRepositoryMock
             .Setup(repository => repository.GetClimateCandidatesByLocationIdAsync(
                 locationId,
+                userId,
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync([basil]);
         var weatherServiceMock = new Mock<IWeatherService>(MockBehavior.Strict);
@@ -67,7 +72,7 @@ public sealed class PlantClimateImpactServiceTests
             weatherServiceMock.Object);
 
         // When
-        var result = await service.GetByLocationIdAsync(locationId);
+        var result = await service.GetByLocationIdAsync(locationId, userId);
 
         // Then
         var impact = Assert.Single(result);
@@ -75,17 +80,45 @@ public sealed class PlantClimateImpactServiceTests
         Assert.Equal("Protegela del frío", impact.Title);
         plantRepositoryMock.Verify(repository => repository.GetClimateCandidatesByLocationIdAsync(
             locationId,
+            userId,
             It.IsAny<CancellationToken>()), Times.Once);
         weatherServiceMock.Verify(weatherService => weatherService.GetByLocationIdAsync(
             locationId,
             It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Fact]
+    public async Task queNoIncluyaSemillasEnLosRiesgosClimaticos()
+    {
+        var locationId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var seed = Candidate("Semilla", "Ocimum basilicum", "outdoor", "seed");
+        var plantRepositoryMock = new Mock<IPlantRepository>(MockBehavior.Strict);
+        plantRepositoryMock
+            .Setup(repository => repository.GetClimateCandidatesByLocationIdAsync(
+                locationId,
+                userId,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync([seed]);
+        var weatherServiceMock = new Mock<IWeatherService>(MockBehavior.Strict);
+        var service = new PlantClimateImpactService(
+            plantRepositoryMock.Object,
+            weatherServiceMock.Object);
+
+        var result = await service.GetByLocationIdAsync(locationId, userId);
+
+        Assert.Empty(result);
+        weatherServiceMock.Verify(weatherService => weatherService.GetByLocationIdAsync(
+            It.IsAny<Guid>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private static PlantClimateCandidateDto Candidate(
         string name,
         string scientificName,
-        string environment) =>
-        new(Guid.NewGuid(), name, name, scientificName, "Casa", environment);
+        string environment,
+        string lifecycleStage = "mature") =>
+        new(Guid.NewGuid(), Guid.NewGuid(), name, name, scientificName, "Casa", environment, lifecycleStage);
 
     private static WeatherDto Weather(
         Guid locationId,

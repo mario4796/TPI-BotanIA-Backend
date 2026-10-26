@@ -978,21 +978,6 @@ public class PlantsController(
         }
     }
 
-    [HttpPost("{id:guid}/watering")]
-    public async Task<IActionResult> ConfirmWatering(Guid id, CancellationToken cancellationToken)
-    {
-        var userId = GetCurrentUserId(); // Extrae el ID del usuario logueado
-
-        var success = await plantService.ConfirmSeedWateringAsync(id, userId, cancellationToken);
-
-        if (!success)
-        {
-            return NotFound(new { message = "Semilla no encontrada o sin autorización." });
-        }
-
-        return Ok(true);
-    }
-
     [HttpPost("{id:guid}/tasks")]
     [ProducesResponseType<PlantTaskDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -1067,9 +1052,15 @@ public class PlantsController(
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<WateringResultDto>> RecordWatering(
         Guid id,
-        [FromBody] WateringRequest request,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] WateringRequest? request,
         CancellationToken cancellationToken)
     {
+        if (request is null)
+        {
+            var confirmed = await plantService.ConfirmSeedWateringAsync(id, GetCurrentUserId(), cancellationToken);
+            return confirmed ? Ok(true) : NotFound(new { message = "Semilla no encontrada o sin autorización." });
+        }
+
         if (request.Amount < 0
             || request.Amount.HasValue != !string.IsNullOrWhiteSpace(request.Unit)
             || (!request.Watered && (request.Amount.HasValue || !string.IsNullOrWhiteSpace(request.Unit))))

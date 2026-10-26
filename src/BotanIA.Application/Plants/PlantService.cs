@@ -602,19 +602,32 @@ public sealed class PlantService : IPlantService
             return false;
         }
 
+        var now = DateTimeOffset.UtcNow;
         var careEvent = new CareEvent
         {
             Id = Guid.NewGuid(),
             PlantId = plant.Id,
             CareType = "watering",
-            OccurredAt = DateTimeOffset.UtcNow,
+            OccurredAt = now,
             Notes = "Confirmación de humedad de sustrato"
         };
 
         await _plantRepository.AddCareEventAsync(careEvent, cancellationToken);
 
-        //Persistimos los cambios mediante el Unit of Work
+        var task = await _plantTaskRepository.GetNextPendingAsync(plantId, "water", cancellationToken);
+        if (task is not null)
+        {
+            task.Status = "completed";
+            task.CompletedAt = now;
+            task.CompletedByCareEventId = careEvent.Id;
+            task.UpdatedAt = now;
+        }
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        if (task is not null)
+        {
+            await _notificationRepository.ResolveTaskNotificationAsync(task.Id, now, cancellationToken);
+        }
 
         return true;
     }
@@ -906,6 +919,12 @@ public sealed class PlantService : IPlantService
                 return true;
             }
             throw new InvalidOperationException("Solo se puede registrar el trasplante de una seedling.");
+        }
+        if (!plant.CotyledonsUnfoldedAt.HasValue
+            || !plant.TrueLeavesAppearedAt.HasValue
+            || !plant.StemHardenedAt.HasValue)
+        {
+            throw new InvalidOperationException("Para registrar el trasplante, primero marcá los tres hitos de desarrollo.");
         }
         plant.TransplantedAt = DateTimeOffset.UtcNow;
         plant.LifecycleStage = "juvenile";
