@@ -8,6 +8,7 @@ using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Plants;
 using BotanIA.Application.SensorReadings;
 using BotanIA.Application.Users;
+using BotanIA.Application.Nurseries;
 using BotanIA.Infrastructure.Authentication;
 using BotanIA.Infrastructure.Climate;
 using BotanIA.Infrastructure.Geography;
@@ -17,6 +18,7 @@ using BotanIA.Infrastructure.Repositories;
 using BotanIA.Infrastructure.Repositories.Notifications;
 using BotanIA.Infrastructure.Storage;
 using BotanIA.Infrastructure.Workers;
+using BotanIA.Infrastructure.Repositories.Nurseries;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -54,6 +56,7 @@ public static class DependencyInjection
         services.AddScoped<IDeviceCommandEventRepository, DeviceCommandEventRepository>();
         services.AddScoped<ISensorReadingRepository, SensorReadingRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<INurseryRepository, NurseryRepository>();
         services.AddHostedService<NotificationWorker>();
 
         services.AddScoped<IJwtGenerator, JwtGenerator>();
