@@ -29,13 +29,11 @@ public class NotificationWorker : BackgroundService
             try
             {
                 using var scope = _serviceProvider.CreateScope();
-                // Obtenemos el DbContext del scope local
                 var db = scope.ServiceProvider.GetRequiredService<BotanIADbContext>();
                 var weatherService = scope.ServiceProvider.GetRequiredService<IWeatherService>();
 
                 var now = DateTimeOffset.UtcNow;
 
-                // Le pasamos el 'db' local a los métodos
                 await GenerateRecurringTasksAsync(db, stoppingToken);
                 await ProcessWateringTasksAsync(db, now, stoppingToken);
                 await ProcessClimateRisksAsync(db, weatherService, stoppingToken);
@@ -55,7 +53,6 @@ public class NotificationWorker : BackgroundService
     {
         var now = DateTimeOffset.UtcNow;
 
-        // Solo traemos los IDs de las plantas/semillas activas
         var plantIds = await db.Plants
             .Where(p => p.ArchivedAt == null)
             .Select(p => p.Id)
@@ -73,7 +70,6 @@ public class NotificationWorker : BackgroundService
                     .OrderByDescending(t => t.CompletedAt)
                     .FirstOrDefaultAsync(stoppingToken);
 
-                // Hardcodeamos la frecuencia a 24 horas
                 var frequencyHours = 24;
                 var nextDueDate = lastCompleted?.CompletedAt?.AddHours(frequencyHours) ?? now.AddHours(2);
 
@@ -94,6 +90,7 @@ public class NotificationWorker : BackgroundService
             }
         }
     }
+
     private async Task ProcessWateringTasksAsync(BotanIADbContext db, DateTimeOffset now, CancellationToken stoppingToken)
     {
         var pendingTasksWithUsers = await (
@@ -104,7 +101,8 @@ public class NotificationWorker : BackgroundService
             select new
             {
                 Task = task,
-                OwnerUserId = plant.OwnerUserId
+                OwnerUserId = plant.OwnerUserId,
+                PlantName = plant.Name // Traemos el nombre de la planta
             }
         ).ToListAsync(stoppingToken);
 
@@ -117,14 +115,16 @@ public class NotificationWorker : BackgroundService
             if (hoursUntilDue <= 0)
             {
                 await UpsertNotificationAsync(db, ownerId, "urgent",
-                    "¡Riego atrasado!", "La planta necesita agua urgente.", "water_drop",
-                    "plant", task.PlantId, "task", task.Id);
+                    $"¡Riego atrasado: {item.PlantName}!",
+                    $"Tu {item.PlantName} necesita agua urgente.",
+                    "water_drop", "plant", task.PlantId, "task", task.Id);
             }
             else if (hoursUntilDue <= 5)
             {
                 await UpsertNotificationAsync(db, ownerId, "normal",
-                    "Riego programado", "Hoy te toca regar esta planta.", "water_drop",
-                    "plant", task.PlantId, "task", task.Id);
+                    $"Riego para {item.PlantName}",
+                    $"Hoy te toca regar tu {item.PlantName}.",
+                    "water_drop", "plant", task.PlantId, "task", task.Id);
             }
         }
     }
@@ -150,30 +150,34 @@ public class NotificationWorker : BackgroundService
                     weatherData,
                     DateTimeOffset.UtcNow,
                     stoppingToken);
+
                 var alreadyNotifiedRain = observedRain || await db.Notifications.AnyAsync(
                     notification => notification.TargetId == plant.Id
                         && notification.SourceType == "weather"
                         && notification.ExpectedAt == null
                         && notification.ResolvedAt == null
-                        && notification.Title == "¡Está lloviendo!",
+                        && notification.Title.StartsWith("¡Está lloviendo"),
                     stoppingToken);
 
                 decimal temp = weatherData.Current.TemperatureCelsius;
-
                 decimal wind = weatherData.Current.WindSpeedKmh;
                 var risk = EvaluateClimateRisk(plant.Environment!, plant.LifecycleStage, temp, wind);
 
-                if (risk is not null && (risk.Title != "¡Está lloviendo!" || !alreadyNotifiedRain))
+                if (risk is not null && (!risk.Title.StartsWith("¡Está lloviendo") || !alreadyNotifiedRain))
                 {
                     await UpsertNotificationAsync(db, plant.OwnerUserId, risk.Priority,
-                        risk.Title, risk.Body, risk.Icon,
+                        $"{risk.Title}: {plant.Name}",
+                        $"{risk.Body} (Planta: {plant.Name})",
+                        risk.Icon,
                         "plant", plant.Id, "weather", plant.Id);
                 }
 
                 if (IsObservedRain(weatherData.Current) && !alreadyNotifiedRain)
                 {
                     await UpsertNotificationAsync(db, plant.OwnerUserId, "urgent",
-                        "¡Está lloviendo!", "Se registró lluvia. Revisá el drenaje y protegé la planta del exceso de agua.", "water_drop",
+                        $"¡Está lloviendo sobre tu {plant.Name}!",
+                        $"Se registró lluvia. Revisá el drenaje y protegé tu {plant.Name} del exceso de agua.",
+                        "water_drop",
                         "plant", plant.Id, "weather", plant.Id);
                 }
             }
@@ -197,6 +201,7 @@ public class NotificationWorker : BackgroundService
                 && notification.ExpectedAt != null
                 && notification.ResolvedAt == null)
             .ToListAsync(cancellationToken);
+
         var forecastPeriods = weather.HourlyForecast
             .Where(period => period.ForecastAt > now
                 && period.ForecastAt <= now.AddHours(24)
@@ -205,8 +210,10 @@ public class NotificationWorker : BackgroundService
             .GroupBy(period => period.ForecastAt)
             .Select(group => group.First())
             .ToArray();
+
         var rainEvents = new List<ForecastPeriodDto>();
         DateTimeOffset? lastRainPeriodAt = null;
+
         foreach (var period in forecastPeriods)
         {
             if (!lastRainPeriodAt.HasValue
@@ -216,6 +223,7 @@ public class NotificationWorker : BackgroundService
             }
             lastRainPeriodAt = period.ForecastAt;
         }
+
         var observedRain = IsObservedRain(weather.Current);
         var rainWasObservedForForecast = false;
 
@@ -227,8 +235,8 @@ public class NotificationWorker : BackgroundService
                 if (observedRain)
                 {
                     notification.ExpectedAt = null;
-                    notification.Title = "¡Está lloviendo!";
-                    notification.Body = "Se registró lluvia. Revisá el drenaje y protegé la planta del exceso de agua.";
+                    notification.Title = $"¡Está lloviendo sobre tu {plant.Name}!";
+                    notification.Body = $"Se registró lluvia. Revisá el drenaje y protegé tu {plant.Name} del exceso de agua.";
                     notification.Priority = "urgent";
                     notification.Icon = "water_drop";
                     rainWasObservedForForecast = true;
@@ -259,8 +267,8 @@ public class NotificationWorker : BackgroundService
             {
                 Id = Guid.NewGuid(),
                 UserId = plant.OwnerUserId,
-                Title = "Pronóstico de lluvia",
-                Body = $"Se espera lluvia en aproximadamente {hoursUntilRain} horas. Revisá si necesitás resguardar la planta.",
+                Title = $"Pronóstico de lluvia: {plant.Name}",
+                Body = $"Se espera lluvia en aprox {hoursUntilRain} horas. Revisá si necesitás resguardar tu {plant.Name}.",
                 Kind = "plant",
                 TargetId = plant.Id,
                 Icon = "cloud",
@@ -290,41 +298,34 @@ public class NotificationWorker : BackgroundService
         var env = (environment ?? string.Empty).ToLowerInvariant();
         var stage = (lifecycleStage ?? "mature").ToLowerInvariant();
 
-        // 1. Helada (en exterior o cubierta) según etapa de desarrollo / edad
         if (env is "outdoor" or "covered")
         {
             bool isFrostRisk = stage switch
             {
-                // Plantines: altamente vulnerables a daños o muerte entre 0 °C y 4 °C (incluye heladas agrometeorológicas)
                 "seedling" => temperature <= 4m,
-                // Plantas adultas / juveniles: sufren congelamiento y daño tisular a 0 °C o menos
                 _ => temperature <= 0m
             };
 
             if (isFrostRisk)
             {
-                return new NotificationAction("urgent", "¡Helada en curso!", "La temperatura cayó críticamente. Entrá la planta ya.", "ac_unit");
+                return new NotificationAction("urgent", "¡Helada en curso!", "La temperatura cayó críticamente. Ponela a resguardo.", "ac_unit");
             }
         }
 
-        // 2. Vientos fuertes (en exterior) según etapa de desarrollo / edad
         if (env == "outdoor")
         {
             bool isWindRisk = stage switch
             {
-                // Plantín: vientos > 25 km/h estrangulan o quiebran tallos tiernos y raíces jóvenes
                 "seedling" => windSpeedKmh > 25m,
-                // Planta adulta: vientos > 40 km/h quiebran ramas principales y provocan estrés hídrico severo
                 _ => windSpeedKmh > 40m
             };
 
             if (isWindRisk)
             {
-                return new NotificationAction("urgent", "¡Vientos muy fuertes!", "Poné la planta a resguardo por el viento.", "air");
+                return new NotificationAction("urgent", "¡Vientos muy fuertes!", "Ponela a resguardo por el viento.", "air");
             }
         }
 
-        // 3. Ola de calor (> 35 °C en cualquier ambiente)
         if (temperature > 35m)
         {
             return new NotificationAction("urgent", "Ola de Calor", "Controlá la humedad. Evitá el sol directo.", "wb_sunny");
