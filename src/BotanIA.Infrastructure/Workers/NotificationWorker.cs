@@ -53,13 +53,17 @@ public class NotificationWorker : BackgroundService
     {
         var now = DateTimeOffset.UtcNow;
 
-        var plantIds = await db.Plants
+        // 1. Ahora traemos el Id y el LifecycleStage
+        var activePlants = await db.Plants
             .Where(p => p.ArchivedAt == null)
-            .Select(p => p.Id)
+            .Select(p => new { p.Id, p.LifecycleStage })
             .ToListAsync(stoppingToken);
 
-        foreach (var plantId in plantIds)
+        foreach (var plant in activePlants)
         {
+            var plantId = plant.Id;
+            var isSeed = plant.LifecycleStage == "seed";
+
             var hasPendingTask = await db.PlantTasks
                 .AnyAsync(t => t.PlantId == plantId && t.ActionType == "water" && t.Status == "pending", stoppingToken);
 
@@ -78,8 +82,10 @@ public class NotificationWorker : BackgroundService
                     Id = Guid.NewGuid(),
                     PlantId = plantId,
                     ActionType = "water",
-                    Title = "Confirmar humedad",
-                    Instructions = "Verificá que el sustrato no esté seco.",
+                    Title = isSeed ? "Confirmar humedad" : "Riego",
+                    Instructions = isSeed
+                        ? "Verificá que el sustrato no esté seco."
+                        : "Regá la planta asegurando que el agua drene correctamente.",
                     Status = "pending",
                     DueAt = nextDueDate,
                     CreatedAt = now,
