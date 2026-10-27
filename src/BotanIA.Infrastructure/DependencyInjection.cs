@@ -65,6 +65,13 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
         });
 
+        services.AddHttpClient(LmStudioOptions.LocalClientName, (serviceProvider, client) =>
+        {
+            var options = serviceProvider.GetRequiredService<IOptions<LmStudioOptions>>().Value;
+            client.BaseAddress = new Uri(options.LocalBaseUrl.TrimEnd('/') + "/");
+            client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+        });
+
         services.AddHttpClient<IPlantSpeciesIdentifier, PlantNetPlantSpeciesIdentifier>((serviceProvider, client) =>
         {
             var options = serviceProvider.GetRequiredService<IOptions<PlantNetOptions>>().Value;
