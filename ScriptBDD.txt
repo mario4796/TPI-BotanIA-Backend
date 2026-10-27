@@ -1,7 +1,14 @@
--- BotanIA MVP2 - Creación del esquema PostgreSQL unificado y completo
+﻿-- BotanIA MVP2 - Creación del esquema PostgreSQL unificado y completo
 -- Ejecutar sobre una base vacía.
 
 BEGIN;
+
+-- Limpieza previa para permitir re-ejecucion limpia en desarrollo
+DROP SCHEMA IF EXISTS accounts CASCADE;
+DROP SCHEMA IF EXISTS garden CASCADE;
+DROP SCHEMA IF EXISTS iot CASCADE;
+DROP SCHEMA IF EXISTS guidance CASCADE;
+DROP SCHEMA IF EXISTS inbox CASCADE;
 
 CREATE SCHEMA IF NOT EXISTS accounts;
 CREATE SCHEMA IF NOT EXISTS garden;
@@ -54,25 +61,71 @@ CREATE TABLE garden.location (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     owner_user_id uuid NOT NULL REFERENCES accounts.app_user(id),
     name text NOT NULL,
-    address_line text,
-    city text,
-    province text,
+    province_georef_id text NOT NULL,
+    province text NOT NULL,
+    locality_georef_id text NOT NULL,
+    city text NOT NULL,
     country_code char(2) NOT NULL DEFAULT 'AR',
-    latitude numeric(9,6),
-    longitude numeric(9,6),
+    latitude numeric(9,6) NOT NULL,
+    longitude numeric(9,6) NOT NULL,
     time_zone text NOT NULL DEFAULT 'America/Argentina/Buenos_Aires',
+    is_default boolean NOT NULL DEFAULT false,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
+    archived_at timestamptz,
     CONSTRAINT ck_location_name_not_blank CHECK (btrim(name) <> ''),
-    CONSTRAINT ck_location_coordinates_complete CHECK (
-        (latitude IS NULL AND longitude IS NULL)
-        OR (latitude IS NOT NULL AND longitude IS NOT NULL)
-    ),
-    CONSTRAINT ck_location_latitude CHECK (latitude IS NULL OR latitude BETWEEN -90 AND 90),
-    CONSTRAINT ck_location_longitude CHECK (longitude IS NULL OR longitude BETWEEN -180 AND 180)
+    CONSTRAINT ck_location_province_georef_id_not_blank CHECK (btrim(province_georef_id) <> ''),
+    CONSTRAINT ck_location_province_not_blank CHECK (btrim(province) <> ''),
+    CONSTRAINT ck_location_locality_georef_id_not_blank CHECK (btrim(locality_georef_id) <> ''),
+    CONSTRAINT ck_location_city_not_blank CHECK (btrim(city) <> ''),
+    CONSTRAINT ck_location_country_code_ar CHECK (country_code = 'AR'),
+    CONSTRAINT ck_location_latitude CHECK (latitude BETWEEN -90 AND 90),
+    CONSTRAINT ck_location_longitude CHECK (longitude BETWEEN -180 AND 180),
+    CONSTRAINT ux_location_id_owner UNIQUE (id, owner_user_id)
 );
 
 CREATE INDEX ix_location_owner ON garden.location(owner_user_id);
+
+CREATE UNIQUE INDEX ux_location_active_name_per_owner
+    ON garden.location(owner_user_id, lower(name))
+    WHERE archived_at IS NULL;
+
+CREATE UNIQUE INDEX ux_location_default_per_owner
+    ON garden.location(owner_user_id)
+    WHERE is_default = true AND archived_at IS NULL;
+
+CREATE INDEX ix_location_georef
+    ON garden.location(province_georef_id, locality_georef_id);
+
+CREATE TABLE garden.location_area (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    location_id uuid NOT NULL REFERENCES garden.location(id) ON DELETE RESTRICT,
+    name text NOT NULL,
+    area_type text,
+    exposure text,
+    notes text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    archived_at timestamptz,
+    CONSTRAINT ck_location_area_name_not_blank CHECK (btrim(name) <> ''),
+    CONSTRAINT ck_location_area_type CHECK (
+        area_type IS NULL OR area_type IN (
+            'indoor', 'patio', 'balcony', 'terrace',
+            'garden', 'greenhouse', 'other'
+        )
+    ),
+    CONSTRAINT ck_location_area_exposure CHECK (
+        exposure IS NULL OR exposure IN ('indoor', 'outdoor', 'covered')
+    ),
+    CONSTRAINT ux_location_area_id_location UNIQUE (id, location_id)
+);
+
+CREATE INDEX ix_location_area_location
+    ON garden.location_area(location_id);
+
+CREATE UNIQUE INDEX ux_location_area_active_name
+    ON garden.location_area(location_id, lower(name))
+    WHERE archived_at IS NULL;
 
 CREATE TABLE garden.species (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -93,7 +146,8 @@ CREATE TABLE garden.plant (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     owner_user_id uuid NOT NULL REFERENCES accounts.app_user(id),
     species_id uuid REFERENCES garden.species(id),
-    location_id uuid REFERENCES garden.location(id),
+    location_id uuid NOT NULL,
+    location_area_id uuid,
     name text NOT NULL,
     lifecycle_stage text NOT NULL DEFAULT 'mature',
     environment text,
@@ -113,11 +167,20 @@ CREATE TABLE garden.plant (
     ),
     CONSTRAINT ck_plant_pot_volume CHECK (
         pot_volume_liters IS NULL OR pot_volume_liters > 0
-    )
+    ),
+    CONSTRAINT fk_plant_owned_location
+        FOREIGN KEY (location_id, owner_user_id)
+        REFERENCES garden.location(id, owner_user_id)
+        ON DELETE RESTRICT,
+    CONSTRAINT fk_plant_location_area
+        FOREIGN KEY (location_area_id, location_id)
+        REFERENCES garden.location_area(id, location_id)
+        ON DELETE RESTRICT
 );
 
 CREATE INDEX ix_plant_owner ON garden.plant(owner_user_id);
 CREATE INDEX ix_plant_location ON garden.plant(location_id);
+CREATE INDEX ix_plant_location_area ON garden.plant(location_area_id);
 CREATE INDEX ix_plant_species ON garden.plant(species_id);
 
 CREATE TABLE garden.plant_photo (
@@ -146,6 +209,8 @@ CREATE INDEX ix_plant_photo_plant_captured
 CREATE TABLE iot.device (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     owner_user_id uuid NOT NULL REFERENCES accounts.app_user(id),
+    location_id uuid NOT NULL,
+    location_area_id uuid,
     external_id text NOT NULL,
     name text NOT NULL,
     model text,
@@ -159,11 +224,21 @@ CREATE TABLE iot.device (
     CONSTRAINT ck_device_name_not_blank CHECK (btrim(name) <> ''),
     CONSTRAINT ck_device_status CHECK (
         status IN ('provisioning', 'online', 'offline', 'fault', 'retired')
-    )
+    ),
+    CONSTRAINT fk_device_owned_location
+        FOREIGN KEY (location_id, owner_user_id)
+        REFERENCES garden.location(id, owner_user_id)
+        ON DELETE RESTRICT,
+    CONSTRAINT fk_device_location_area
+        FOREIGN KEY (location_area_id, location_id)
+        REFERENCES garden.location_area(id, location_id)
+        ON DELETE RESTRICT
 );
 
 CREATE UNIQUE INDEX ux_device_external_id ON iot.device(external_id);
 CREATE INDEX ix_device_owner ON iot.device(owner_user_id);
+CREATE INDEX ix_device_location ON iot.device(location_id);
+CREATE INDEX ix_device_location_area ON iot.device(location_area_id);
 
 CREATE TABLE iot.device_plant_assignment (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -472,6 +547,18 @@ COMMENT ON COLUMN accounts.app_user.password_hash IS
     'Hash de contraseña. Nunca debe contener la contraseña en texto plano.';
 COMMENT ON COLUMN accounts.app_user.plan_tier IS
     'freemium: hasta 3 plantas activas y sin IoT; premium: habilita IoT y un límite superior aún pendiente.';
+COMMENT ON TABLE garden.location IS
+    'Domicilios del usuario. Provincia, localidad y coordenadas se normalizan con Georef antes de persistir.';
+COMMENT ON COLUMN garden.location.province_georef_id IS
+    'Identificador oficial de provincia devuelto por Georef.';
+COMMENT ON COLUMN garden.location.locality_georef_id IS
+    'Identificador oficial de localidad devuelto por Georef.';
+COMMENT ON COLUMN garden.location.latitude IS
+    'Latitud del centroide de la localidad devuelto por Georef.';
+COMMENT ON COLUMN garden.location.longitude IS
+    'Longitud del centroide de la localidad devuelto por Georef.';
+COMMENT ON TABLE garden.location_area IS
+    'Sector dentro de un domicilio, por ejemplo Patio delantero, Patio trasero, Balcón o Living.';
 COMMENT ON TABLE iot.device_command IS
     'Una solicitud aceptada no implica ejecución física confirmada.';
 COMMENT ON TABLE iot.device_command_event IS
