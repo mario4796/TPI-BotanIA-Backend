@@ -1,0 +1,222 @@
+using BotanIA.Application.Devices;
+using BotanIA.Domain.Entities;
+using BotanIA.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace BotanIA.Infrastructure.Devices;
+
+public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> options) : IDeviceStore
+{
+    public async Task<DeviceLookupDto> LookupAsync(string externalId, CancellationToken ct)
+    {
+        if (await db.Devices.AnyAsync(d => d.ExternalId == externalId, ct))
+            throw Conflict("Este dispositivo ya esta registrado.");
+        return new(externalId, DeviceIdentity.Model);
+    }
+    public async Task<IReadOnlyList<DeviceDto>> ListAsync(Guid owner, int offset, int limit, CancellationToken ct)
+    {
+        var devices = await db.Devices.AsNoTracking().Where(d => d.OwnerUserId == owner && d.RetiredAt == null)
+            .OrderBy(d => d.CreatedAt).ThenBy(d => d.Id).Skip(offset).Take(limit).ToListAsync(ct);
+        return await Describe(devices, ct);
+    }
+
+    public async Task<DeviceDto?> GetAsync(Guid owner, Guid id, CancellationToken ct)
+    {
+        var device = await db.Devices.AsNoTracking().SingleOrDefaultAsync(d => d.Id == id && d.OwnerUserId == owner && d.RetiredAt == null, ct);
+        return device is null ? null : (await Describe([device], ct))[0];
+    }
+
+    private async Task<IReadOnlyList<DeviceDto>> Describe(List<Device> devices, CancellationToken ct)
+    {
+        var ids = devices.Select(d => d.Id).ToArray();
+        if (ids.Length == 0) return [];
+        var sensors = await db.DeviceSensors.AsNoTracking().Where(s => ids.Contains(s.DeviceId)).OrderBy(s => s.SensorKey).ToListAsync(ct);
+        var sensorIds = sensors.Select(s => s.Id).ToArray();
+        var readings = await db.SensorReadings.AsNoTracking().Where(r => sensorIds.Contains(r.DeviceSensorId))
+            .GroupBy(r => r.DeviceSensorId).Select(g => g.OrderByDescending(r => r.ObservedAt).ThenByDescending(r => r.Id).First()).ToListAsync(ct);
+        var messages = await db.DeviceTelemetryMessages.AsNoTracking().Where(m => ids.Contains(m.DeviceId))
+            .GroupBy(m => m.DeviceId).Select(g => g.OrderByDescending(m => m.ObservedAt).ThenByDescending(m => m.Id).First()).ToListAsync(ct);
+        var assignments = await db.DevicePlantAssignments.AsNoTracking().Where(a => ids.Contains(a.DeviceId) && a.UnassignedAt == null).ToListAsync(ct);
+        return devices.Select(d =>
+        {
+            var message = messages.FirstOrDefault(m => m.DeviceId == d.Id);
+            return new DeviceDto(d.Id, d.ExternalId, d.Name, d.Model, d.FirmwareVersion, d.LocationId, d.LocationAreaId,
+                assignments.FirstOrDefault(a => a.DeviceId == d.Id)?.PlantId, d.Status, d.LastSeenAt, message?.Rssi,
+                sensors.Where(s => s.DeviceId == d.Id).Select(s =>
+                {
+                    var r = readings.FirstOrDefault(r => r.DeviceSensorId == s.Id);
+                    return new SensorValueDto(s.Id, s.SensorKey, s.MeasurementType, s.Unit, s.Enabled,
+                        r?.Value, r?.ObservedAt, r?.Quality, s.Enabled && r is not null && r.TelemetryMessageId == message?.Id && r.Quality == "valid");
+                }).ToList());
+        }).ToList();
+    }
+
+    public async Task<DeviceDto> RegisterAsync(Guid owner, RegisterDeviceRequest request, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({request.ExternalId}, 0))", ct);
+        if (await db.Devices.AnyAsync(d => d.ExternalId == request.ExternalId, ct))
+            throw Conflict("Este dispositivo ya esta registrado. No se puede agregar dos veces ni asociarlo a otra cuenta.");
+        await ValidatePlacement(owner, request.LocationId, request.LocationAreaId, ct);
+        if (request.PlantId is not null && !await db.Plants.AnyAsync(p => p.Id == request.PlantId && p.OwnerUserId == owner
+            && p.ArchivedAt == null && p.LocationId == request.LocationId && p.LocationAreaId == request.LocationAreaId, ct))
+            throw Invalid("La planta debe pertenecer a tu cuenta y compartir domicilio y sector con el dispositivo.");
+        var device = new Device { OwnerUserId = owner, ExternalId = request.ExternalId, Name = request.Name,
+            LocationId = request.LocationId, LocationAreaId = request.LocationAreaId, Model = DeviceIdentity.Model,
+            CreatedAt = now, UpdatedAt = now };
+        db.Devices.Add(device);
+        foreach (var (key, type, unit) in new[] {
+            ("temperature", "temperature", "°C"), ("air_humidity", "air_humidity", "%"),
+            ("soil_moisture", "soil_moisture", "%"), ("light", "relative_light", "%") })
+            db.DeviceSensors.Add(new DeviceSensor { DeviceId = device.Id, SensorKey = key,
+                MeasurementType = type, Unit = unit, CreatedAt = now, CalibrationVersion = "uncalibrated" });
+        if (request.PlantId is not null) db.DevicePlantAssignments.Add(new DevicePlantAssignment {
+            DeviceId = device.Id, PlantId = request.PlantId.Value, AssignedAt = now });
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return (await GetAsync(owner, device.Id, ct))!;
+    }
+
+    private async Task<Device> LockDevice(Guid owner, Guid id, CancellationToken ct)
+    {
+        return await db.Devices.FromSqlInterpolated($"SELECT * FROM iot.device WHERE id = {id} AND owner_user_id = {owner} AND retired_at IS NULL FOR UPDATE")
+            .SingleOrDefaultAsync(ct) ?? throw Missing();
+    }
+
+    private async Task ValidatePlacement(Guid owner, Guid location, Guid? area, CancellationToken ct)
+    {
+        if (!await db.Locations.AnyAsync(l => l.Id == location && l.OwnerUserId == owner && l.ArchivedAt == null, ct))
+            throw Invalid("Domicilio no disponible para este usuario.");
+        if (area is not null && !await db.LocationAreas.AnyAsync(a => a.Id == area && a.LocationId == location && a.ArchivedAt == null, ct))
+            throw Invalid("El sector no pertenece al domicilio o esta archivado.");
+    }
+
+    public async Task UpdateAsync(Guid owner, Guid id, UpdateDeviceRequest request, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var device = await LockDevice(owner, id, ct);
+        await ValidatePlacement(owner, request.LocationId, request.LocationAreaId, ct);
+        var assignedPlant = await (from a in db.DevicePlantAssignments join p in db.Plants on a.PlantId equals p.Id
+            where a.DeviceId == id && a.UnassignedAt == null select p).SingleOrDefaultAsync(ct);
+        if (assignedPlant is not null && (assignedPlant.LocationId != request.LocationId || assignedPlant.LocationAreaId != request.LocationAreaId))
+            throw Conflict("Desvincula la planta antes de trasladar el dispositivo.");
+        device.Name = request.Name; device.LocationId = request.LocationId;
+        device.LocationAreaId = request.LocationAreaId; device.UpdatedAt = now;
+        await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+    }
+
+    public async Task AssignAsync(Guid owner, Guid id, Guid? plantId, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var device = await LockDevice(owner, id, ct);
+        if (plantId is not null)
+        {
+            var plant = await db.Plants.SingleOrDefaultAsync(p => p.Id == plantId && p.OwnerUserId == owner && p.ArchivedAt == null, ct)
+                ?? throw Missing();
+            if (plant.LocationId != device.LocationId || plant.LocationAreaId != device.LocationAreaId)
+                throw Invalid("La planta y el dispositivo deben compartir domicilio y sector.");
+        }
+        var active = await db.DevicePlantAssignments.SingleOrDefaultAsync(a => a.DeviceId == id && a.UnassignedAt == null, ct);
+        if (active?.PlantId == plantId) return;
+        if (active is not null) { active.UnassignedAt = now; await db.SaveChangesAsync(ct); }
+        if (plantId is not null) db.DevicePlantAssignments.Add(new DevicePlantAssignment { DeviceId = id, PlantId = plantId.Value, AssignedAt = now });
+        device.UpdatedAt = now;
+        await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+    }
+
+    public async Task RetireAsync(Guid owner, Guid id, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var device = await LockDevice(owner, id, ct);
+        device.RetiredAt = now; device.UpdatedAt = now; device.Status = "retired";
+        var active = await db.DevicePlantAssignments.SingleOrDefaultAsync(a => a.DeviceId == id && a.UnassignedAt == null, ct);
+        if (active is not null) active.UnassignedAt = now;
+        await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+    }
+
+    public async Task<ReadingPage> HistoryAsync(Guid owner, Guid? deviceId, Guid? plantId, Guid? sensorId,
+        DateTimeOffset start, DateTimeOffset end, long? beforeId, int limit, CancellationToken ct)
+    {
+        if (deviceId is not null && !await db.Devices.AnyAsync(d => d.Id == deviceId && d.OwnerUserId == owner, ct)) throw Missing();
+        if (plantId is not null && !await db.Plants.AnyAsync(p => p.Id == plantId && p.OwnerUserId == owner, ct)) throw Missing();
+        var query = from r in db.SensorReadings.AsNoTracking()
+            join s in db.DeviceSensors on r.DeviceSensorId equals s.Id
+            join d in db.Devices on s.DeviceId equals d.Id
+            where d.OwnerUserId == owner && r.ObservedAt >= start && r.ObservedAt < end
+                && (deviceId == null || d.Id == deviceId) && (sensorId == null || s.Id == sensorId)
+                && (beforeId == null || r.Id < beforeId)
+            select new { r, s, d };
+        if (plantId is not null)
+            query = query.Where(x => db.DevicePlantAssignments.Any(a => a.DeviceId == x.d.Id && a.PlantId == plantId
+                && a.AssignedAt <= x.r.ObservedAt && (a.UnassignedAt == null || x.r.ObservedAt < a.UnassignedAt)));
+        var rows = await query.OrderByDescending(x => x.r.Id).Take(limit + 1)
+            .Select(x => new ReadingDto(x.r.Id, x.s.Id, x.s.SensorKey, x.s.Unit, x.r.ObservedAt, x.r.ReceivedAt, x.r.Value, x.r.Quality)).ToListAsync(ct);
+        var more = rows.Count > limit;
+        if (more) rows.RemoveAt(limit);
+        return new(rows, more ? rows[^1].Id : null);
+    }
+
+    public async Task<DeviceEvent?> IngestAsync(string externalId, ValidatedTelemetry telemetry, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var device = await db.Devices.FromSqlInterpolated($"SELECT * FROM iot.device WHERE external_id = {externalId} AND retired_at IS NULL FOR UPDATE")
+            .SingleOrDefaultAsync(ct);
+        if (device is null) return null;
+        var e = telemetry.Envelope;
+        if (await db.DeviceTelemetryMessages.AnyAsync(m => m.DeviceId == device.Id && m.BootId == e.BootId && m.Sequence == e.Sequence, ct)) return null;
+        var message = new DeviceTelemetryMessage { DeviceId = device.Id, BootId = e.BootId, Sequence = e.Sequence,
+            ObservedAt = e.ObservedAt, ReceivedAt = now, Rssi = e.Rssi };
+        db.DeviceTelemetryMessages.Add(message);
+        await db.SaveChangesAsync(ct); // Obtener identity antes de insertar las lecturas.
+        var sensors = await db.DeviceSensors.Where(s => s.DeviceId == device.Id && s.Enabled).ToListAsync(ct);
+        foreach (var sample in telemetry.Samples)
+        {
+            var sensor = sensors.SingleOrDefault(s => s.SensorKey == sample.Key);
+            if (sensor is null) continue;
+            db.SensorReadings.Add(new SensorReading { DeviceSensorId = sensor.Id, TelemetryMessageId = message.Id,
+                ObservedAt = e.ObservedAt, ReceivedAt = now, Value = sample.Value, Quality = sample.Quality,
+                RawPayload = telemetry.RawPayload });
+        }
+        // Un mensaje atrasado se historiza, pero no cambia la sesion ni revive una placa.
+        if (device.LastTelemetryObservedAt == null || e.ObservedAt > device.LastTelemetryObservedAt)
+        {
+            device.LastTelemetryObservedAt = e.ObservedAt;
+            device.FirmwareVersion = e.FirmwareVersion;
+            if (e.ObservedAt >= now.AddSeconds(-options.Value.OfflineAfterSeconds))
+            {
+                device.CurrentBootId = e.BootId; device.LastSeenAt = now; device.Status = "online";
+            }
+            device.UpdatedAt = now;
+        }
+        await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+        return new(device.OwnerUserId, device.Id, "telemetry", now);
+    }
+
+    public async Task<DeviceEvent?> StatusAsync(string externalId, DeviceStatusEnvelope status, DateTimeOffset now, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var device = await db.Devices.FromSqlInterpolated($"SELECT * FROM iot.device WHERE external_id = {externalId} AND retired_at IS NULL FOR UPDATE")
+            .SingleOrDefaultAsync(ct);
+        // Solo telemetria fresca acredita online. Un LWT viejo no desconecta otra sesion.
+        if (device is null || device.CurrentBootId != status.BootId || status.Status != "offline" || device.Status == "offline") return null;
+        device.Status = "offline"; device.UpdatedAt = now;
+        await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+        return new(device.OwnerUserId, device.Id, "status", now);
+    }
+
+    public async Task<IReadOnlyList<DeviceEvent>> MarkOfflineAsync(DateTimeOffset cutoff, DateTimeOffset now, CancellationToken ct)
+    {
+        // Bloqueo compartido con ingestion: revalidar el cutoff despues de adquirirlo.
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var devices = await db.Devices.FromSqlInterpolated($"SELECT * FROM iot.device WHERE status = 'online' AND retired_at IS NULL AND last_seen_at < {cutoff} FOR UPDATE")
+            .ToListAsync(ct);
+        foreach (var device in devices) { device.Status = "offline"; device.UpdatedAt = now; }
+        await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+        return devices.Select(d => new DeviceEvent(d.OwnerUserId, d.Id, "status", now)).ToList();
+    }
+
+    private static DeviceException Missing() => new(DeviceError.NotFound, "Dispositivo o planta no encontrado.");
+    private static DeviceException Invalid(string message) => new(DeviceError.Invalid, message);
+    private static DeviceException Conflict(string message) => new(DeviceError.Conflict, message);
+}
