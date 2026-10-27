@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Hosting;
 using BotanIA.Application.Climate;
+using BotanIA.Application.Notifications.DTOs;
+using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -31,13 +33,14 @@ public class NotificationWorker : BackgroundService
                 using var scope = _serviceProvider.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<BotanIADbContext>();
                 var weatherService = scope.ServiceProvider.GetRequiredService<IWeatherService>();
+                var pushService = scope.ServiceProvider.GetService<IPushNotificationService>();
 
                 var now = DateTimeOffset.UtcNow;
 
                 await GenerateRecurringTasksAsync(db, stoppingToken);
                 await ResolveCompletedTaskNotificationsAsync(db, now, stoppingToken);
-                await ProcessTaskNotificationsAsync(db, now, stoppingToken);
-                await ProcessClimateRisksAsync(db, weatherService, stoppingToken);
+                await ProcessTaskNotificationsAsync(db, pushService, now, stoppingToken);
+                await ProcessClimateRisksAsync(db, weatherService, pushService, stoppingToken);
 
                 await db.SaveChangesAsync(stoppingToken);
             }
@@ -98,7 +101,11 @@ public class NotificationWorker : BackgroundService
         }
     }
 
-    private async Task ProcessTaskNotificationsAsync(BotanIADbContext db, DateTimeOffset now, CancellationToken stoppingToken)
+    private async Task ProcessTaskNotificationsAsync(
+        BotanIADbContext db,
+        IPushNotificationService? pushService,
+        DateTimeOffset now,
+        CancellationToken stoppingToken)
     {
         var pendingTasksWithUsers = await (
             from task in db.PlantTasks
@@ -131,7 +138,7 @@ public class NotificationWorker : BackgroundService
 
             if (task.ActionType == "water" && hoursUntilDue <= 0)
             {
-                await UpsertNotificationAsync(db, ownerId, "urgent",
+                await UpsertNotificationAsync(db, pushService, ownerId, "urgent",
                     $"¡Riego atrasado: {item.PlantName}!",
                     $"Tu {item.PlantName} necesita agua urgente.",
                     "water_drop", "plant", task.PlantId, "task", task.Id);
@@ -147,6 +154,7 @@ public class NotificationWorker : BackgroundService
 
                 await UpsertNotificationAsync(
                     db,
+                    pushService,
                     ownerId,
                     "normal",
                     title,
@@ -181,7 +189,11 @@ public class NotificationWorker : BackgroundService
         }
     }
 
-    private async Task ProcessClimateRisksAsync(BotanIADbContext db, IWeatherService weatherService, CancellationToken stoppingToken)
+    private async Task ProcessClimateRisksAsync(
+        BotanIADbContext db,
+        IWeatherService weatherService,
+        IPushNotificationService? pushService,
+        CancellationToken stoppingToken)
     {
         var plantsToCheck = await db.Plants
             .Where(p => (p.Environment == "outdoor" || p.Environment == "covered")
@@ -224,7 +236,7 @@ public class NotificationWorker : BackgroundService
 
                 if (risk is not null && (!risk.Title.StartsWith("¡Está lloviendo") || !alreadyNotifiedRain))
                 {
-                    await UpsertNotificationAsync(db, plant.OwnerUserId, risk.Priority,
+                    await UpsertNotificationAsync(db, pushService, plant.OwnerUserId, risk.Priority,
                         $"{risk.Title}: {plant.Name}",
                         $"{risk.Body} (Planta: {plant.Name})",
                         risk.Icon,
@@ -233,7 +245,7 @@ public class NotificationWorker : BackgroundService
 
                 if (IsObservedRain(weatherData.Current) && !alreadyNotifiedRain)
                 {
-                    await UpsertNotificationAsync(db, plant.OwnerUserId, "urgent",
+                    await UpsertNotificationAsync(db, pushService, plant.OwnerUserId, "urgent",
                         $"¡Está lloviendo sobre tu {plant.Name}!",
                         $"Se registró lluvia. Revisá el drenaje y protegé tu {plant.Name} del exceso de agua.",
                         "water_drop",
@@ -402,11 +414,23 @@ public class NotificationWorker : BackgroundService
     }
 
     private async Task UpsertNotificationAsync(
-        BotanIADbContext db, Guid userId, string priority, string title, string body, string icon,
-        string kind, Guid? targetId, string sourceType, Guid sourceId)
+        BotanIADbContext db,
+        IPushNotificationService? pushService,
+        Guid userId,
+        string priority,
+        string title,
+        string body,
+        string icon,
+        string kind,
+        Guid? targetId,
+        string sourceType,
+        Guid sourceId,
+        CancellationToken cancellationToken = default)
     {
         var existing = await db.Notifications
-            .FirstOrDefaultAsync(n => n.UserId == userId && n.SourceType == sourceType && n.SourceId == sourceId);
+            .FirstOrDefaultAsync(
+                n => n.UserId == userId && n.SourceType == sourceType && n.SourceId == sourceId,
+                cancellationToken);
 
         if (existing != null)
         {
@@ -436,6 +460,32 @@ public class NotificationWorker : BackgroundService
                 CreatedAt = DateTimeOffset.UtcNow
             };
             db.Notifications.Add(notification);
+
+            if (pushService is not null)
+            {
+                var targetUrl = kind == "plant" && targetId.HasValue
+                    ? $"/ficha/{targetId}"
+                    : "/inicio";
+                var message = new PushNotificationMessage(
+                    Title: title,
+                    Body: body,
+                    TargetUrl: targetUrl,
+                    Icon: "/logos/favicon.svg",
+                    Tag: $"{sourceType}-{sourceId}",
+                    Priority: priority);
+
+                try
+                {
+                    await pushService.SendToUserAsync(userId, message, cancellationToken);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(
+                        ex,
+                        "Error enviando notificación push automática para el usuario {UserId}",
+                        userId);
+                }
+            }
         }
     }
 }

@@ -11,9 +11,11 @@ using BotanIA.Application.Users;
 using BotanIA.Infrastructure.Authentication;
 using BotanIA.Infrastructure.Climate;
 using BotanIA.Infrastructure.Geography;
+using BotanIA.Infrastructure.Notifications;
 using BotanIA.Infrastructure.Persistence;
 using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Infrastructure.Repositories;
+using BotanIA.Infrastructure.Repositories.Notifications;
 using BotanIA.Infrastructure.Storage;
 using BotanIA.Infrastructure.Workers;
 using Microsoft.EntityFrameworkCore;
@@ -54,6 +56,8 @@ public static class DependencyInjection
         services.AddScoped<IDeviceCommandEventRepository, DeviceCommandEventRepository>();
         services.AddScoped<ISensorReadingRepository, SensorReadingRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();
+        services.AddScoped<IPushNotificationService, WebPushNotificationService>();
         services.AddHostedService<NotificationWorker>();
 
         services.AddScoped<IJwtGenerator, JwtGenerator>();
@@ -62,6 +66,13 @@ public static class DependencyInjection
         {
             var options = serviceProvider.GetRequiredService<IOptions<LmStudioOptions>>().Value;
             client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
+            client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+        });
+
+        services.AddHttpClient(LmStudioOptions.LocalClientName, (serviceProvider, client) =>
+        {
+            var options = serviceProvider.GetRequiredService<IOptions<LmStudioOptions>>().Value;
+            client.BaseAddress = new Uri(options.LocalBaseUrl.TrimEnd('/') + "/");
             client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
         });
 
