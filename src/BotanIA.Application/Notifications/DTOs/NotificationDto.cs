@@ -8,6 +8,7 @@ public record NotificationDto(
     string Icon,
     Guid? TargetId,
     string SourceType,
+    Guid SourceId,
     DateTimeOffset CreatedAt,
     bool IsRead,
     string Route,

@@ -86,7 +86,7 @@ public class PlantRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_SeedlingConRiegoDiagnosticoYClima_When_GetSeedlingSheetByIdAsync_Then_SoloMuestraRiegoYHitos()
+    public async Task Given_SeedlingConRiegoDiagnosticoYClima_When_GetSeedlingSheetByIdAsync_Then_SoloMuestraRiego()
     {
         var userId = Guid.NewGuid();
         var plantId = Guid.NewGuid();
@@ -135,14 +135,14 @@ public class PlantRepositoryTests : IDisposable
 
         Assert.NotNull(sheet);
         Assert.Equal(
-            ["water", "climate"],
+            ["water"],
             sheet.Calendario.Select(task => task.ActionType).ToArray());
         Assert.NotNull(sheet.DesarrolloSeedling);
         Assert.Equal(13, sheet.DesarrolloSeedling.DaysUntilAcclimationComplete);
     }
 
     [Fact]
-    public async Task Given_PlantaConRiegoDiagnosticoYClima_When_GetPlantSheetByIdAsync_Then_SoloMuestraRiegoYDiagnostico()
+    public async Task Given_PlantaConRiegoDiagnosticoYClima_When_GetPlantSheetByIdAsync_Then_MuestraRiegoYDiagnosticoSinAlertasClimaticas()
     {
         var userId = Guid.NewGuid();
         var plantId = Guid.NewGuid();
@@ -190,7 +190,7 @@ public class PlantRepositoryTests : IDisposable
 
         Assert.NotNull(sheet);
         Assert.Equal(
-            ["water", "diagnosis", "climate"],
+            ["water", "diagnosis"],
             sheet.Calendario.Select(task => task.ActionType).ToArray());
     }
 
