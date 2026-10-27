@@ -18,4 +18,13 @@ public class LocationAreaRepository : ILocationAreaRepository
             .Where(area => area.ArchivedAt == null)
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<IEnumerable<LocationArea>> GetAllByLocationIdAndUserIdAsync(Guid locationId, Guid ownerUserId, CancellationToken cancellationToken = default)
+    {
+        return await _db.LocationAreas
+            .Where(area => area.LocationId == locationId)
+            .Where(area => _db.Locations.Any(loc => loc.Id == locationId && loc.OwnerUserId == ownerUserId))
+            .Where(area => area.ArchivedAt == null)
+            .ToListAsync(cancellationToken);
+    }
 }
