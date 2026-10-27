@@ -4,6 +4,7 @@ using BotanIA.Application.Plants;
 using BotanIA.Application.Users;
 using BotanIA.Infrastructure;
 using BotanIA.Infrastructure.Climate;
+using BotanIA.Infrastructure.Notifications;
 using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Application.Notifications;
 using BotanIA.Application.Notifications.Interfaces;
@@ -56,6 +57,7 @@ builder.Services.AddScoped<IPlantService, PlantService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<ILocationService, LocationService>();
 
+builder.Services.Configure<VapidOptions>(builder.Configuration.GetSection(VapidOptions.SectionName));
 builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
 builder.Services.Configure<PlantNetOptions>(builder.Configuration.GetSection(PlantNetOptions.SectionName));
 
