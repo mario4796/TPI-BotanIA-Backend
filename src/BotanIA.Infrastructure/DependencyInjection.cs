@@ -18,6 +18,7 @@ using BotanIA.Infrastructure.Repositories;
 using BotanIA.Infrastructure.Repositories.Notifications;
 using BotanIA.Infrastructure.Storage;
 using BotanIA.Infrastructure.Workers;
+using BotanIA.Infrastructure.Devices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -36,6 +37,11 @@ public static class DependencyInjection
             options.UseNpgsql(connectionString)
                 .UseSnakeCaseNamingConvention());
         services.AddMemoryCache();
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<IDeviceStore, DeviceStore>();
+        services.AddScoped<IDeviceService, DeviceService>();
+        services.AddHostedService<MqttDeviceWorker>();
+        services.AddHostedService<DeviceConnectivityWorker>();
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<BotanIADbContext>());
         services.AddScoped<IAppUserRepository, AppUserRepository>();
