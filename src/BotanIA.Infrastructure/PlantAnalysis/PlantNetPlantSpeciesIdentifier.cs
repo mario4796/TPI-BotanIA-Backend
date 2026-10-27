@@ -118,14 +118,14 @@ public sealed class PlantNetPlantSpeciesIdentifier(
 
     private static PlantIdentificationResult UnableToIdentify() => new()
     {
-        Planta = "Indeterminada",
+        Planta = null,
         Confianza = "baja",
-        DiagnosticoVisual = "Pl@ntNet no encontró especies candidatas para esta imagen.",
-        Advertencias = ["Pl@ntNet no encontró una identificación confiable para esta imagen."],
+        DiagnosticoVisual = "No se distinguieron rasgos suficientes para reconocer la planta en esta foto.",
+        Advertencias = ["Probá sacar otra foto con la planta enfocada, buena luz y desde otro ángulo."],
         FichaPlanta = new PlantCareSheet
         {
             DemandaAgua = "desconocida",
-            CriterioRiego = "Comprobar la humedad del sustrato antes de regar."
+            CriterioRiego = null
         }
     };
 
