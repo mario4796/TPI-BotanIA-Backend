@@ -1,7 +1,14 @@
--- BotanIA MVP2 - Creación del esquema PostgreSQL unificado y completo
+﻿-- BotanIA MVP2 - Creación del esquema PostgreSQL unificado y completo
 -- Ejecutar sobre una base vacía.
 
 BEGIN;
+
+-- Limpieza previa para permitir re-ejecucion limpia en desarrollo
+DROP SCHEMA IF EXISTS accounts CASCADE;
+DROP SCHEMA IF EXISTS garden CASCADE;
+DROP SCHEMA IF EXISTS iot CASCADE;
+DROP SCHEMA IF EXISTS guidance CASCADE;
+DROP SCHEMA IF EXISTS inbox CASCADE;
 
 CREATE SCHEMA IF NOT EXISTS accounts;
 CREATE SCHEMA IF NOT EXISTS garden;

@@ -746,7 +746,10 @@ public class PlantsController(
                     image,
                     "image/jpeg",
                     cancellationToken);
-                result = await CompleteMissingCareDataAsync(result, cancellationToken);
+                if (HasPlantIdentification(result))
+                {
+                    result = await CompleteMissingCareDataAsync(result, cancellationToken);
+                }
             }
             else
             {
@@ -756,6 +759,22 @@ public class PlantsController(
                     normalizedName,
                     cancellationToken);
 
+                if (!HasPlantIdentification(result)
+                    || string.Equals(result.Confianza, "baja", StringComparison.OrdinalIgnoreCase))
+                {
+                    logger.LogInformation(
+                        "LM Studio no identificó la planta con suficiente confianza; se intentará identificarla con Pl@ntNet.");
+                    plantNetUsed = true;
+                    image.Position = 0;
+                    result = await plantSpeciesIdentifier.IdentifyAsync(
+                        image,
+                        "image/jpeg",
+                        cancellationToken);
+                }
+                if (plantNetUsed && HasPlantIdentification(result))
+                {
+                    result = await CompleteMissingCareDataAsync(result, cancellationToken);
+                }
             }
 
             return Ok(result);
@@ -834,6 +853,28 @@ public class PlantsController(
                 title: "El análisis demoró demasiado.",
                 detail: "Volvé a intentar el análisis.");
         }
+    }
+
+    private static bool HasPlantIdentification(PlantIdentificationResult result)
+    {
+        return IsUsablePlantName(result.Planta)
+            || IsUsablePlantName(result.FichaPlanta?.NombreCientifico);
+    }
+
+    private static bool IsUsablePlantName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return false;
+        }
+
+        var normalizedName = name.Trim().ToLowerInvariant();
+        return !normalizedName.Contains("indetermin", StringComparison.Ordinal)
+            && !normalizedName.Contains("no identific", StringComparison.Ordinal)
+            && !normalizedName.Contains("no encontr", StringComparison.Ordinal)
+            && !normalizedName.Contains("no determin", StringComparison.Ordinal)
+            && !normalizedName.Contains("desconocid", StringComparison.Ordinal)
+            && !normalizedName.Contains("sin identificar", StringComparison.Ordinal);
     }
 
     private async Task<PlantIdentificationResult> CompleteMissingCareDataAsync(
