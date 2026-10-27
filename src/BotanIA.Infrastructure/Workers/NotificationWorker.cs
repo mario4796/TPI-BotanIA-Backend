@@ -35,7 +35,8 @@ public class NotificationWorker : BackgroundService
                 var now = DateTimeOffset.UtcNow;
 
                 await GenerateRecurringTasksAsync(db, stoppingToken);
-                await ProcessWateringTasksAsync(db, now, stoppingToken);
+                await ResolveCompletedTaskNotificationsAsync(db, now, stoppingToken);
+                await ProcessTaskNotificationsAsync(db, now, stoppingToken);
                 await ProcessClimateRisksAsync(db, weatherService, stoppingToken);
 
                 await db.SaveChangesAsync(stoppingToken);
@@ -97,11 +98,15 @@ public class NotificationWorker : BackgroundService
         }
     }
 
-    private async Task ProcessWateringTasksAsync(BotanIADbContext db, DateTimeOffset now, CancellationToken stoppingToken)
+    private async Task ProcessTaskNotificationsAsync(BotanIADbContext db, DateTimeOffset now, CancellationToken stoppingToken)
     {
         var pendingTasksWithUsers = await (
             from task in db.PlantTasks
-            where task.ActionType == "water" && task.Status == "pending" && task.DueAt != null
+            where (task.ActionType == "water"
+                   || task.ActionType == "climate"
+                   || task.ActionType == "diagnosis")
+                  && task.Status == "pending"
+                  && task.DueAt != null
             join plant in db.Plants on task.PlantId equals plant.Id
             where plant.ArchivedAt == null
             select new
@@ -117,8 +122,14 @@ public class NotificationWorker : BackgroundService
             var task = item.Task;
             var ownerId = item.OwnerUserId;
             var hoursUntilDue = (task.DueAt!.Value - now).TotalHours;
+            var icon = task.ActionType switch
+            {
+                "climate" => "cloud",
+                "diagnosis" => "health_and_safety",
+                _ => "water_drop"
+            };
 
-            if (hoursUntilDue <= 0)
+            if (task.ActionType == "water" && hoursUntilDue <= 0)
             {
                 await UpsertNotificationAsync(db, ownerId, "urgent",
                     $"¡Riego atrasado: {item.PlantName}!",
@@ -127,11 +138,46 @@ public class NotificationWorker : BackgroundService
             }
             else if (hoursUntilDue <= 5)
             {
-                await UpsertNotificationAsync(db, ownerId, "normal",
-                    $"Riego para {item.PlantName}",
-                    $"Hoy te toca regar tu {item.PlantName}.",
-                    "water_drop", "plant", task.PlantId, "task", task.Id);
+                var title = task.ActionType == "water"
+                    ? $"Riego para {item.PlantName}"
+                    : $"{task.Title}: {item.PlantName}";
+                var body = string.IsNullOrWhiteSpace(task.Instructions)
+                    ? $"Hoy tenés un cuidado pendiente para tu {item.PlantName}."
+                    : task.Instructions;
+
+                await UpsertNotificationAsync(
+                    db,
+                    ownerId,
+                    "normal",
+                    title,
+                    body,
+                    icon,
+                    "plant",
+                    task.PlantId,
+                    "task",
+                    task.Id);
             }
+        }
+
+    }
+
+    private static async Task ResolveCompletedTaskNotificationsAsync(
+        BotanIADbContext db,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        var staleNotifications = await (
+            from notification in db.Notifications
+            join task in db.PlantTasks on notification.SourceId equals task.Id
+            where notification.SourceType == "task"
+                  && notification.ResolvedAt == null
+                  && task.Status != "pending"
+            select notification
+        ).ToListAsync(cancellationToken);
+
+        foreach (var notification in staleNotifications)
+        {
+            notification.ResolvedAt = now;
         }
     }
 
@@ -150,20 +196,27 @@ public class NotificationWorker : BackgroundService
                 var weatherData = await weatherService.GetByLocationIdAsync(plant.LocationId, stoppingToken);
                 if (weatherData?.Current == null) continue;
 
-                var observedRain = await ReconcileRainForecastsAsync(
+                await ReconcileRainForecastsAsync(
                     db,
                     plant,
                     weatherData,
                     DateTimeOffset.UtcNow,
                     stoppingToken);
 
-                var alreadyNotifiedRain = observedRain || await db.Notifications.AnyAsync(
-                    notification => notification.TargetId == plant.Id
+                var activeObservedRain = await db.Notifications
+                    .Where(notification => notification.TargetId == plant.Id
                         && notification.SourceType == "weather"
                         && notification.ExpectedAt == null
                         && notification.ResolvedAt == null
-                        && notification.Title.StartsWith("¡Está lloviendo"),
-                    stoppingToken);
+                        && notification.Title.StartsWith("¡Está lloviendo"))
+                    .OrderBy(notification => notification.CreatedAt)
+                    .ToListAsync(stoppingToken);
+                foreach (var duplicate in activeObservedRain.Skip(1))
+                {
+                    duplicate.ResolvedAt = DateTimeOffset.UtcNow;
+                }
+
+                var alreadyNotifiedRain = activeObservedRain.Count > 0;
 
                 decimal temp = weatherData.Current.TemperatureCelsius;
                 decimal wind = weatherData.Current.WindSpeedKmh;
@@ -194,7 +247,7 @@ public class NotificationWorker : BackgroundService
         }
     }
 
-    private static async Task<bool> ReconcileRainForecastsAsync(
+    private static async Task ReconcileRainForecastsAsync(
         BotanIADbContext db,
         Plant plant,
         WeatherDto weather,
@@ -207,6 +260,18 @@ public class NotificationWorker : BackgroundService
                 && notification.ExpectedAt != null
                 && notification.ResolvedAt == null)
             .ToListAsync(cancellationToken);
+
+        foreach (var duplicate in activeForecasts
+            .GroupBy(notification => notification.ExpectedAt)
+            .SelectMany(group => group.OrderBy(notification => notification.CreatedAt).Skip(1)))
+        {
+            duplicate.ResolvedAt = now;
+        }
+
+        activeForecasts = activeForecasts
+            .GroupBy(notification => notification.ExpectedAt)
+            .Select(group => group.OrderBy(notification => notification.CreatedAt).First())
+            .ToList();
 
         var forecastPeriods = weather.HourlyForecast
             .Where(period => period.ForecastAt > now
@@ -231,8 +296,6 @@ public class NotificationWorker : BackgroundService
         }
 
         var observedRain = IsObservedRain(weather.Current);
-        var rainWasObservedForForecast = false;
-
         foreach (var notification in activeForecasts)
         {
             var expectedAt = notification.ExpectedAt!.Value;
@@ -245,7 +308,6 @@ public class NotificationWorker : BackgroundService
                     notification.Body = $"Se registró lluvia. Revisá el drenaje y protegé tu {plant.Name} del exceso de agua.";
                     notification.Priority = "urgent";
                     notification.Icon = "water_drop";
-                    rainWasObservedForForecast = true;
                 }
                 else
                 {
@@ -286,7 +348,6 @@ public class NotificationWorker : BackgroundService
             });
         }
 
-        return rainWasObservedForForecast;
     }
 
     private static bool IsRainForecast(ForecastPeriodDto period) =>
