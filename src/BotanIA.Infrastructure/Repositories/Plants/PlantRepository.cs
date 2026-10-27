@@ -181,7 +181,8 @@ public sealed class PlantRepository : IPlantRepository
                 : "En 2 días",
             Category: MapCategory(item.Species?.Category),
             Image: item.Photo?.StorageKey ?? "demo/plants/default.jpg",
-            Alt: item.Photo?.AltText ?? item.Plant.Name
+            Alt: item.Photo?.AltText ?? item.Plant.Name,
+            LifecycleStage : item.Plant.LifecycleStage
         )).ToList();
     }
 
@@ -242,7 +243,8 @@ public sealed class PlantRepository : IPlantRepository
                 : "En 2 días",
             Category: MapCategory(item.Species?.Category),
             Image: item.Photo?.StorageKey ?? "demo/plants/default.jpg",
-            Alt: item.Photo?.AltText ?? item.Plant.Name
+            Alt: item.Photo?.AltText ?? item.Plant.Name,
+            LifecycleStage: item.Plant.LifecycleStage
         );
     }
 
