@@ -17,7 +17,7 @@ public class PlantCompatibilityController : ControllerBase
     }
 
     [HttpGet("species/{scientificName}")]
-    public async Task<IActionResult> GetLocationAreaCompatibility(string scientificName)
+    public async Task<IActionResult> GetLocationAreaCompatibility(string scientificName, Guid locationId)
     {
         var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -26,7 +26,7 @@ public class PlantCompatibilityController : ControllerBase
             return Unauthorized("No se pudo identificar al usuario.");
         }
 
-        var result = await _compatibilityService.GetLocationAreaCompatibilityByScientificNameAsync(scientificName, userId);
+        var result = await _compatibilityService.GetLocationAreaCompatibilityByScientificNameAsync(scientificName, userId, locationId);
 
         if (result == null)
         {

@@ -27,16 +27,16 @@ public class PlantCompatibilityService : IPlantCompatibilityService
         _speciesRepository = speciesRepository;
     }
 
-    public async Task<List<LocationAreaCompatibilityDto>> GetLocationAreaCompatibilityByScientificNameAsync(string scientificName, Guid userId)
+    public async Task<List<LocationAreaCompatibilityDto>> GetLocationAreaCompatibilityByScientificNameAsync(string scientificName, Guid userId, Guid locationId)
     {
         var species = await _speciesRepository.GetByScientificNameAsync(scientificName);
 
         if (species == null)
         {
-            return null; 
+            return null;
         }
 
-        var userAreas = await _locationAreaRepository.GetAllByUserIdAsync(userId);
+        var userAreas = await _locationAreaRepository.GetAllByLocationIdAndUserIdAsync(locationId, userId);
 
         var plantsCompatibility = await _plantCompatibilityRepository.GetCompatibilitiesBySpeciesIdAsync(species.Id);
 
