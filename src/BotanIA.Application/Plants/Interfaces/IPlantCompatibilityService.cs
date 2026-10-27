@@ -1,11 +1,11 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Text;
+using System.Threading.Tasks;
 
 namespace BotanIA.Application.Plants.Interfaces
 {
     public interface IPlantCompatibilityService
     {
-        Task<List<LocationAreaCompatibilityDto>> GetLocationAreaCompatibilityBySpeciesIdAsync(Guid speciesId, Guid userId);
+        Task<List<LocationAreaCompatibilityDto>> GetLocationAreaCompatibilityByScientificNameAsync(string scientificName, Guid userId);
     }
 }

@@ -16,8 +16,8 @@ public class PlantCompatibilityController : ControllerBase
         _compatibilityService = compatibilityService;
     }
 
-    [HttpGet("species/{speciesId}")]
-    public async Task<IActionResult> GetLocationAreaCompatibility(Guid speciesId)
+    [HttpGet("species/{scientificName}")]
+    public async Task<IActionResult> GetLocationAreaCompatibility(string scientificName)
     {
         var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -25,7 +25,13 @@ public class PlantCompatibilityController : ControllerBase
         {
             return Unauthorized("No se pudo identificar al usuario.");
         }
-        var result = await _compatibilityService.GetLocationAreaCompatibilityBySpeciesIdAsync(speciesId, userId);
+
+        var result = await _compatibilityService.GetLocationAreaCompatibilityByScientificNameAsync(scientificName, userId);
+
+        if (result == null)
+        {
+            return NotFound($"No se encontró una planta con el nombre científico '{scientificName}'.");
+        }
 
         return Ok(result);
     }

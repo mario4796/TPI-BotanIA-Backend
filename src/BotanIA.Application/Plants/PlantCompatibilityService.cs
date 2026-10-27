@@ -1,5 +1,10 @@
 ﻿using BotanIA.Application.Locations;
 using BotanIA.Domain.Entities;
+using BotanIA.Application.Plants.Interfaces;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 
 namespace BotanIA.Application.Plants;
 
@@ -22,13 +27,20 @@ public class PlantCompatibilityService : IPlantCompatibilityService
         _speciesRepository = speciesRepository;
     }
 
-    public async Task<List<LocationAreaCompatibilityDto>> GetLocationAreaCompatibilityBySpeciesIdAsync(Guid speciesId, Guid userId)
+    public async Task<List<LocationAreaCompatibilityDto>> GetLocationAreaCompatibilityByScientificNameAsync(string scientificName, Guid userId)
     {
+        var species = await _speciesRepository.GetByScientificNameAsync(scientificName);
+
+        if (species == null)
+        {
+            return null; 
+        }
+
         var userAreas = await _locationAreaRepository.GetAllByUserIdAsync(userId);
 
-        var plantsCompatibility = await _plantCompatibilityRepository.GetCompatibilitiesBySpeciesIdAsync(speciesId);
+        var plantsCompatibility = await _plantCompatibilityRepository.GetCompatibilitiesBySpeciesIdAsync(species.Id);
 
-        var speciesPlantCompanion = GetCompanionRelationships(speciesId, plantsCompatibility);
+        var speciesPlantCompanion = GetCompanionRelationships(species.Id, plantsCompatibility);
 
         var listAreaCompatibilityDto = await EvaluateLocationAreasCompatibilityAsync(userAreas, speciesPlantCompanion);
 
@@ -52,7 +64,7 @@ public class PlantCompatibilityService : IPlantCompatibilityService
     }
 
     private async Task<LocationAreaCompatibilityDto> EvaluateSingleLocationAreaAsync(
-        List<(Guid CompanionId, string RelationshipType, string Reason)> companionRules, 
+        List<(Guid CompanionId, string RelationshipType, string Reason)> companionRules,
         LocationArea locationArea)
     {
         LocationAreaCompatibilityDto locationCompatibility = new LocationAreaCompatibilityDto();
@@ -93,7 +105,6 @@ public class PlantCompatibilityService : IPlantCompatibilityService
 
         foreach (var pC in plantsCompatibility)
         {
-
             Guid companion = Guid.Empty;
 
             if (pC.SpeciesA_Id != speciesId && pC.SpeciesB_Id == speciesId)
