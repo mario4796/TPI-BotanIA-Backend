@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -20,16 +20,12 @@
   <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
-  <ItemGroup>
-    <None Include="../../scripts/04-device-activation.sql" Link="Sql/04-device-activation.sql" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\BotanIA.Api\BotanIA.Api.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="..\..\scripts\01-create-schema.sql" Link="Sql\01-create-schema.sql" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\scripts\02-device-monitoring.sql" Link="Sql\02-device-monitoring.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

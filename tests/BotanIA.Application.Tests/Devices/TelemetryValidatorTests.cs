@@ -62,4 +62,24 @@ public sealed class TelemetryValidatorTests
         var status = TelemetryValidator.ParseStatus($"{{\"version\":1,\"bootId\":\"{boot}\",\"status\":\"offline\"}}");
         Assert.Equal(boot, status.BootId);
     }
+
+    [Theory]
+    [InlineData(5)] // Firmware anterior: un reporte no debe interrumpir la ingestion.
+    [InlineData(15)]
+    [InlineData(20)]
+    [InlineData(50)]
+    public void Brightness_IsAcceptedAndPreserved(int brightness)
+    {
+        var payload = Payload().Replace("\"ledBrightness\":null", $"\"ledBrightness\":{brightness}");
+        var result = TelemetryValidator.Parse(payload, Now);
+        using (result.RawPayload) Assert.Equal(brightness, result.Envelope.LedBrightness);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(4)]
+    [InlineData(51)]
+    public void UnsafeBrightness_IsRejected(int brightness) =>
+        Assert.Throws<DeviceException>(() => TelemetryValidator.Parse(
+            Payload().Replace("\"ledBrightness\":null", $"\"ledBrightness\":{brightness}"), Now));
 }

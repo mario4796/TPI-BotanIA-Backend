@@ -15,13 +15,13 @@ public sealed record SensorValueDto(Guid Id, string SensorKey, string Measuremen
     bool Enabled, decimal? Value, DateTimeOffset? ObservedAt, string? Quality, bool Available);
 public sealed record DeviceDto(Guid Id, string ExternalId, string Name, string? Model,
     string? FirmwareVersion, Guid LocationId, Guid? LocationAreaId, Guid? PlantId,
-    string Status, DateTimeOffset? LastSeenAt, int? Rssi, IReadOnlyList<SensorValueDto> Sensors);
+    string Status, DateTimeOffset? LastSeenAt, int? Rssi, IReadOnlyList<SensorValueDto> Sensors, int? LedBrightness = null);
 public sealed record ReadingDto(long Id, Guid SensorId, string SensorKey, string Unit,
     DateTimeOffset ObservedAt, DateTimeOffset ReceivedAt, decimal Value, string Quality);
 public sealed record ReadingPage(IReadOnlyList<ReadingDto> Items, long? NextBeforeId);
 public sealed record DeviceEvent(Guid OwnerUserId, Guid DeviceId, string Kind, DateTimeOffset At);
 public sealed record TelemetryEnvelope(int Version, Guid BootId, long Sequence,
-    DateTimeOffset ObservedAt, string? FirmwareVersion, int? Rssi, TelemetryValues? Readings);
+    DateTimeOffset ObservedAt, string? FirmwareVersion, int? Rssi, TelemetryValues? Readings, int? LedBrightness = null);
 public sealed record TelemetryValues(decimal? Temperature, decimal? AirHumidity,
     decimal? SoilMoisture, decimal? Light, int? SoilAdc, int? LightAdc);
 // LWT: generar el JSON con el bootId actual antes de conectar al broker.
@@ -44,7 +44,7 @@ public interface IDeviceEventPublisher
 // Puerto de persistencia: todas las mutaciones se realizan atomicamente.
 public interface IDeviceStore
 {
-    Task<DeviceLookupDto> LookupAsync(string externalId, CancellationToken ct);
+    Task<DeviceLookupDto> LookupAsync(Guid owner, string externalId, CancellationToken ct);
     Task<IReadOnlyList<DeviceDto>> ListAsync(Guid owner, int offset, int limit, CancellationToken ct);
     Task<DeviceDto?> GetAsync(Guid owner, Guid id, CancellationToken ct);
     Task<DeviceDto> RegisterAsync(Guid owner, RegisterDeviceRequest request, DateTimeOffset now, CancellationToken ct);
@@ -56,4 +56,11 @@ public interface IDeviceStore
     Task<DeviceEvent?> IngestAsync(string externalId, ValidatedTelemetry telemetry, DateTimeOffset now, CancellationToken ct);
     Task<DeviceEvent?> StatusAsync(string externalId, DeviceStatusEnvelope status, DateTimeOffset now, CancellationToken ct);
     Task<IReadOnlyList<DeviceEvent>> MarkOfflineAsync(DateTimeOffset cutoff, DateTimeOffset now, CancellationToken ct);
+}
+
+public sealed record LedBrightnessRequest([Range(15, 50)] int Brightness);
+public sealed record LedBrightnessResult(int Brightness);
+public interface IDeviceLighting
+{
+    Task<LedBrightnessResult> SetAsync(string externalId, int brightness, CancellationToken ct);
 }

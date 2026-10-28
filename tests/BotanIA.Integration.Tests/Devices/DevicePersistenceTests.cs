@@ -5,6 +5,9 @@ using BotanIA.Application.Devices;
 using BotanIA.Domain.Entities;
 using BotanIA.Infrastructure.Devices;
 using BotanIA.Infrastructure.Persistence;
+using BotanIA.Infrastructure.Persistence.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Testcontainers.PostgreSql;
@@ -31,9 +34,12 @@ public sealed class DeviceDatabase : IAsyncLifetime
         await container.StartAsync();
         await using var db = Open();
         await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Sql", "01-create-schema.sql")));
-        // El incremental es repetible, tambien despues del script de creacion completo.
-        await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Sql", "04-device-activation.sql")));
-        await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Sql", "02-device-monitoring.sql")));
+        // Los incrementales son repetibles incluso sobre el esquema completo.
+        foreach (Migration migration in new Migration[] { new DeviceMonitoring(), new DeviceActivation() })
+        {
+            foreach (var operation in migration.UpOperations.Cast<SqlOperation>())
+                await db.Database.ExecuteSqlRawAsync(operation.Sql);
+        }
     }
     public BotanIADbContext Open() => new(new DbContextOptionsBuilder<BotanIADbContext>()
         .UseNpgsql(container!.GetConnectionString()).UseSnakeCaseNamingConvention().Options);
@@ -145,5 +151,49 @@ public sealed class DevicePersistenceTests(DeviceDatabase database) : IClassFixt
         Assert.Null(await store.GetAsync(owner, device.Id, default));
         var preserved = await store.HistoryAsync(owner, device.Id, null, null, Now.AddHours(-3), Now, null, 200, default);
         Assert.Equal(8, preserved.Items.Count);
+    }
+
+    [DockerFact]
+    public async Task RetiredDevice_CanBeRegisteredAgainWithoutDuplicatingSensorsOrLosingHistory()
+    {
+        var (owner, location, device) = await Register();
+        await using var db = database.Open(); var store = database.Store(db);
+        var boot = Guid.NewGuid();
+        var first = Telemetry(boot, 1, Now);
+        using (first.RawPayload) await store.IngestAsync(device.ExternalId, first, Now, default);
+        await store.RetireAsync(owner, device.Id, Now.AddSeconds(1), default);
+        Assert.Equal(device.ExternalId, (await store.LookupAsync(owner, device.ExternalId, default)).ExternalId);
+        var restored = await store.RegisterAsync(owner,
+            new(device.ExternalId, "Equipo reactivado", location, null), Now.AddSeconds(2), default);
+        Assert.Equal(device.Id, restored.Id);
+        Assert.Equal("Equipo reactivado", restored.Name);
+        Assert.Equal("provisioning", restored.Status);
+        Assert.Null(restored.LastSeenAt);
+        Assert.All(restored.Sensors, sensor => Assert.False(sensor.Available));
+        Assert.Equal(device.Sensors.Select(s => s.Id).Order(), restored.Sensors.Select(s => s.Id).Order());
+        Assert.Equal(4, await db.DeviceSensors.CountAsync(s => s.DeviceId == device.Id));
+        var history = await store.HistoryAsync(owner, device.Id, null, null, Now.AddMinutes(-1), Now.AddMinutes(1), null, 200, default);
+        Assert.Equal(4, history.Items.Count);
+        var next = Telemetry(boot, 2, Now.AddSeconds(3));
+        using (next.RawPayload) await store.IngestAsync(device.ExternalId, next, Now.AddSeconds(3), default);
+        var current = await store.GetAsync(owner, device.Id, default);
+        Assert.Equal("online", current!.Status);
+        Assert.All(current.Sensors, sensor => Assert.True(sensor.Available));
+        await Assert.ThrowsAsync<DeviceException>(() => store.RegisterAsync(owner,
+            new(device.ExternalId, "Duplicado", location, null), Now.AddSeconds(4), default));
+    }
+
+    [DockerFact]
+    public async Task RetiredDevice_CannotBeClaimedByAnotherAccount()
+    {
+        var (owner, location, device) = await Register();
+        await using var db = database.Open(); var store = database.Store(db);
+        await store.RetireAsync(owner, device.Id, Now, default);
+        var other = Guid.NewGuid();
+        await Assert.ThrowsAsync<DeviceException>(() => store.LookupAsync(other, device.ExternalId, default));
+        var error = await Assert.ThrowsAsync<DeviceException>(() => store.RegisterAsync(other,
+            new(device.ExternalId, "Otro", location, null), Now.AddSeconds(1), default));
+        Assert.Equal(DeviceError.Conflict, error.Error);
+        Assert.Null(await store.GetAsync(other, device.Id, default));
     }
 }

@@ -38,7 +38,7 @@ public sealed class DeviceService(IDeviceStore store, IAppUserRepository users,
     public async Task<DeviceLookupDto> LookupAsync(Guid user, DeviceLookupRequest request, CancellationToken ct)
     {
         await EnsureAccessAsync(user, ct);
-        return await store.LookupAsync(DeviceIdentity.Normalize(request.ExternalId), ct);
+        return await store.LookupAsync(user, DeviceIdentity.Normalize(request.ExternalId), ct);
     }
 
     public async Task UpdateAsync(Guid user, Guid id, UpdateDeviceRequest request, CancellationToken ct)
