@@ -565,7 +565,12 @@ public sealed class PlantRepository : IPlantRepository
                 plant.Environment)
         ).ToListAsync(cancellationToken);
     }
-
+    public async Task<IEnumerable<Plant>> GetPlantsByLocationAreaId(Guid locationAreaId, CancellationToken cancellationToken = default)
+    {
+        return await _db.Plants
+            .Where(p => p.LocationAreaId == locationAreaId && p.ArchivedAt == null)
+            .ToListAsync(cancellationToken);
+    }
     public async Task AddCareEventAsync(CareEvent careEvent, CancellationToken cancellationToken = default)
     {
         await _db.CareEvents.AddAsync(careEvent, cancellationToken);

@@ -29,6 +29,7 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     public DbSet<AiRun> AiRuns => Set<AiRun>();
     public DbSet<HealthAssessment> HealthAssessments => Set<HealthAssessment>();
     public DbSet<Recommendation> Recommendations => Set<Recommendation>();
+    public DbSet<PlantCompatibility> PlantCompatibility { get; set; }
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<Nursery> Nurseries => Set<Nursery>();
     public DbSet<NurseryReview> NurseryReviews => Set<NurseryReview>();

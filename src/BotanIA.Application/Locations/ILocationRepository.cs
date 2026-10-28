@@ -5,6 +5,7 @@ namespace BotanIA.Application.Locations;
 public interface ILocationRepository
 {
     Task<Location?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<IEnumerable<Location>> GetAllByUserIdAsync(Guid ownerUserId, CancellationToken cancellationToken = default);
     Task<Location?> GetByIdAndOwnerAsync(Guid id, Guid ownerUserId, CancellationToken cancellationToken = default) =>
         Task.FromResult<Location?>(null);
     Task<Location?> GetDefaultByOwnerAsync(Guid ownerUserId, CancellationToken cancellationToken = default) =>
