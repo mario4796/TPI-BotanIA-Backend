@@ -367,3 +367,8 @@ MigrationBackup/
 FodyWeavers.xsd
 /tmp/cancellation-build
 /src/BotanIA.Api/uploads/plants
+.DS_Store
+.DS_Store
+**/.DS_Store
+.DS_Store
+**/.DS_Store

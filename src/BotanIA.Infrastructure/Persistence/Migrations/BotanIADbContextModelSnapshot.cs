@@ -105,6 +105,14 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<string>("AvatarUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("avatar_url");
+
+                    b.Property<DateOnly?>("BirthDate")
+                        .HasColumnType("date")
+                        .HasColumnName("birth_date");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -128,12 +136,35 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("password_hash");
 
+                    b.Property<string>("Phone")
+                        .HasColumnType("text")
+                        .HasColumnName("phone");
+
                     b.Property<string>("PlanTier")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("text")
                         .HasDefaultValue("freemium")
                         .HasColumnName("plan_tier");
+
+                    b.Property<long?>("TelegramChatId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("telegram_chat_id");
+
+                    b.Property<string>("TelegramLinkCode")
+                        .HasColumnType("text")
+                        .HasColumnName("telegram_link_code");
+
+                    b.Property<DateTimeOffset?>("TelegramLinkExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("telegram_link_expires_at");
+
+                    b.Property<string>("TemperatureUnit")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("celsius")
+                        .HasColumnName("temperature_unit");
 
                     b.Property<string>("TimeZone")
                         .IsRequired()
@@ -162,6 +193,8 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_app_user_password_hash_not_blank", "btrim(password_hash) <> ''");
 
                             t.HasCheckConstraint("ck_app_user_plan_tier", "plan_tier IN ('freemium', 'premium')");
+
+                            t.HasCheckConstraint("ck_app_user_temperature_unit", "temperature_unit IN ('celsius', 'fahrenheit')");
                         });
                 });
 
@@ -253,6 +286,10 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
+                    b.Property<Guid?>("CurrentBootId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("current_boot_id");
+
                     b.Property<string>("ExternalId")
                         .IsRequired()
                         .HasColumnType("text")
@@ -265,6 +302,10 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("LastSeenAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_seen_at");
+
+                    b.Property<DateTimeOffset?>("LastTelemetryObservedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_telemetry_observed_at");
 
                     b.Property<Guid?>("LocationAreaId")
                         .HasColumnType("uuid")
@@ -308,6 +349,10 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                     b.HasIndex("ExternalId")
                         .IsUnique()
                         .HasDatabaseName("ux_device_external_id");
+
+                    b.HasIndex("LastSeenAt")
+                        .HasDatabaseName("ix_device_online_last_seen")
+                        .HasFilter("retired_at IS NULL AND status = 'online'");
 
                     b.HasIndex("LocationAreaId")
                         .HasDatabaseName("ix_device_location_area");
@@ -464,6 +509,64 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BotanIA.Domain.Entities.DevicePairing", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("code_hash");
+
+                    b.Property<DateTimeOffset?>("ConsumedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consumed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("ExternalId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("external_id");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_device_pairing");
+
+                    b.HasIndex("CodeHash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_pairing_hash");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_pairing_expiration");
+
+                    b.HasIndex("ExternalId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_device_activation_pending")
+                        .HasFilter("consumed_at IS NULL AND revoked_at IS NULL");
+
+                    b.ToTable("device_pairing", "iot", t =>
+                        {
+                            t.HasCheckConstraint("ck_pairing_dates", "(expires_at IS NULL OR expires_at > created_at) AND (consumed_at IS NULL OR consumed_at >= created_at) AND (revoked_at IS NULL OR revoked_at >= created_at)");
+
+                            t.HasCheckConstraint("ck_pairing_external_id", "external_id ~ '^[A-Za-z0-9_-]{1,64}$'");
+
+                            t.HasCheckConstraint("ck_pairing_hash", "code_hash ~ '^[0-9a-f]{64}$'");
+                        });
+                });
+
             modelBuilder.Entity("BotanIA.Domain.Entities.DevicePlantAssignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -559,6 +662,58 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_device_sensor_measurement_not_blank", "btrim(measurement_type) <> ''");
 
                             t.HasCheckConstraint("ck_device_sensor_unit_not_blank", "btrim(unit) <> ''");
+                        });
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.DeviceTelemetryMessage", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("BootId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("boot_id");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<DateTimeOffset>("ObservedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("observed_at");
+
+                    b.Property<DateTimeOffset>("ReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("received_at");
+
+                    b.Property<int?>("Rssi")
+                        .HasColumnType("integer")
+                        .HasColumnName("rssi");
+
+                    b.Property<long>("Sequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sequence");
+
+                    b.HasKey("Id")
+                        .HasName("pk_device_telemetry_message");
+
+                    b.HasIndex("DeviceId", "BootId", "Sequence")
+                        .IsUnique()
+                        .HasDatabaseName("ux_telemetry_message_identity");
+
+                    b.HasIndex("DeviceId", "ObservedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_telemetry_latest");
+
+                    b.ToTable("device_telemetry_message", "iot", t =>
+                        {
+                            t.HasCheckConstraint("ck_telemetry_rssi", "rssi IS NULL OR rssi BETWEEN -127 AND 0");
+
+                            t.HasCheckConstraint("ck_telemetry_sequence", "sequence >= 0");
                         });
                 });
 
@@ -1142,6 +1297,59 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BotanIA.Domain.Entities.PushSubscription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Auth")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("auth");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Endpoint")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("endpoint");
+
+                    b.Property<DateTimeOffset?>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_used_at");
+
+                    b.Property<string>("P256dh")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("p256dh");
+
+                    b.Property<string>("UserAgent")
+                        .HasColumnType("text")
+                        .HasColumnName("user_agent");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_push_subscription");
+
+                    b.HasIndex("Endpoint")
+                        .IsUnique()
+                        .HasDatabaseName("ux_push_subscription_endpoint");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_push_subscription_user");
+
+                    b.ToTable("push_subscription", "inbox");
+                });
+
             modelBuilder.Entity("BotanIA.Domain.Entities.Recommendation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1255,6 +1463,10 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("received_at");
 
+                    b.Property<long?>("TelemetryMessageId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("telemetry_message_id");
+
                     b.Property<decimal>("Value")
                         .HasPrecision(14, 4)
                         .HasColumnType("numeric(14,4)")
@@ -1268,9 +1480,16 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("ObservedAt"), "brin");
 
+                    b.HasIndex("TelemetryMessageId")
+                        .HasDatabaseName("ix_sensor_reading_message");
+
                     b.HasIndex("DeviceSensorId", "ObservedAt")
                         .IsDescending(false, true)
                         .HasDatabaseName("ix_sensor_reading_sensor_observed");
+
+                    b.HasIndex("DeviceSensorId", "ObservedAt", "Id")
+                        .IsDescending(false, true, true)
+                        .HasDatabaseName("ix_sensor_reading_latest");
 
                     b.ToTable("sensor_reading", "iot", t =>
                         {
@@ -1439,6 +1658,16 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_device_sensor_device_device_id");
                 });
 
+            modelBuilder.Entity("BotanIA.Domain.Entities.DeviceTelemetryMessage", b =>
+                {
+                    b.HasOne("BotanIA.Domain.Entities.Device", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_device_telemetry_message_device_device_id");
+                });
+
             modelBuilder.Entity("BotanIA.Domain.Entities.HealthAssessment", b =>
                 {
                     b.HasOne("BotanIA.Domain.Entities.AiRun", null)
@@ -1542,6 +1771,16 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_task_plant_plant_id");
                 });
 
+            modelBuilder.Entity("BotanIA.Domain.Entities.PushSubscription", b =>
+                {
+                    b.HasOne("BotanIA.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_push_subscription_app_user_user_id");
+                });
+
             modelBuilder.Entity("BotanIA.Domain.Entities.Recommendation", b =>
                 {
                     b.HasOne("BotanIA.Domain.Entities.HealthAssessment", null)
@@ -1566,6 +1805,12 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_sensor_reading_device_sensor_device_sensor_id");
+
+                    b.HasOne("BotanIA.Domain.Entities.DeviceTelemetryMessage", null)
+                        .WithMany()
+                        .HasForeignKey("TelemetryMessageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_sensor_reading_telemetry_message");
                 });
 #pragma warning restore 612, 618
         }
