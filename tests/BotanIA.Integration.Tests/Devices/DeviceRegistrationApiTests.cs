@@ -1,0 +1,40 @@
+using System.Net;
+using System.Net.Http.Json;
+using BotanIA.Application.Devices;
+using Moq;
+
+namespace BotanIA.Integration.Tests.Devices;
+
+public sealed class DeviceRegistrationApiTests
+{
+    [Fact]
+    public async Task Registration_UsesOnlyIdAndPlacement()
+    {
+        using var app = new DeviceApiFactory(); var user = Guid.NewGuid(); var location = Guid.NewGuid(); var id = Guid.NewGuid();
+        app.Devices.Setup(s => s.RegisterAsync(user, It.Is<RegisterDeviceRequest>(r => r.ExternalId == DeviceIdentity.PrototypeId &&
+            r.LocationId == location && r.Name == "Maceta"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DeviceDto(id, DeviceIdentity.PrototypeId, "Maceta", null, null, location, null, null, "provisioning", null, null, []));
+        using var client = app.AuthenticatedClient(user);
+        var response = await client.PostAsJsonAsync("/api/devices", new { externalId = DeviceIdentity.PrototypeId, name = "Maceta", locationId = location });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode); app.Devices.VerifyAll();
+    }
+
+    [Fact]
+    public async Task Lookup_AcceptsTheTextFromQr()
+    {
+        using var app = new DeviceApiFactory(); var user = Guid.NewGuid();
+        app.Devices.Setup(s => s.LookupAsync(user, It.Is<DeviceLookupRequest>(r => r.ExternalId == DeviceIdentity.PrototypeId), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DeviceLookupDto(DeviceIdentity.PrototypeId, DeviceIdentity.Model));
+        using var client = app.AuthenticatedClient(user);
+        var response = await client.PostAsJsonAsync("/api/devices/lookup", new { externalId = DeviceIdentity.PrototypeId });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode); app.Devices.VerifyAll();
+    }
+
+    [Fact]
+    public async Task Registration_RequiresSession()
+    {
+        using var app = new DeviceApiFactory(); using var client = app.CreateClient();
+        var response = await client.PostAsJsonAsync("/api/devices", new { externalId = DeviceIdentity.PrototypeId, name = "Maceta", locationId = Guid.NewGuid() });
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode); app.Devices.VerifyNoOtherCalls();
+    }
+}

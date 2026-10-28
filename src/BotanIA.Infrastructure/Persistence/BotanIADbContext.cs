@@ -19,6 +19,8 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     public DbSet<CareEvent> CareEvents => Set<CareEvent>();
     public DbSet<PlantTask> PlantTasks => Set<PlantTask>();
     public DbSet<Device> Devices => Set<Device>();
+    public DbSet<DevicePairing> DevicePairings => Set<DevicePairing>();
+    public DbSet<DeviceTelemetryMessage> DeviceTelemetryMessages => Set<DeviceTelemetryMessage>();
     public DbSet<DeviceSensor> DeviceSensors => Set<DeviceSensor>();
     public DbSet<DevicePlantAssignment> DevicePlantAssignments => Set<DevicePlantAssignment>();
     public DbSet<DeviceCommand> DeviceCommands => Set<DeviceCommand>();
