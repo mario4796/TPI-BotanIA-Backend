@@ -528,6 +528,7 @@ public class PlantsController(
             request.AcquiredAt,
             request.Notes,
             request.LocationId,
+            request.LocationAreaId,
             request.LocationName,
             normalizedImage,
             normalizedImage is null ? null : "image/jpeg",
@@ -923,6 +924,7 @@ public class PlantsController(
         public DateOnly? AcquiredAt { get; set; }
         public string? Notes { get; set; }
         public Guid LocationId { get; set; }
+        public Guid? LocationAreaId { get; set; }
         public string? LocationName { get; set; }
         public IFormFile? Photo { get; set; }
         public string? IdentificationResult { get; set; }
@@ -993,6 +995,7 @@ public class PlantsController(
                     commonName,
                     request.ScientificName,
                     request.LocationId,
+                    request.LocationAreaId,
                     locationName,
                     request.Environment,
                     request.PotType,
@@ -1033,6 +1036,7 @@ public class PlantsController(
         public string? CommonName { get; set; }
         public string? ScientificName { get; set; }
         public Guid LocationId { get; set; }
+        public Guid? LocationAreaId { get; set; }
         public string? LocationName { get; set; }
         public string? Environment { get; set; }
         public string? PotType { get; set; }

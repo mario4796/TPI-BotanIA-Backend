@@ -27,4 +27,17 @@ public class LocationAreaRepository : ILocationAreaRepository
             .Where(area => area.ArchivedAt == null)
             .ToListAsync(cancellationToken);
     }
+
+    public Task<LocationArea?> GetByNameAndLocationAsync(
+        Guid locationId,
+        string name,
+        CancellationToken cancellationToken = default) =>
+        _db.LocationAreas.FirstOrDefaultAsync(
+            area => area.LocationId == locationId
+                && area.ArchivedAt == null
+                && area.Name.ToLower() == name.ToLower(),
+            cancellationToken);
+
+    public async Task AddAsync(LocationArea area, CancellationToken cancellationToken = default) =>
+        await _db.LocationAreas.AddAsync(area, cancellationToken);
 }
