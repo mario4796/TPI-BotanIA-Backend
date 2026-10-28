@@ -4,14 +4,23 @@ using BotanIA.Application.Plants;
 using BotanIA.Application.Users;
 using BotanIA.Infrastructure;
 using BotanIA.Infrastructure.Climate;
+using BotanIA.Infrastructure.Notifications;
 using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Application.Notifications;
 using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Locations;
+using BotanIA.Application.Nurseries;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.Text;
+using System.Security.Claims;
+using System.Threading.RateLimiting;
+using BotanIA.Application.Devices;
+using BotanIA.Api.Hubs;
+using BotanIA.Infrastructure.Devices;
+using Microsoft.AspNetCore.SignalR;
+using BotanIA.Api.Controllers;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,6 +32,22 @@ var openWeatherOptions = builder.Configuration
     .Get<OpenWeatherOptions>() ?? new OpenWeatherOptions();
 
 builder.Services.AddControllers();
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<IUserIdProvider, DeviceUserIdProvider>();
+builder.Services.AddSingleton<IDeviceEventPublisher, DeviceEventPublisher>();
+builder.Services.AddOptions<MqttOptions>().Bind(builder.Configuration.GetSection(MqttOptions.SectionName))
+    .Validate(o => o.OfflineAfterSeconds is >= 30 and <= 3600, "Mqtt:OfflineAfterSeconds debe estar entre 30 y 3600.")
+    .Validate(o => !o.Enabled || (!string.IsNullOrWhiteSpace(o.Host) && o.Port is >= 1 and <= 65535
+        && !string.IsNullOrWhiteSpace(o.Username) && !string.IsNullOrWhiteSpace(o.Password)
+        && !string.IsNullOrWhiteSpace(o.ClientId) && System.Text.RegularExpressions.Regex.IsMatch(o.TopicPrefix, "^[A-Za-z0-9_-]{1,32}$")),
+        "Configuracion MQTT incompleta o invalida.").ValidateOnStart();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = 429;
+    options.AddPolicy("device-registration", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+});
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -56,7 +81,9 @@ builder.Services.AddScoped<IPlantService, PlantService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<ILocationService, LocationService>();
 builder.Services.AddScoped<IPlantCompatibilityService, PlantCompatibilityService>();
+builder.Services.AddScoped<INurseriesService, NurseriesService>();
 
+builder.Services.Configure<VapidOptions>(builder.Configuration.GetSection(VapidOptions.SectionName));
 builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
 builder.Services.Configure<PlantNetOptions>(builder.Configuration.GetSection(PlantNetOptions.SectionName));
 
@@ -115,11 +142,16 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-app.UseHttpsRedirection();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 app.UseCors("Angular");
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
+app.MapHub<DeviceHub>("/hubs/devices", options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();
 

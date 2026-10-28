@@ -2,13 +2,20 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using BotanIA.Application.Plants.DTOs;
 using BotanIA.Application.Plants.Interfaces;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace BotanIA.Infrastructure.PlantAnalysis;
 
 public sealed class LmStudioPlantImageAnalyzer(
     HttpClient httpClient,
-    IPlantImageNormalizer imageNormalizer) : IPlantImageAnalyzer
+    IPlantImageNormalizer imageNormalizer,
+    IHttpClientFactory httpClientFactory,
+    ILogger<LmStudioPlantImageAnalyzer> logger,
+    IOptions<LmStudioOptions> options) : IPlantImageAnalyzer
 {
+    private readonly LmStudioOptions lmStudioOptions = options.Value;
+
     private const string CareCompletionPrompt =
         """
         Completá una ficha botánica orientativa usando solamente el nombre común y científico recibidos como datos. No analizás una imagen ni confirmás la identificación. Tené en cuenta el nivel de confianza recibido: si es baja, evitá detalles específicos que dependan de una identificación segura y dejá como desconocido lo dudoso. Respondé solo un objeto JSON válido en español, sin Markdown, con esta forma exacta:
@@ -69,70 +76,74 @@ public sealed class LmStudioPlantImageAnalyzer(
         var currentData = await ConvertImageToDataUrlAsync(
             currentImage,
             cancellationToken);
-        var model = await GetManuallyLoadedModelAsync(cancellationToken);
-        var request = new
-        {
-            model,
-            input = new object[]
+        return await ExecuteWithConfiguredModelAsync(
+            async (client, model, token) =>
             {
-                new
+                var request = new
                 {
-                    type = "text",
-                    content = $"Planta: {commonName}. Nombre científico: {scientificName}."
-                },
-                new { type = "text", content = "Imagen 1: foto de referencia anterior." },
-                new { type = "image", data_url = originalData },
-                new { type = "text", content = "Imagen 2: foto actual para comparar con la imagen 1." },
-                new { type = "image", data_url = currentData }
+                    model,
+                    input = new object[]
+                    {
+                        new
+                        {
+                            type = "text",
+                            content = $"Planta: {commonName}. Nombre científico: {scientificName}."
+                        },
+                        new { type = "text", content = "Imagen 1: foto de referencia anterior." },
+                        new { type = "image", data_url = originalData },
+                        new { type = "text", content = "Imagen 2: foto actual para comparar con la imagen 1." },
+                        new { type = "image", data_url = currentData }
+                    },
+                    system_prompt = ComparisonDiagnosisPrompt,
+                    temperature = 0,
+                    max_output_tokens = 280,
+                    reasoning = "off",
+                    store = false
+                };
+
+                using var response = await client.PostAsJsonAsync(
+                    "/api/v1/chat",
+                    request,
+                    token);
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw new HttpRequestException(
+                        $"LM Studio respondió con HTTP {(int)response.StatusCode} al comparar las fotos.",
+                        null,
+                        response.StatusCode);
+                }
+
+                using var responseJson = await JsonDocument.ParseAsync(
+                    await response.Content.ReadAsStreamAsync(token),
+                    cancellationToken: token);
+                var jsonContent = ExtractMessageContent(responseJson.RootElement);
+                var diagnosis = JsonSerializer.Deserialize<ComparisonDiagnosisResult>(
+                    jsonContent,
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web))
+                    ?? throw new JsonException("LM Studio devolvió un diagnóstico comparativo vacío.");
+
+                if (diagnosis.HealthStatus is not (
+                        "healthy" or "recovering" or "stable" or "mild_stress" or "worsening" or "critical" or "unknown")
+                    || diagnosis.Confidence is < 0 or > 1
+                    || string.IsNullOrWhiteSpace(diagnosis.Summary))
+                {
+                    throw new JsonException("LM Studio devolvió campos inválidos para el diagnóstico comparativo.");
+                }
+
+                return new PlantComparisonDiagnosisDto(
+                    diagnosis.HealthStatus,
+                    diagnosis.Confidence,
+                    diagnosis.Summary.Trim(),
+                    NormalizeItems(diagnosis.VisibleChanges),
+                    NormalizeItems(diagnosis.PossibleIssues),
+                    NormalizeItems(diagnosis.Recommendations),
+                    DateTimeOffset.UtcNow,
+                    string.Empty,
+                    string.Empty,
+                    DateTimeOffset.MinValue,
+                    string.Empty);
             },
-            system_prompt = ComparisonDiagnosisPrompt,
-            temperature = 0,
-            max_output_tokens = 280,
-            reasoning = "off",
-            store = false
-        };
-
-        using var response = await httpClient.PostAsJsonAsync(
-            "/api/v1/chat",
-            request,
             cancellationToken);
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new HttpRequestException(
-                $"LM Studio respondió con HTTP {(int)response.StatusCode} al comparar las fotos.",
-                null,
-                response.StatusCode);
-        }
-
-        using var responseJson = await JsonDocument.ParseAsync(
-            await response.Content.ReadAsStreamAsync(cancellationToken),
-            cancellationToken: cancellationToken);
-        var jsonContent = ExtractMessageContent(responseJson.RootElement);
-        var diagnosis = JsonSerializer.Deserialize<ComparisonDiagnosisResult>(
-            jsonContent,
-            new JsonSerializerOptions(JsonSerializerDefaults.Web))
-            ?? throw new JsonException("LM Studio devolvió un diagnóstico comparativo vacío.");
-
-        if (diagnosis.HealthStatus is not (
-                "healthy" or "recovering" or "stable" or "mild_stress" or "worsening" or "critical" or "unknown")
-            || diagnosis.Confidence is < 0 or > 1
-            || string.IsNullOrWhiteSpace(diagnosis.Summary))
-        {
-            throw new JsonException("LM Studio devolvió campos inválidos para el diagnóstico comparativo.");
-        }
-
-        return new PlantComparisonDiagnosisDto(
-            diagnosis.HealthStatus,
-            diagnosis.Confidence,
-            diagnosis.Summary.Trim(),
-            NormalizeItems(diagnosis.VisibleChanges),
-            NormalizeItems(diagnosis.PossibleIssues),
-            NormalizeItems(diagnosis.Recommendations),
-            DateTimeOffset.UtcNow,
-            string.Empty,
-            string.Empty,
-            DateTimeOffset.MinValue,
-            string.Empty);
     }
 
     public async Task<PlantIdentificationResult> CompleteCareSheetAsync(
@@ -181,86 +192,90 @@ public sealed class LmStudioPlantImageAnalyzer(
             return existingResult;
         }
 
-        var model = await GetManuallyLoadedModelAsync(cancellationToken);
-        var request = new
-        {
-            model,
-            input = new object[]
+        return await ExecuteWithConfiguredModelAsync(
+            async (client, model, token) =>
             {
-                new
+                var request = new
                 {
-                    type = "text",
-                    content = JsonSerializer.Serialize(new
+                    model,
+                    input = new object[]
                     {
-                        commonName = existingResult.Planta,
-                        scientificName = existingSheet.NombreCientifico,
-                        identificationConfidence = existingResult.Confianza,
-                        identificationWarnings = existingResult.Advertencias,
-                        missingFields
-                    })
+                        new
+                        {
+                            type = "text",
+                            content = JsonSerializer.Serialize(new
+                            {
+                                commonName = existingResult.Planta,
+                                scientificName = existingSheet.NombreCientifico,
+                                identificationConfidence = existingResult.Confianza,
+                                identificationWarnings = existingResult.Advertencias,
+                                missingFields
+                            })
+                        }
+                    },
+                    system_prompt = CareCompletionPrompt,
+                    temperature = 0,
+                    max_output_tokens = 360,
+                    reasoning = "off",
+                    store = false
+                };
+
+                using var response = await client.PostAsJsonAsync(
+                    "/api/v1/chat",
+                    request,
+                    token);
+                if (!response.IsSuccessStatusCode)
+                {
+                    throw new HttpRequestException(
+                        $"LM Studio respondió con HTTP {(int)response.StatusCode} al completar los cuidados.",
+                        null,
+                        response.StatusCode);
                 }
+
+                using var responseJson = await JsonDocument.ParseAsync(
+                    await response.Content.ReadAsStreamAsync(token),
+                    cancellationToken: token);
+                var jsonContent = ExtractMessageContent(responseJson.RootElement);
+                var suggestion = JsonSerializer.Deserialize<CareSheetCompletion>(
+                    jsonContent,
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web))
+                    ?? throw new JsonException("LM Studio devolvió una ficha de cuidados vacía.");
+
+                var suggestedSheet = suggestion.FichaPlanta;
+                if (suggestedSheet is null)
+                {
+                    throw new JsonException("LM Studio devolvió una ficha de cuidados incompleta.");
+                }
+
+                var completedSheet = existingSheet with
+                {
+                    TipoPlanta = NullIfWhiteSpace(existingSheet.TipoPlanta)
+                        ?? NullIfWhiteSpace(suggestedSheet.TipoPlanta),
+                    DemandaAgua = existingSheet.DemandaAgua != "desconocida"
+                        ? existingSheet.DemandaAgua
+                        : suggestedSheet.DemandaAgua is "baja" or "media" or "alta"
+                            ? suggestedSheet.DemandaAgua
+                            : "desconocida",
+                    LuzRecomendada = NullIfWhiteSpace(existingSheet.LuzRecomendada)
+                        ?? NullIfWhiteSpace(suggestedSheet.LuzRecomendada),
+                    SustratoRecomendado = NullIfWhiteSpace(existingSheet.SustratoRecomendado)
+                        ?? NullIfWhiteSpace(suggestedSheet.SustratoRecomendado),
+                    CriterioRiego = NullIfWhiteSpace(existingSheet.CriterioRiego)
+                        ?? NullIfWhiteSpace(suggestedSheet.CriterioRiego)
+                };
+
+                return existingResult with
+                {
+                    FichaPlanta = completedSheet,
+                    Advertencias = existingResult.Advertencias
+                        .Concat(suggestion.Advertencias ?? [])
+                        .Where(warning => !string.IsNullOrWhiteSpace(warning))
+                        .Distinct(StringComparer.Ordinal)
+                        .Take(4)
+                        .ToArray()
+                };
             },
-            system_prompt = CareCompletionPrompt,
-            temperature = 0,
-            max_output_tokens = 360,
-            reasoning = "off",
-            store = false
-        };
-
-        using var response = await httpClient.PostAsJsonAsync(
-            "/api/v1/chat",
-            request,
             cancellationToken);
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new HttpRequestException(
-                $"LM Studio respondió con HTTP {(int)response.StatusCode} al completar los cuidados.",
-                null,
-                response.StatusCode);
-        }
-
-        using var responseJson = await JsonDocument.ParseAsync(
-            await response.Content.ReadAsStreamAsync(cancellationToken),
-            cancellationToken: cancellationToken);
-        var jsonContent = ExtractMessageContent(responseJson.RootElement);
-        var suggestion = JsonSerializer.Deserialize<CareSheetCompletion>(
-            jsonContent,
-            new JsonSerializerOptions(JsonSerializerDefaults.Web))
-            ?? throw new JsonException("LM Studio devolvió una ficha de cuidados vacía.");
-
-        var suggestedSheet = suggestion.FichaPlanta;
-        if (suggestedSheet is null)
-        {
-            throw new JsonException("LM Studio devolvió una ficha de cuidados incompleta.");
-        }
-
-        var completedSheet = existingSheet with
-        {
-            TipoPlanta = NullIfWhiteSpace(existingSheet.TipoPlanta)
-                ?? NullIfWhiteSpace(suggestedSheet.TipoPlanta),
-            DemandaAgua = existingSheet.DemandaAgua != "desconocida"
-                ? existingSheet.DemandaAgua
-                : suggestedSheet.DemandaAgua is "baja" or "media" or "alta"
-                    ? suggestedSheet.DemandaAgua
-                    : "desconocida",
-            LuzRecomendada = NullIfWhiteSpace(existingSheet.LuzRecomendada)
-                ?? NullIfWhiteSpace(suggestedSheet.LuzRecomendada),
-            SustratoRecomendado = NullIfWhiteSpace(existingSheet.SustratoRecomendado)
-                ?? NullIfWhiteSpace(suggestedSheet.SustratoRecomendado),
-            CriterioRiego = NullIfWhiteSpace(existingSheet.CriterioRiego)
-                ?? NullIfWhiteSpace(suggestedSheet.CriterioRiego)
-        };
-
-        return existingResult with
-        {
-            FichaPlanta = completedSheet,
-            Advertencias = existingResult.Advertencias
-                .Concat(suggestion.Advertencias ?? [])
-                .Where(warning => !string.IsNullOrWhiteSpace(warning))
-                .Distinct(StringComparer.Ordinal)
-                .Take(4)
-                .ToArray()
-        };
     }
 
     private async Task<PlantIdentificationResult> AnalyzeCoreAsync(
@@ -277,8 +292,149 @@ public sealed class LmStudioPlantImageAnalyzer(
         var userPrompt = string.IsNullOrWhiteSpace(suggestedName)
             ? "Identificá la planta de esta imagen."
             : $"Identificá la planta de esta imagen. El usuario sugiere «{suggestedName}», pero puede estar equivocado.";
-        var model = await GetManuallyLoadedModelAsync(cancellationToken);
+        return await ExecuteWithConfiguredModelAsync(
+            (client, model, token) => AnalyzeWithClientAsync(
+                client,
+                model,
+                imageData,
+                userPrompt,
+                systemPrompt,
+                maxTokens,
+                token),
+            cancellationToken);
+    }
 
+    private static bool ShouldUseLocalFallback(Exception exception, CancellationToken cancellationToken) =>
+        exception switch
+        {
+            ModelUnavailableException => true,
+            HttpRequestException { StatusCode: null } => true,
+            HttpRequestException { StatusCode: { } statusCode } when (int)statusCode >= 500 => true,
+            OperationCanceledException when !cancellationToken.IsCancellationRequested => true,
+            _ => false
+        };
+
+    private async Task<T> ExecuteWithConfiguredModelAsync<T>(
+        Func<HttpClient, string, CancellationToken, Task<T>> operation,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var primaryModel = await EnsureModelLoadedAsync(
+                httpClient,
+                lmStudioOptions.PrimaryModelId,
+                cancellationToken);
+            return await operation(httpClient, primaryModel, cancellationToken);
+        }
+        catch (Exception exception) when (ShouldUseLocalFallback(exception, cancellationToken))
+        {
+            var localClient = httpClientFactory.CreateClient(LmStudioOptions.LocalClientName);
+            logger.LogWarning(
+                exception,
+                "No se pudo usar el modelo principal {PrimaryModelId}; se intentará con el modelo local {FallbackModelId}.",
+                lmStudioOptions.PrimaryModelId,
+                lmStudioOptions.FallbackModelId);
+            var fallbackModel = await EnsureModelLoadedAsync(
+                localClient,
+                lmStudioOptions.FallbackModelId,
+                cancellationToken);
+            return await operation(localClient, fallbackModel, cancellationToken);
+        }
+    }
+
+    private static async Task<string> EnsureModelLoadedAsync(
+        HttpClient client,
+        string modelId,
+        CancellationToken cancellationToken)
+    {
+        using var modelsResponse = await client.GetAsync("/api/v1/models", cancellationToken);
+        if (!modelsResponse.IsSuccessStatusCode)
+        {
+            throw new HttpRequestException(
+                $"LM Studio no pudo listar los modelos (HTTP {(int)modelsResponse.StatusCode}).",
+                null,
+                modelsResponse.StatusCode);
+        }
+
+        using var modelsJson = await JsonDocument.ParseAsync(
+            await modelsResponse.Content.ReadAsStreamAsync(cancellationToken),
+            cancellationToken: cancellationToken);
+        var root = modelsJson.RootElement;
+        if (root.ValueKind != JsonValueKind.Object
+            || !root.TryGetProperty("models", out var models)
+            || models.ValueKind != JsonValueKind.Array)
+        {
+            throw new JsonException("LM Studio devolvió una lista de modelos inválida.");
+        }
+
+        JsonElement? targetModel = null;
+        foreach (var model in models.EnumerateArray())
+        {
+            if (model.ValueKind == JsonValueKind.Object
+                && model.TryGetProperty("key", out var key)
+                && key.ValueKind == JsonValueKind.String
+                && string.Equals(key.GetString(), modelId, StringComparison.Ordinal))
+            {
+                targetModel = model;
+                break;
+            }
+        }
+
+        if (targetModel is not { } target)
+        {
+            throw new ModelUnavailableException(
+                $"El modelo configurado {modelId} no está disponible en esta instancia de LM Studio.");
+        }
+
+        if (target.TryGetProperty("loaded_instances", out var instances)
+            && instances.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var instance in instances.EnumerateArray())
+            {
+                if (instance.ValueKind == JsonValueKind.Object
+                    && instance.TryGetProperty("id", out var id)
+                    && id.ValueKind == JsonValueKind.String
+                    && !string.IsNullOrWhiteSpace(id.GetString()))
+                {
+                    return id.GetString()!;
+                }
+            }
+        }
+
+        using var loadResponse = await client.PostAsJsonAsync(
+            "/api/v1/models/load",
+            new { model = modelId },
+            cancellationToken);
+        if (!loadResponse.IsSuccessStatusCode)
+        {
+            throw new ModelUnavailableException(
+                $"LM Studio no pudo cargar el modelo {modelId} (HTTP {(int)loadResponse.StatusCode}).",
+                loadResponse.StatusCode);
+        }
+
+        using var loadJson = await JsonDocument.ParseAsync(
+            await loadResponse.Content.ReadAsStreamAsync(cancellationToken),
+            cancellationToken: cancellationToken);
+        if (loadJson.RootElement.ValueKind != JsonValueKind.Object
+            || !loadJson.RootElement.TryGetProperty("instance_id", out var instanceId)
+            || instanceId.ValueKind != JsonValueKind.String
+            || string.IsNullOrWhiteSpace(instanceId.GetString()))
+        {
+            throw new JsonException("LM Studio no devolvió el identificador de la instancia cargada.");
+        }
+
+        return instanceId.GetString()!;
+    }
+
+    private async Task<PlantIdentificationResult> AnalyzeWithClientAsync(
+        HttpClient client,
+        string model,
+        string imageData,
+        string userPrompt,
+        string systemPrompt,
+        int maxTokens,
+        CancellationToken cancellationToken)
+    {
         var request = new
         {
             model,
@@ -298,7 +454,7 @@ public sealed class LmStudioPlantImageAnalyzer(
             store = false
         };
 
-        using var response = await httpClient.PostAsJsonAsync(
+        using var response = await client.PostAsJsonAsync(
             "/api/v1/chat",
             request,
             cancellationToken);
@@ -431,66 +587,7 @@ public sealed class LmStudioPlantImageAnalyzer(
         public string[] Recommendations { get; init; } = [];
     }
 
-    private async Task<string> GetManuallyLoadedModelAsync(CancellationToken cancellationToken)
-    {
-        using var response = await httpClient.GetAsync("/api/v1/models", cancellationToken);
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new HttpRequestException(
-                $"LM Studio no pudo informar qué modelo está cargado manualmente (HTTP {(int)response.StatusCode}).",
-                null,
-                response.StatusCode);
-        }
-
-        using var responseJson = await JsonDocument.ParseAsync(
-            await response.Content.ReadAsStreamAsync(cancellationToken),
-            cancellationToken: cancellationToken);
-
-        var root = responseJson.RootElement;
-        if (root.ValueKind != JsonValueKind.Object
-            || !root.TryGetProperty("models", out var models)
-            || models.ValueKind != JsonValueKind.Array)
-        {
-            throw new JsonException("LM Studio devolvió una lista de modelos inválida.");
-        }
-
-        var manuallyLoadedModels = new List<string>();
-        foreach (var model in models.EnumerateArray())
-        {
-            if (model.ValueKind == JsonValueKind.Object
-                && model.TryGetProperty("loaded_instances", out var instance)
-                && instance.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var loadedInstance in instance.EnumerateArray())
-                {
-                    if (loadedInstance.ValueKind == JsonValueKind.Object
-                        && loadedInstance.TryGetProperty("id", out var id)
-                        && id.ValueKind == JsonValueKind.String
-                        && !string.IsNullOrWhiteSpace(id.GetString())
-                        && (!loadedInstance.TryGetProperty("remaining_ttl_seconds", out var remainingTtl)
-                            || remainingTtl.ValueKind == JsonValueKind.Null))
-                    {
-                        var modelId = id.GetString()!;
-                        if (!manuallyLoadedModels.Contains(modelId, StringComparer.Ordinal))
-                        {
-                            manuallyLoadedModels.Add(modelId);
-                        }
-                    }
-                }
-            }
-        }
-
-        return manuallyLoadedModels.Count switch
-        {
-            1 => manuallyLoadedModels[0],
-            0 => throw new HttpRequestException(
-                "No hay un modelo cargado manualmente en LM Studio. Cargá allí el modelo que querés usar y volvé a intentar.",
-                null,
-                System.Net.HttpStatusCode.ServiceUnavailable),
-            _ => throw new HttpRequestException(
-                "Hay más de un modelo cargado manualmente en LM Studio. Dejá cargado solo el que querés usar y volvé a intentar.",
-                null,
-                System.Net.HttpStatusCode.Conflict)
-        };
-    }
+    private sealed class ModelUnavailableException(
+        string message,
+        System.Net.HttpStatusCode? statusCode = null) : HttpRequestException(message, null, statusCode);
 }

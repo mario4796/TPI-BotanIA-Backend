@@ -1,0 +1,161 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text;
+using BotanIA.Application.Devices;
+using BotanIA.Application.Devices.Interfaces;
+using BotanIA.Infrastructure.Devices;
+using BotanIA.Infrastructure.Workers;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
+using Microsoft.IdentityModel.Tokens;
+using Moq;
+
+namespace BotanIA.Integration.Tests.Devices;
+
+public sealed class DeviceApiTests
+{
+    [Theory]
+    [InlineData("/api/devices")]
+    [InlineData("/api/devices/11111111-1111-1111-1111-111111111111")]
+    [InlineData("/hubs/devices/negotiate?negotiateVersion=1")]
+    public async Task Anonymous_IsUnauthorized(string path)
+    {
+        using var app = new DeviceApiFactory();
+        using var client = app.CreateClient();
+        var response = path.Contains("negotiate") ? await client.PostAsync(path, null) : await client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        app.Devices.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task CookieIdentity_IsPassedToApplication()
+    {
+        using var app = new DeviceApiFactory();
+        var user = Guid.NewGuid();
+        app.Devices.Setup(d => d.ListAsync(user, 0, 50, It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        using var client = app.AuthenticatedClient(user);
+        var response = await client.GetAsync("/api/devices");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        app.Devices.VerifyAll();
+    }
+
+    [Fact]
+    public async Task InvalidUserIdentity_IsUnauthorized()
+    {
+        using var app = new DeviceApiFactory();
+        using var client = app.AuthenticatedClient(Guid.Empty);
+        var response = await client.GetAsync("/api/devices");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        app.Devices.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(DeviceError.Forbidden, HttpStatusCode.Forbidden)]
+    [InlineData(DeviceError.NotFound, HttpStatusCode.NotFound)]
+    public async Task ApplicationErrors_AreProblemDetails(DeviceError error, HttpStatusCode expected)
+    {
+        using var app = new DeviceApiFactory();
+        var user = Guid.NewGuid(); var device = Guid.NewGuid();
+        app.Devices.Setup(d => d.GetAsync(user, device, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DeviceException(error, "No disponible"));
+        using var client = app.AuthenticatedClient(user);
+        var response = await client.GetAsync($"/api/devices/{device}");
+        Assert.Equal(expected, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+    }
+    [Theory]
+    [InlineData(0)]
+    [InlineData(14)]
+    [InlineData(51)]
+    public async Task Lighting_RejectsUnsafeRange(int brightness)
+    {
+        using var app = new DeviceApiFactory();
+        using var client = app.AuthenticatedClient(Guid.NewGuid());
+        var response = await client.PutAsJsonAsync($"/api/devices/{Guid.NewGuid()}/lighting", new { brightness });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        app.Devices.VerifyNoOtherCalls();
+        app.Lighting.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Lighting_RequiresOwnershipBeforeSending()
+    {
+        using var app = new DeviceApiFactory();
+        var user = Guid.NewGuid(); var id = Guid.NewGuid();
+        app.Devices.Setup(d => d.GetAsync(user, id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DeviceException(DeviceError.NotFound, "Dispositivo no encontrado."));
+        using var client = app.AuthenticatedClient(user);
+        var response = await client.PutAsJsonAsync($"/api/devices/{id}/lighting", new { brightness = 20 });
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        app.Lighting.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Lighting_DoesNotReportSuccessBeforeDeviceAcknowledges()
+    {
+        using var app = new DeviceApiFactory();
+        var user = Guid.NewGuid(); var id = Guid.NewGuid();
+        app.Devices.Setup(d => d.GetAsync(user, id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DeviceDto(id, "esp32-botania-01", "Test", null, "1.2.0", Guid.NewGuid(),
+                null, null, "online", DateTimeOffset.UtcNow, -60, []));
+        var confirmation = new TaskCompletionSource<LedBrightnessResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        app.Lighting.Setup(l => l.SetAsync("esp32-botania-01", 25, It.IsAny<CancellationToken>()))
+            .Callback(() => sent.SetResult()).Returns(confirmation.Task);
+        using var client = app.AuthenticatedClient(user);
+        var request = client.PutAsJsonAsync($"/api/devices/{id}/lighting", new { brightness = 25 });
+        await sent.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(request.IsCompleted);
+        confirmation.SetResult(new(25));
+        var response = await request;
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(25, (await response.Content.ReadFromJsonAsync<LedBrightnessResult>())!.Brightness);
+    }
+
+}
+
+internal sealed class DeviceApiFactory : WebApplicationFactory<Program>
+{
+    private const string Key = "botania-tests-only-key-not-for-production-1234567890";
+    public Mock<IDeviceLighting> Lighting { get; } = new(MockBehavior.Strict);
+    public Mock<IDeviceService> Devices { get; } = new(MockBehavior.Strict);
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        builder.ConfigureHostConfiguration(configuration => configuration.AddInMemoryCollection(new Dictionary<string, string?> {
+            ["ConnectionStrings:BotanIA"] = "Host=127.0.0.1;Database=unused;Username=unused;Password=unused",
+            ["JwtSettings:SecretKey"] = Key, ["JwtSettings:Issuer"] = "botania-tests", ["JwtSettings:Audience"] = "botania-tests"
+        }));
+        return base.CreateHost(builder);
+    }
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Testing");
+        builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(new Dictionary<string, string?> {
+            ["ConnectionStrings:BotanIA"] = "Host=127.0.0.1;Database=unused;Username=unused;Password=unused",
+            ["JwtSettings:SecretKey"] = Key, ["JwtSettings:Issuer"] = "botania-tests", ["JwtSettings:Audience"] = "botania-tests",
+            ["Mqtt:Enabled"] = "false", ["Cors:Origins:0"] = "https://frontend.test"
+        }));
+        builder.ConfigureTestServices(services => {
+            foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IHostedService) &&
+                (d.ImplementationType == typeof(MqttDeviceWorker) || d.ImplementationType == typeof(DeviceConnectivityWorker)
+                    || d.ImplementationType == typeof(NotificationWorker))).ToList()) services.Remove(descriptor);
+            services.RemoveAll<IDeviceService>(); services.AddSingleton(Devices.Object);
+            services.RemoveAll<IDeviceLighting>(); services.AddSingleton(Lighting.Object);
+        });
+    }
+    public HttpClient AuthenticatedClient(Guid user)
+    {
+        var client = CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+        var token = new JwtSecurityToken("botania-tests", "botania-tests", [new Claim("sub", user.ToString())],
+            expires: DateTime.UtcNow.AddMinutes(10), signingCredentials: new(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Key)), SecurityAlgorithms.HmacSha256));
+        client.DefaultRequestHeaders.Add("Cookie", "botania.auth=" + new JwtSecurityTokenHandler().WriteToken(token));
+        return client;
+    }
+}
