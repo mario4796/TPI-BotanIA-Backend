@@ -49,6 +49,8 @@ public static class DependencyInjection
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<BotanIADbContext>());
         services.AddScoped<IAppUserRepository, AppUserRepository>();
         services.AddScoped<ILocationRepository, LocationRepository>();
+        services.AddScoped<ILocationAreaRepository, LocationAreaRepository>();
+        services.AddScoped<ILocationAreaService, LocationAreaService>();
         services.AddScoped<ISpeciesRepository, SpeciesRepository>();
         services.AddScoped<IPlantRepository, PlantRepository>();
         services.AddScoped<IPlantPhotoRepository, PlantPhotoRepository>();
@@ -64,6 +66,7 @@ public static class DependencyInjection
         services.AddScoped<IDeviceCommandRepository, DeviceCommandRepository>();
         services.AddScoped<IDeviceCommandEventRepository, DeviceCommandEventRepository>();
         services.AddScoped<ISensorReadingRepository, SensorReadingRepository>();
+        services.AddScoped<IPlantCompatibilityRepository, PlantCompatibilityRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();
         services.AddScoped<IPushNotificationService, WebPushNotificationService>();

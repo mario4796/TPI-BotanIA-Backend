@@ -5,6 +5,7 @@ public sealed record CreateSeedCommand(
     string CommonName,
     string? ScientificName,
     Guid LocationId,
+    Guid? LocationAreaId,
     string LocationName,
     string Environment,
     string? PotType,
