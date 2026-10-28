@@ -1,0 +1,20 @@
+using BotanIA.Application.Devices;
+
+namespace BotanIA.Application.Tests.Devices;
+
+public sealed class DeviceIdentityTests
+{
+    [Theory]
+    [InlineData("esp32-botania-01")]
+    [InlineData(" ESP32-BOTANIA-01 ")]
+    public void WrittenOrScannedText_UsesTheSameId(string input) =>
+        Assert.Equal(DeviceIdentity.PrototypeId, DeviceIdentity.Normalize(input));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("esp32-otro")]
+    [InlineData("https://example.com/esp32-botania-01")]
+    public void UnknownId_IsRejected(string? input) =>
+        Assert.Throws<DeviceException>(() => DeviceIdentity.Normalize(input));
+}

@@ -26,6 +26,8 @@ public sealed class DeviceConfiguration : IEntityTypeConfiguration<Device>
         builder.HasIndex(x => x.OwnerUserId).HasDatabaseName("ix_device_owner");
         builder.HasIndex(x => x.LocationId).HasDatabaseName("ix_device_location");
         builder.HasIndex(x => x.LocationAreaId).HasDatabaseName("ix_device_location_area");
+        builder.HasIndex(x => x.LastSeenAt).HasFilter("retired_at IS NULL AND status = 'online'")
+            .HasDatabaseName("ix_device_online_last_seen");
         builder.HasOne<AppUser>()
             .WithMany()
             .HasForeignKey(x => x.OwnerUserId)
