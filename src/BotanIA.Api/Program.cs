@@ -9,6 +9,7 @@ using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Application.Notifications;
 using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Locations;
+using BotanIA.Application.Nurseries;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -79,6 +80,7 @@ builder.Services.AddScoped<IPlantClimateImpactService, PlantClimateImpactService
 builder.Services.AddScoped<IPlantService, PlantService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<ILocationService, LocationService>();
+builder.Services.AddScoped<INurseriesService, NurseriesService>();
 
 builder.Services.Configure<VapidOptions>(builder.Configuration.GetSection(VapidOptions.SectionName));
 builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
@@ -139,7 +141,10 @@ if (app.Environment.IsDevelopment())
     });
 }
 
-app.UseHttpsRedirection();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 app.UseCors("Angular");
 app.UseAuthentication();
 app.UseAuthorization();

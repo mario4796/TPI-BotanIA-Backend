@@ -196,6 +196,57 @@ CREATE TABLE garden.plant_photo (
 CREATE INDEX ix_plant_photo_plant_captured
     ON garden.plant_photo(plant_id, captured_at DESC);
 
+CREATE TABLE garden.nursery (
+                                id uuid PRIMARY KEY,
+                                name text NOT NULL,
+                                address_line text NOT NULL,
+                                latitude numeric(9,6) NOT NULL,
+                                longitude numeric(9,6) NOT NULL,
+                                hours_label text NOT NULL,
+                                categories text NOT NULL,
+                                created_at timestamptz NOT NULL DEFAULT now(),
+                                archived_at timestamptz,
+                                CONSTRAINT ck_nursery_name_not_blank CHECK (btrim(name) <> ''),
+                                CONSTRAINT ck_nursery_address_not_blank CHECK (btrim(address_line) <> ''),
+                                CONSTRAINT ck_nursery_hours_not_blank CHECK (btrim(hours_label) <> ''),
+                                CONSTRAINT ck_nursery_categories_not_blank CHECK (btrim(categories) <> ''),
+                                CONSTRAINT ck_nursery_latitude CHECK (latitude BETWEEN -90 AND 90),
+                                CONSTRAINT ck_nursery_longitude CHECK (longitude BETWEEN -180 AND 180)
+);
+
+CREATE TABLE garden.nursery_review (
+                                       id uuid PRIMARY KEY,
+                                       nursery_id uuid NOT NULL REFERENCES garden.nursery(id) ON DELETE CASCADE,
+                                       author_name text NOT NULL,
+                                       rating integer NOT NULL,
+                                       comment text NOT NULL,
+                                       created_at timestamptz NOT NULL DEFAULT now(),
+                                       CONSTRAINT ck_nursery_review_author_not_blank CHECK (btrim(author_name) <> ''),
+                                       CONSTRAINT ck_nursery_review_comment_not_blank CHECK (btrim(comment) <> ''),
+                                       CONSTRAINT ck_nursery_review_rating CHECK (rating BETWEEN 1 AND 5)
+);
+
+CREATE INDEX ix_nursery_review_nursery ON garden.nursery_review(nursery_id);
+
+INSERT INTO garden.nursery (id, name, address_line, latitude, longitude, hours_label, categories, created_at) VALUES
+                                                                                                                  ('a1111111-1111-4111-8111-111111111111', 'Vivero orgánico EcoSemilla', 'Av. Santa Fe 3421, Palermo, CABA', -34.588700, -58.415800, 'Abierto · cierra 19:30', 'Plantas de interior,Sustratos y abonos', '2026-09-01 12:00:00+00'),
+                                                                                                                  ('a2222222-2222-4222-8222-222222222222', 'Vivero La Raíz', 'Honduras 4780, Palermo, CABA', -34.581000, -58.436000, 'Abierto · cierra 18:30', 'Plantas de interior,Macetas', '2026-09-01 12:00:00+00'),
+                                                                                                                  ('a3333333-3333-4333-8333-333333333333', 'Jardín botánico de suministros', 'Gorriti 5120, Palermo, CABA', -34.606500, -58.424500, 'Abierto · cierra 20:00', 'Plantines de huerta,Semillas y tierra', '2026-09-01 12:00:00+00'),
+                                                                                                                  ('a4444444-4444-4444-8444-444444444444', 'Vivero Norte', 'Av. Cabildo 2200, Belgrano, CABA', -34.562800, -58.458000, 'Abierto · cierra 19:00', 'Árboles,Plantas de exterior', '2026-09-01 12:00:00+00'),
+                                                                                                                  ('a5555555-5555-4555-8555-555555555555', 'Vivero Nueva Córdoba', 'Obispo Trejo 1200, Córdoba', -31.424000, -64.186000, 'Abierto · cierra 19:00', 'Plantas de interior,Sustratos y abonos', '2026-09-01 12:00:00+00'),
+                                                                                                                  ('a6666666-6666-4666-8666-666666666666', 'Vivero General Paz', 'Av. Poeta Lugones 250, Córdoba', -31.410000, -64.175000, 'Abierto · cierra 18:00', 'Plantines de huerta', '2026-09-01 12:00:00+00'),
+                                                                                                                  ('a7777777-7777-4777-8777-777777777777', 'Vivero Pichincha', 'San Martín 1400, Rosario', -32.948500, -60.644000, 'Abierto · cierra 19:30', 'Plantas de interior,Macetas', '2026-09-01 12:00:00+00'),
+                                                                                                                  ('a8888888-8888-4888-8888-888888888888', 'Vivero Fisherton', 'Bv. Wilde 1800, Rosario', -32.930000, -60.670000, 'Abierto · cierra 18:30', 'Árboles,Semillas y tierra', '2026-09-01 12:00:00+00');
+
+INSERT INTO garden.nursery_review (id, nursery_id, author_name, rating, comment, created_at) VALUES
+                                                                                                 ('b1111111-1111-4111-8111-111111111111', 'a1111111-1111-4111-8111-111111111111', 'Mariana R.', 5, 'Buena variedad de plantas de interior y sustratos. Me ayudaron a elegir una planta para un ambiente con poca luz.', '2026-10-02 18:30:00+00'),
+                                                                                                 ('b2222222-2222-4222-8222-222222222222', 'a1111111-1111-4111-8111-111111111111', 'Lucas P.', 4, 'Buen asesoramiento y precios claros. El sábado estaba lleno, pero atendieron rápido.', '2026-09-12 15:00:00+00'),
+                                                                                                 ('b3333333-3333-4333-8333-333333333333', 'a2222222-2222-4222-8222-222222222222', 'Sofía M.', 5, 'Maceta y planta salieron sanas. Volvería a comprar el sustrato.', '2026-10-02 18:30:00+00'),
+                                                                                                 ('b4444444-4444-4444-8444-444444444444', 'a3333333-3333-4333-8333-333333333333', 'Ana G.', 5, 'Conseguí plantines de huerta y tierra en el mismo lugar.', '2026-09-12 15:00:00+00'),
+                                                                                                 ('b5555555-5555-4555-8555-555555555555', 'a3333333-3333-4333-8333-333333333333', 'Diego F.', 4, 'Buena semilla de estación. El local cierra puntual.', '2026-10-02 18:30:00+00'),
+                                                                                                 ('b6666666-6666-4666-8666-666666666666', 'a5555555-5555-4555-8555-555555555555', 'Valentina S.', 5, 'Tienen plantas chicas para balcón y explican el riego.', '2026-10-02 18:30:00+00'),
+                                                                                                 ('b7777777-7777-4777-8777-777777777777', 'a7777777-7777-4777-8777-777777777777', 'Martín L.', 4, 'Buena atención y macetas de varios tamaños.', '2026-09-12 15:00:00+00');
+
 -- ============================================================================
 -- 3. IOT (Dispositivos, sensores, lecturas y comandos)
 -- ============================================================================

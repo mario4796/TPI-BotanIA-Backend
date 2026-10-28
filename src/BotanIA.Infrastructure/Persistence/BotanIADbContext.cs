@@ -30,6 +30,8 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     public DbSet<HealthAssessment> HealthAssessments => Set<HealthAssessment>();
     public DbSet<Recommendation> Recommendations => Set<Recommendation>();
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<Nursery> Nurseries => Set<Nursery>();
+    public DbSet<NurseryReview> NurseryReviews => Set<NurseryReview>();
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
