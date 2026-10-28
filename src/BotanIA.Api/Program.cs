@@ -80,6 +80,7 @@ builder.Services.AddScoped<IPlantClimateImpactService, PlantClimateImpactService
 builder.Services.AddScoped<IPlantService, PlantService>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<ILocationService, LocationService>();
+builder.Services.AddScoped<IPlantCompatibilityService, PlantCompatibilityService>();
 builder.Services.AddScoped<INurseriesService, NurseriesService>();
 
 builder.Services.Configure<VapidOptions>(builder.Configuration.GetSection(VapidOptions.SectionName));
