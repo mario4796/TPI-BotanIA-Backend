@@ -31,7 +31,24 @@ public sealed class NotificationService : INotificationService
         Guid userId,
         CancellationToken cancellationToken = default)
     {
-        var rows = await _notifications.ListByUserIdAsync(userId, cancellationToken);
+        var rows = (await _notifications.ListByUserIdAsync(userId, cancellationToken))
+            .GroupBy(notification => notification.SourceType == "weather"
+                ? new
+                {
+                    SourceType = notification.SourceType,
+                    TargetId = notification.TargetId,
+                    Title = notification.Title,
+                    Body = notification.Body
+                }
+                : new
+                {
+                    SourceType = notification.SourceType,
+                    TargetId = notification.TargetId,
+                    Title = notification.Title + notification.Id,
+                    Body = notification.Body
+                })
+            .Select(group => group.OrderByDescending(notification => notification.CreatedAt).First())
+            .ToArray();
         var plantIds = rows
             .Where(n => n.TargetId.HasValue)
             .Select(n => n.TargetId!.Value)
@@ -216,6 +233,7 @@ public sealed class NotificationService : INotificationService
         notification.Icon,
         notification.TargetId,
         notification.SourceType,
+        notification.SourceId,
         notification.CreatedAt,
         notification.ReadAt.HasValue,
         RouteFor(notification),

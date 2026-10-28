@@ -1,7 +1,8 @@
 using BotanIA.Application.Devices.Interfaces;
-using BotanIA.Application.Interfaces;
 using BotanIA.Application.Guidance.Interfaces;
+using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
+using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Plants.DTOs;
 using BotanIA.Application.Plants.Interfaces;
 using BotanIA.Domain.Entities;
@@ -24,6 +25,8 @@ public sealed class PlantService : IPlantService
     private readonly IDevicePlantAssignmentRepository _devicePlantAssignmentRepository;
     private readonly IPlantTaskRepository _plantTaskRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ICareEventRepository _careEventRepository;
+    private readonly INotificationRepository _notificationRepository;
 
     public PlantService(
         IPlantRepository plantRepository,
@@ -37,7 +40,9 @@ public sealed class PlantService : IPlantService
         IAiRunRepository aiRunRepository,
         IHealthAssessmentRepository healthAssessmentRepository,
         IPlantImageAnalyzer plantImageAnalyzer,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        ICareEventRepository careEventRepository,
+        INotificationRepository notificationRepository)
     {
         _plantRepository = plantRepository;
         _speciesRepository = speciesRepository;
@@ -51,6 +56,8 @@ public sealed class PlantService : IPlantService
         _healthAssessmentRepository = healthAssessmentRepository;
         _plantImageAnalyzer = plantImageAnalyzer;
         _unitOfWork = unitOfWork;
+        _careEventRepository = careEventRepository;
+        _notificationRepository = notificationRepository;
     }
 
     public async Task<ArchivePlantResult> ArchivePlantAsync(
@@ -316,9 +323,9 @@ public sealed class PlantService : IPlantService
             .SequenceEqual(second.GetBuffer().AsSpan(0, checked((int)second.Length)));
 
     public async Task<bool> TransplantPlantAsync(
-        Guid plantId,
-        Guid userId,
-        CancellationToken cancellationToken = default)
+    Guid plantId,
+    Guid userId,
+    CancellationToken cancellationToken = default)
     {
         var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
         if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != userId)
@@ -328,27 +335,25 @@ public sealed class PlantService : IPlantService
 
         if (!string.Equals(plant.LifecycleStage, "seedling", StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException("La planta no está en estado 'seedling'.");
-        }
-
-        // Verificación de antigüedad mínima (si se dispone de AcquiredAt)
-        const int MinDaysForTransplant = 14; // ajustar según requisitos
-        if (plant.AcquiredAt.HasValue)
-        {
-            var acquired = plant.AcquiredAt.Value;
-            var now = DateOnly.FromDateTime(DateTime.UtcNow);
-            var days = (now.ToDateTime(TimeOnly.MinValue) - acquired.ToDateTime(TimeOnly.MinValue)).TotalDays;
-            if (days < MinDaysForTransplant)
+            if (plant.TransplantedAt.HasValue)
             {
-                throw new InvalidOperationException($"La planta debe tener al menos {MinDaysForTransplant} días desde la siembra para trasplantar.");
+                return true; // Si ya fue trasplantada antes, devolvemos true (Idempotencia)
             }
+            throw new InvalidOperationException("Solo se puede registrar el trasplante de una planta en estado 'seedling'.");
         }
 
-        // TODO: Verificar los tres hitos (si dispones de la información) -> comprobar en eventos, tareas o mediciones
-        // if (!CheckMilestones(plantId)) { throw new InvalidOperationException("No se han alcanzado los hitos necesarios para el trasplante."); }
+        // Verificación de los 3 hitos de desarrollo obligatorios
+        if (!plant.CotyledonsUnfoldedAt.HasValue
+            || !plant.TrueLeavesAppearedAt.HasValue
+            || !plant.StemHardenedAt.HasValue)
+        {
+            throw new InvalidOperationException("Para registrar el trasplante, primero debés marcar los tres hitos de desarrollo de la planta.");
+        }
 
-        plant.LifecycleStage = "mature";
+        plant.TransplantedAt = DateTimeOffset.UtcNow;
+        plant.LifecycleStage = "juvenile";
         plant.UpdatedAt = DateTimeOffset.UtcNow;
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return true;
     }
@@ -491,16 +496,15 @@ public sealed class PlantService : IPlantService
     }
 
     public async Task<object?> GetSheetByIdAsync(
-        Guid plantId,
-        Guid userId,
-        CancellationToken cancellationToken = default)
+       Guid plantId,
+       Guid userId,
+       CancellationToken cancellationToken = default)
     {
         var stage = await _plantRepository.GetLifecycleStageAsync(plantId, userId, cancellationToken);
         if (stage is null)
         {
             return null;
         }
-
         if (string.Equals(stage, "seed", StringComparison.OrdinalIgnoreCase))
         {
             return await _plantRepository.GetSeedSheetByIdAsync(plantId, userId, cancellationToken);
@@ -508,7 +512,6 @@ public sealed class PlantService : IPlantService
         {
             return await _plantRepository.GetSeedlingSheetByIdAsync(plantId, userId, cancellationToken);
         }
-
         return await _plantRepository.GetPlantSheetByIdAsync(plantId, userId, cancellationToken);
     }
 
@@ -542,6 +545,7 @@ public sealed class PlantService : IPlantService
         if (string.Equals(plant.LifecycleStage, "seed", StringComparison.OrdinalIgnoreCase))
         {
             plant.LifecycleStage = "seedling";
+            plant.SeedlingStartedAt = DateTimeOffset.UtcNow;
             plant.UpdatedAt = DateTimeOffset.UtcNow;
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
@@ -610,8 +614,7 @@ public sealed class PlantService : IPlantService
             species.ScientificName,
             location.Name,
             command.Quantity,
-            regadaHoy: false,
-           calendario: []);
+            regadaHoy: false);
     }
     public async Task<bool> ConfirmSeedWateringAsync(Guid plantId, Guid userId, CancellationToken cancellationToken = default)
     {
@@ -621,19 +624,32 @@ public sealed class PlantService : IPlantService
             return false;
         }
 
+        var now = DateTimeOffset.UtcNow;
         var careEvent = new CareEvent
         {
             Id = Guid.NewGuid(),
             PlantId = plant.Id,
             CareType = "watering",
-            OccurredAt = DateTimeOffset.UtcNow,
+            OccurredAt = now,
             Notes = "Confirmación de humedad de sustrato"
         };
 
         await _plantRepository.AddCareEventAsync(careEvent, cancellationToken);
 
-        //Persistimos los cambios mediante el Unit of Work
+        var task = await _plantTaskRepository.GetNextPendingAsync(plantId, "water", cancellationToken);
+        if (task is not null)
+        {
+            task.Status = "completed";
+            task.CompletedAt = now;
+            task.CompletedByCareEventId = careEvent.Id;
+            task.UpdatedAt = now;
+        }
+
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+        if (task is not null)
+        {
+            await _notificationRepository.ResolveTaskNotificationAsync(task.Id, now, cancellationToken);
+        }
 
         return true;
     }
@@ -690,12 +706,11 @@ public sealed class PlantService : IPlantService
     }
 
     private static SeedSheetDataDto ToSeedSheet(
-           Plant plant,
-           string? scientificName,
-           string ubicacion,
-           int cantidad,
-           bool regadaHoy,
-           IReadOnlyList<CalendarioItemDto> calendario) 
+         Plant plant,
+         string? scientificName,
+         string ubicacion,
+         int cantidad,
+         bool regadaHoy)
     {
         return new SeedSheetDataDto(
             plant.Id,
@@ -710,6 +725,165 @@ public sealed class PlantService : IPlantService
             cantidad,
             plant.Environment,
             plant.PotType,
-            calendario); 
+            []);
     }
+    public Task<IReadOnlyList<PlantTaskListItemDto>> GetTasksAsync(
+        Guid userId,
+        DateTimeOffset? from,
+        DateTimeOffset? to,
+        CancellationToken cancellationToken = default)
+    {
+        if (from.HasValue && to.HasValue && from > to)
+        {
+            throw new InvalidOperationException("El inicio del período no puede ser posterior al final.");
+        }
+        if (from.HasValue && to.HasValue && to.Value - from.Value > TimeSpan.FromDays(31))
+        {
+            throw new InvalidOperationException("El período consultado no puede superar los 31 días.");
+        }
+        return _plantRepository.GetTasksByUserIdAsync(userId, from, to, cancellationToken);
+    }
+
+    
+    public async Task<PlantTaskDto?> CompleteDiagnosisTaskAsync(
+        Guid plantId,
+        Guid taskId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
+        if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != userId)
+        {
+            return null;
+        }
+        var task = await _plantTaskRepository.GetByIdAsync(taskId, cancellationToken);
+        if (task is null || task.PlantId != plantId)
+        {
+            return null;
+        }
+        if (task.ActionType != "diagnosis" || task.Status != "pending")
+        {
+            throw new InvalidOperationException("Solo se pueden completar tareas de diagnóstico pendientes.");
+        }
+        if (plant.LifecycleStage is "seed" or "seedling")
+        {
+            throw new InvalidOperationException("Las tareas de diagnóstico solo están disponibles para plantas.");
+        }
+        var now = DateTimeOffset.UtcNow;
+        task.Status = "completed";
+        task.CompletedAt = now;
+        task.UpdatedAt = now;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _notificationRepository.ResolveTaskNotificationAsync(task.Id, now, cancellationToken);
+        return ToPlantTaskDto(task);
+    }
+    public async Task<WateringResultDto?> RecordWateringAsync(
+        Guid plantId,
+        Guid userId,
+        Guid? taskId,
+        bool watered,
+        decimal? amount,
+        string? unit,
+        string? notes,
+        CancellationToken cancellationToken = default)
+    {
+        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
+        if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != userId)
+        {
+            return null;
+        }
+        var task = taskId.HasValue
+            ? await _plantTaskRepository.GetByIdAsync(taskId.Value, cancellationToken)
+            : await _plantTaskRepository.GetNextPendingAsync(plantId, "water", cancellationToken);
+        if (taskId.HasValue && task is null)
+        {
+            throw new InvalidOperationException("La tarea de riego no existe.");
+        }
+        if (task is not null
+            && (task.PlantId != plantId || task.ActionType != "water" || task.Status != "pending"))
+        {
+            throw new InvalidOperationException("La tarea de riego no existe o ya fue resuelta.");
+        }
+        if (!watered && task is null)
+        {
+            throw new InvalidOperationException("No hay una tarea de riego pendiente para omitir.");
+        }
+        var now = DateTimeOffset.UtcNow;
+        if (watered)
+        {
+            if (amount.HasValue != !string.IsNullOrWhiteSpace(unit))
+            {
+                throw new InvalidOperationException("La cantidad y la unidad deben informarse juntas.");
+            }
+            var careEvent = new CareEvent
+            {
+                PlantId = plantId,
+                PerformedByUserId = userId,
+                CareType = "watering",
+                Amount = amount,
+                Unit = amount.HasValue ? unit!.Trim() : null,
+                Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim(),
+                Source = "manual",
+                OccurredAt = now
+            };
+            await _careEventRepository.AddAsync(careEvent, cancellationToken);
+            if (task is not null)
+            {
+                task.Status = "completed";
+                task.CompletedAt = now;
+                task.CompletedByCareEventId = careEvent.Id;
+                task.UpdatedAt = now;
+            }
+        }
+        else
+        {
+            task!.Status = "skipped";
+            task.CompletedAt = now;
+            task.UpdatedAt = now;
+        }
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        if (task is not null)
+        {
+            await _notificationRepository.ResolveTaskNotificationAsync(task.Id, now, cancellationToken);
+        }
+        return new WateringResultDto(watered, task?.Id, task?.Status, now);
+    }
+    public async Task<bool> SetSeedlingMilestoneAsync(
+        Guid plantId,
+        Guid userId,
+        string milestone,
+        bool completed,
+        CancellationToken cancellationToken = default)
+    {
+        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
+        if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != userId)
+        {
+            return false;
+        }
+        if (!string.Equals(plant.LifecycleStage, "seedling", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Los hitos de desarrollo solo están disponibles para seedling.");
+        }
+        var completedAt = completed ? DateTimeOffset.UtcNow : (DateTimeOffset?)null;
+        switch (milestone)
+        {
+            case "cotyledons":
+                plant.CotyledonsUnfoldedAt = completedAt;
+                break;
+            case "true-leaves":
+                plant.TrueLeavesAppearedAt = completedAt;
+                break;
+            case "hardened-stem":
+                plant.StemHardenedAt = completedAt;
+                break;
+            default:
+                throw new InvalidOperationException("El hito de desarrollo no es válido.");
+        }
+        plant.UpdatedAt = DateTimeOffset.UtcNow;
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+   
+    private static PlantTaskDto ToPlantTaskDto(PlantTask task) =>
+        new(task.Id, task.PlantId, task.ActionType, task.Title, task.Instructions, task.Status, task.DueAt);
 }

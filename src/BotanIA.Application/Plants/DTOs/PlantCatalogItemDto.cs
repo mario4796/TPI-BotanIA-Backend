@@ -10,6 +10,7 @@ public record PlantCatalogItemDto(
     string NextWatering,
     string Category,
     string Image,
-    string Alt
+    string Alt,
+    string LifecycleStage 
 );
 

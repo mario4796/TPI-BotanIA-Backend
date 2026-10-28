@@ -1,16 +1,16 @@
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
 using BotanIA.Application.Notifications.DTOs;
 using BotanIA.Application.Notifications.Interfaces;
+using BotanIA.Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 
 namespace BotanIA.Api.Controllers;
 
-[Authorize]
+
 [ApiController]
-[Route("api/notifications")]
-[ProducesResponseType(StatusCodes.Status401Unauthorized)]
+[Route("api/[controller]")]
 public class NotificationsController(INotificationService notificationService) : ControllerBase
 {
     private Guid GetCurrentUserId()

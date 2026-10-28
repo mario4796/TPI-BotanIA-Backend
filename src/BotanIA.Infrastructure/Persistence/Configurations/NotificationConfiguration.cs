@@ -49,6 +49,11 @@ public sealed class NotificationConfiguration : IEntityTypeConfiguration<Notific
             .IsUnique()
             .HasDatabaseName("ux_notification_user_source");
 
+        builder.HasIndex(x => new { x.TargetId, x.ExpectedAt })
+            .IsUnique()
+            .HasFilter("source_type = 'weather' AND expected_at IS NOT NULL AND resolved_at IS NULL")
+            .HasDatabaseName("ux_notification_active_weather_forecast");
+
         builder.HasOne<AppUser>()
             .WithMany()
             .HasForeignKey(x => x.UserId)
