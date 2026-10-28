@@ -12,6 +12,8 @@ public class Device
     public string? FirmwareVersion { get; set; }
     public string Status { get; set; } = "provisioning";
     public DateTimeOffset? LastSeenAt { get; set; }
+    public Guid? CurrentBootId { get; set; }
+    public DateTimeOffset? LastTelemetryObservedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? RetiredAt { get; set; }

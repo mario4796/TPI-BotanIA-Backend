@@ -4,6 +4,8 @@ using System.Text.Json;
 using BotanIA.Application.Plants.DTOs;
 using BotanIA.Application.Plants.Interfaces;
 using BotanIA.Infrastructure.PlantAnalysis;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 
 namespace BotanIA.Integration.Tests.PlantAnalysis;
 
@@ -18,7 +20,7 @@ public sealed class LmStudioPlantImageAnalyzerTests
             if (request.RequestUri?.AbsolutePath == "/api/v1/models")
             {
                 return JsonResponse(
-                    """{"models":[{"loaded_instances":[{"id":"vision-model","remaining_ttl_seconds":null}]}]}""");
+                    """{"models":[{"key":"vision-model","loaded_instances":[{"id":"vision-model"}]}]}""");
             }
 
             comparisonRequest = await request.Content!.ReadAsStringAsync(cancellationToken);
@@ -29,7 +31,7 @@ public sealed class LmStudioPlantImageAnalyzerTests
         {
             BaseAddress = new Uri("http://localhost:1234/")
         };
-        var analyzer = new LmStudioPlantImageAnalyzer(client, new PassthroughImageNormalizer());
+        var analyzer = CreateAnalyzer(client, client);
         using var originalImage = new MemoryStream([1, 2, 3]);
         using var currentImage = new MemoryStream([4, 5, 6]);
 
@@ -78,7 +80,7 @@ public sealed class LmStudioPlantImageAnalyzerTests
             if (request.RequestUri?.AbsolutePath == "/api/v1/models")
             {
                 return JsonResponse(
-                    """{"models":[{"loaded_instances":[{"id":"vision-model","remaining_ttl_seconds":null}]}]}""");
+                    """{"models":[{"key":"vision-model","loaded_instances":[{"id":"vision-model"}]}]}""");
             }
 
             completionRequest = await request.Content!.ReadAsStringAsync(cancellationToken);
@@ -89,7 +91,7 @@ public sealed class LmStudioPlantImageAnalyzerTests
         {
             BaseAddress = new Uri("http://localhost:1234/")
         };
-        var analyzer = new LmStudioPlantImageAnalyzer(client, new PassthroughImageNormalizer());
+        var analyzer = CreateAnalyzer(client, client);
         var result = new PlantIdentificationResult
         {
             Planta = "Lengua de suegra",
@@ -130,7 +132,133 @@ public sealed class LmStudioPlantImageAnalyzerTests
         Assert.Contains("missingFields", serializedRequest);
     }
 
-    private static HttpResponseMessage JsonResponse(string json) => new(HttpStatusCode.OK)
+    [Fact]
+    public async Task AnalyzeAsync_LoadsConfiguredFallbackModelWhenPrimaryModelCannotBeLoaded()
+    {
+        string? primaryLoadRequest = null;
+        string? localLoadRequest = null;
+        string? localAnalysisRequest = null;
+        var primaryHandler = new StubHttpMessageHandler(async (request, cancellationToken) =>
+        {
+            if (request.RequestUri?.AbsolutePath == "/api/v1/models")
+            {
+                return JsonResponse(
+                    """{"models":[{"key":"desktop-large-model","loaded_instances":[]}]}""");
+            }
+
+            primaryLoadRequest = await request.Content!.ReadAsStringAsync(cancellationToken);
+            return JsonResponse(
+                """{"error":"Device not reachable"}""",
+                HttpStatusCode.NotFound);
+        });
+        var localHandler = new StubHttpMessageHandler(async (request, cancellationToken) =>
+        {
+            if (request.RequestUri?.AbsolutePath == "/api/v1/models")
+            {
+                return JsonResponse(
+                    """{"models":[{"key":"local-small-model","loaded_instances":[]}]}""");
+            }
+
+            if (request.RequestUri?.AbsolutePath == "/api/v1/models/load")
+            {
+                localLoadRequest = await request.Content!.ReadAsStringAsync(cancellationToken);
+                return JsonResponse("""{"instance_id":"local-small-instance"}""");
+            }
+
+            localAnalysisRequest = await request.Content!.ReadAsStringAsync(cancellationToken);
+            return JsonResponse(
+                """{"output":[{"type":"message","content":"{\"planta\":\"Poto\",\"confianza\":\"media\",\"advertencias\":[],\"habito\":\"Trepadora\",\"diagnosticoVisual\":\"Hojas verdes\",\"fichaPlanta\":{\"nombreCientifico\":\"Epipremnum aureum\",\"tipoPlanta\":\"Trepadora\",\"demandaAgua\":\"media\",\"luzRecomendada\":\"Luz indirecta\",\"sustratoRecomendado\":\"Drenante\",\"criterioRiego\":\"Comprobar la humedad del sustrato antes de regar.\"}}"}]}""");
+        });
+        using var primaryClient = new HttpClient(primaryHandler)
+        {
+            BaseAddress = new Uri("http://localhost:1234/v1/")
+        };
+        using var localClient = new HttpClient(localHandler)
+        {
+            BaseAddress = new Uri("http://localhost:1234/v1/")
+        };
+        var analyzer = CreateAnalyzer(
+            primaryClient,
+            localClient,
+            primaryModelId: "desktop-large-model",
+            fallbackModelId: "local-small-model");
+        using var image = new MemoryStream([1, 2, 3]);
+
+        var result = await analyzer.AnalyzeAsync(image, "image/jpeg", null, CancellationToken.None);
+
+        Assert.Equal("Poto", result.Planta);
+        Assert.NotNull(primaryLoadRequest);
+        using var primaryLoadJson = JsonDocument.Parse(primaryLoadRequest);
+        Assert.Equal("desktop-large-model", primaryLoadJson.RootElement.GetProperty("model").GetString());
+        Assert.NotNull(localLoadRequest);
+        using var localLoadJson = JsonDocument.Parse(localLoadRequest);
+        Assert.Equal("local-small-model", localLoadJson.RootElement.GetProperty("model").GetString());
+        Assert.NotNull(localAnalysisRequest);
+        using var requestJson = JsonDocument.Parse(localAnalysisRequest);
+        Assert.Equal("local-small-instance", requestJson.RootElement.GetProperty("model").GetString());
+    }
+
+    [Fact]
+    public async Task AnalyzeAsync_AutomaticallyLoadsConfiguredPrimaryModel()
+    {
+        string? primaryLoadRequest = null;
+        string? analysisRequest = null;
+        var handler = new StubHttpMessageHandler(async (request, cancellationToken) =>
+        {
+            if (request.RequestUri?.AbsolutePath == "/api/v1/models")
+            {
+                return JsonResponse(
+                    """{"models":[{"key":"desktop-large-model","loaded_instances":[]}]}""");
+            }
+
+            if (request.RequestUri?.AbsolutePath == "/api/v1/models/load")
+            {
+                primaryLoadRequest = await request.Content!.ReadAsStringAsync(cancellationToken);
+                return JsonResponse("""{"instance_id":"desktop-large-instance"}""");
+            }
+
+            analysisRequest = await request.Content!.ReadAsStringAsync(cancellationToken);
+            return JsonResponse(
+                """{"output":[{"type":"message","content":"{\"planta\":\"Poto\",\"confianza\":\"media\",\"advertencias\":[],\"habito\":\"Trepadora\",\"diagnosticoVisual\":\"Hojas verdes\",\"fichaPlanta\":{\"nombreCientifico\":\"Epipremnum aureum\",\"tipoPlanta\":\"Trepadora\",\"demandaAgua\":\"media\",\"luzRecomendada\":\"Luz indirecta\",\"sustratoRecomendado\":\"Drenante\",\"criterioRiego\":\"Comprobar la humedad del sustrato antes de regar.\"}}"}]}""");
+        });
+        using var client = new HttpClient(handler)
+        {
+            BaseAddress = new Uri("http://localhost:1234/v1/")
+        };
+        var analyzer = CreateAnalyzer(
+            client,
+            client,
+            primaryModelId: "desktop-large-model",
+            fallbackModelId: "local-small-model");
+        using var image = new MemoryStream([1, 2, 3]);
+
+        await analyzer.AnalyzeAsync(image, "image/jpeg", null, CancellationToken.None);
+
+        Assert.NotNull(primaryLoadRequest);
+        using var loadJson = JsonDocument.Parse(primaryLoadRequest);
+        Assert.Equal("desktop-large-model", loadJson.RootElement.GetProperty("model").GetString());
+        Assert.NotNull(analysisRequest);
+        using var requestJson = JsonDocument.Parse(analysisRequest);
+        Assert.Equal("desktop-large-instance", requestJson.RootElement.GetProperty("model").GetString());
+    }
+
+    private static LmStudioPlantImageAnalyzer CreateAnalyzer(
+        HttpClient primaryClient,
+        HttpClient localClient,
+        string primaryModelId = "vision-model",
+        string fallbackModelId = "local-small-model") =>
+        new(
+            primaryClient,
+            new PassthroughImageNormalizer(),
+            new StubHttpClientFactory(localClient),
+            NullLogger<LmStudioPlantImageAnalyzer>.Instance,
+            Options.Create(new LmStudioOptions
+            {
+                PrimaryModelId = primaryModelId,
+                FallbackModelId = fallbackModelId
+            }));
+
+    private static HttpResponseMessage JsonResponse(string json, HttpStatusCode statusCode = HttpStatusCode.OK) => new(statusCode)
     {
         Content = new StringContent(json, Encoding.UTF8, "application/json")
     };
@@ -154,5 +282,10 @@ public sealed class LmStudioPlantImageAnalyzerTests
         protected override Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request,
             CancellationToken cancellationToken) => send(request, cancellationToken);
+    }
+
+    private sealed class StubHttpClientFactory(HttpClient client) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => client;
     }
 }
