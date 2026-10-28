@@ -16,6 +16,7 @@ public sealed class PlantService : IPlantService
     private readonly IPlantRepository _plantRepository;
     private readonly ISpeciesRepository _speciesRepository;
     private readonly ILocationRepository _locationRepository;
+    private readonly ILocationAreaRepository _locationAreaRepository;
     private readonly IPlantPhotoRepository _plantPhotoRepository;
     private readonly IPlantPhotoStorage _plantPhotoStorage;
     private readonly IAiRunRepository _aiRunRepository;
@@ -31,6 +32,7 @@ public sealed class PlantService : IPlantService
         IPlantRepository plantRepository,
         ISpeciesRepository speciesRepository,
         ILocationRepository locationRepository,
+        ILocationAreaRepository locationAreaRepository,
         IPlantPhotoRepository plantPhotoRepository,
         IPlantPhotoStorage plantPhotoStorage,
         IDevicePlantAssignmentRepository devicePlantAssignmentRepository,
@@ -45,6 +47,7 @@ public sealed class PlantService : IPlantService
         _plantRepository = plantRepository;
         _speciesRepository = speciesRepository;
         _locationRepository = locationRepository;
+        _locationAreaRepository = locationAreaRepository;
         _plantPhotoRepository = plantPhotoRepository;
         _plantPhotoStorage = plantPhotoStorage;
         _devicePlantAssignmentRepository = devicePlantAssignmentRepository;
@@ -401,12 +404,24 @@ public sealed class PlantService : IPlantService
         {
             throw new InvalidOperationException("El domicilio seleccionado no existe o no pertenece al usuario.");
         }
+        if (command.LocationAreaId.HasValue)
+        {
+            var areas = await _locationAreaRepository.GetAllByLocationIdAndUserIdAsync(
+                location.Id,
+                command.OwnerUserId,
+                cancellationToken);
+            if (!areas.Any(area => area.Id == command.LocationAreaId.Value))
+            {
+                throw new InvalidOperationException("El ambiente seleccionado no pertenece al domicilio.");
+            }
+        }
 
         var plant = new Plant
         {
             OwnerUserId = command.OwnerUserId,
             SpeciesId = species?.Id,
             LocationId = location.Id,
+            LocationAreaId = command.LocationAreaId,
             Name = command.Name.Trim(),
             LifecycleStage = command.LifecycleStage,
             Environment = command.Environment,
@@ -550,6 +565,14 @@ public sealed class PlantService : IPlantService
         {
             throw new InvalidOperationException("El domicilio seleccionado no existe o no pertenece al usuario.");
         }
+        if (command.LocationAreaId.HasValue &&
+            !((await _locationAreaRepository.GetAllByLocationIdAndUserIdAsync(
+                location.Id,
+                command.OwnerUserId,
+                cancellationToken)).Any(area => area.Id == command.LocationAreaId.Value)))
+        {
+            throw new InvalidOperationException("El ambiente seleccionado no pertenece al domicilio.");
+        }
 
         var scientificName = NormalizeUnidentified(command.ScientificName);
         var species = scientificName is null
@@ -572,6 +595,7 @@ public sealed class PlantService : IPlantService
             OwnerUserId = command.OwnerUserId,
             SpeciesId = species.Id,
             LocationId = location.Id,
+            LocationAreaId = command.LocationAreaId,
             Name = command.CommonName.Trim(),
             LifecycleStage = "seed",
             Environment = command.Environment,
