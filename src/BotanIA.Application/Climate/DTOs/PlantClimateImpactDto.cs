@@ -14,8 +14,10 @@ public sealed record PlantClimateImpactDto(
 
 public sealed record PlantClimateCandidateDto(
     Guid PlantId,
+    Guid OwnerUserId,
     string PlantName,
     string? SpeciesCommonName,
     string? SpeciesScientificName,
     string? LocationName,
-    string? Environment);
+    string? Environment,
+    string LifecycleStage);

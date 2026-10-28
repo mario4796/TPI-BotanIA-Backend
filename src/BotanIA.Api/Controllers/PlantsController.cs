@@ -941,42 +941,6 @@ public class PlantsController(
         };
     }
 
-    public sealed class UploadSeedlingPhotoRequest
-    {
-        public IFormFile? Photo { get; set; }
-    }
-
-    public sealed class PlantDiagnosisPhotoRequest
-    {
-        public IFormFile? Photo { get; set; }
-    }
-
-    public sealed class CreatePlantFormRequest
-    {
-        public Guid? OwnerUserId { get; set; }
-        public string Name { get; set; } = string.Empty;
-        public string CommonName { get; set; } = string.Empty;
-        public string? ScientificName { get; set; }
-        public string? Category { get; set; }
-        public string LifecycleStage { get; set; } = "juvenile";
-        public string? Environment { get; set; }
-        public string? PotType { get; set; }
-        public decimal? PotVolumeLiters { get; set; }
-        public DateOnly? AcquiredAt { get; set; }
-        public string? Notes { get; set; }
-        public Guid LocationId { get; set; }
-        public Guid? LocationAreaId { get; set; }
-        public string? LocationName { get; set; }
-        public IFormFile? Photo { get; set; }
-        public string? IdentificationResult { get; set; }
-    }
-
-    public sealed class AnalyzePlantFormRequest
-    {
-        public IFormFile? Photo { get; set; }
-        public string? SuggestedName { get; set; }
-    }
-    
     /// <summary>Registra una nueva semilla para el usuario autenticado.</summary>
     [HttpPost("seeds")]
     [ProducesResponseType<SeedSheetDataDto>(StatusCodes.Status201Created)]
@@ -1057,21 +1021,147 @@ public class PlantsController(
         }
     }
 
-    [HttpPost("{id:guid}/watering")]
-    public async Task<IActionResult> ConfirmWatering(Guid id, CancellationToken cancellationToken)
+  
+    [HttpPost("{id:guid}/tasks/{taskId:guid}/complete")]
+    [ProducesResponseType<PlantTaskDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PlantTaskDto>> CompleteDiagnosisTask(
+        Guid id,
+        Guid taskId,
+        CancellationToken cancellationToken)
     {
-        var userId = GetCurrentUserId(); // Extrae el ID del usuario logueado
-
-        var success = await plantService.ConfirmSeedWateringAsync(id, userId, cancellationToken);
-
-        if (!success)
+        try
         {
-            return NotFound(new { message = "Semilla no encontrada o sin autorización." });
+            var task = await plantService.CompleteDiagnosisTaskAsync(
+                id,
+                taskId,
+                GetCurrentUserId(),
+                cancellationToken);
+            return task is null ? NotFound() : Ok(task);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "No se pudo completar la tarea.",
+                Detail = exception.Message
+            });
+        }
+    }
+    [HttpPost("{id:guid}/watering")]
+    [ProducesResponseType<WateringResultDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<WateringResultDto>> RecordWatering(
+        Guid id,
+        [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)] WateringRequest? request,
+        CancellationToken cancellationToken)
+    {
+        if (request is null)
+        {
+            var confirmed = await plantService.ConfirmSeedWateringAsync(id, GetCurrentUserId(), cancellationToken);
+            return confirmed ? Ok(true) : NotFound(new { message = "Semilla no encontrada o sin autorización." });
         }
 
-        return Ok(true);
+        if (request.Amount < 0
+            || request.Amount.HasValue != !string.IsNullOrWhiteSpace(request.Unit)
+            || (!request.Watered && (request.Amount.HasValue || !string.IsNullOrWhiteSpace(request.Unit))))
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "La cantidad de riego no es válida.",
+                Detail = "La cantidad debe ser no negativa y debe informarse junto con su unidad."
+            });
+        }
+        try
+        {
+            var result = await plantService.RecordWateringAsync(
+                id,
+                GetCurrentUserId(),
+                request.TaskId,
+                request.Watered,
+                request.Amount,
+                request.Unit,
+                request.Notes,
+                cancellationToken);
+            return result is null ? NotFound() : Ok(result);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "No se pudo registrar la revisión de humedad.",
+                Detail = exception.Message
+            });
+        }
+    }
+    [HttpPut("{id:guid}/seedling-milestones/{milestone}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> SetSeedlingMilestone(
+        Guid id,
+        string milestone,
+        [FromBody] SetMilestoneRequest request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var updated = await plantService.SetSeedlingMilestoneAsync(
+                id,
+                GetCurrentUserId(),
+                milestone,
+                request.Completed,
+                cancellationToken);
+            return updated ? NoContent() : NotFound();
+        }
+        catch (InvalidOperationException exception)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "No se pudo actualizar el hito.",
+                Detail = exception.Message
+            });
+        }
     }
 
+
+    public sealed class UploadSeedlingPhotoRequest
+    {
+        public IFormFile? Photo { get; set; }
+    }
+
+    public sealed class PlantDiagnosisPhotoRequest
+    {
+        public IFormFile? Photo { get; set; }
+    }
+
+    public sealed class CreatePlantFormRequest
+    {
+        public Guid? OwnerUserId { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string CommonName { get; set; } = string.Empty;
+        public string? ScientificName { get; set; }
+        public string? Category { get; set; }
+        public string LifecycleStage { get; set; } = "juvenile";
+        public string? Environment { get; set; }
+        public string? PotType { get; set; }
+        public decimal? PotVolumeLiters { get; set; }
+        public DateOnly? AcquiredAt { get; set; }
+        public string? Notes { get; set; }
+        public Guid LocationId { get; set; }
+        public Guid? LocationAreaId { get; set; }
+        public string? LocationName { get; set; }
+        public IFormFile? Photo { get; set; }
+        public string? IdentificationResult { get; set; }
+    }
+
+    public sealed class AnalyzePlantFormRequest
+    {
+        public IFormFile? Photo { get; set; }
+        public string? SuggestedName { get; set; }
+    }
     public sealed class CreateSeedRequest
     {
         public string? CommonName { get; set; }
@@ -1085,5 +1175,25 @@ public class PlantsController(
         public DateOnly? AcquiredAt { get; set; }
         public string? Notes { get; set; }
         public int Quantity { get; set; } = 1;
+    }
+
+    public sealed class CreateTaskRequest
+    {
+        public string? ActionType { get; set; }
+        public string? Title { get; set; }
+        public string? Instructions { get; set; }
+        public DateTimeOffset? DueAt { get; set; }
+    }
+    public sealed class WateringRequest
+    {
+        public Guid? TaskId { get; set; }
+        public bool Watered { get; set; }
+        public decimal? Amount { get; set; }
+        public string? Unit { get; set; }
+        public string? Notes { get; set; }
+    }
+    public sealed class SetMilestoneRequest
+    {
+        public bool Completed { get; set; }
     }
 }

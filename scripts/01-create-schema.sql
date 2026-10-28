@@ -148,6 +148,11 @@ CREATE TABLE garden.plant (
     pot_volume_liters numeric(8,2),
     acquired_at date,
     notes text,
+    seedling_started_at timestamptz,
+    cotyledons_unfolded_at timestamptz,
+    true_leaves_appeared_at timestamptz,
+    stem_hardened_at timestamptz,
+    transplanted_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     archived_at timestamptz,
@@ -552,6 +557,7 @@ CREATE TABLE inbox.notifications (
     sent_via_telegram boolean NOT NULL DEFAULT false,
     read_at timestamptz,
     resolved_at timestamptz,
+    expected_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT ck_notification_title_not_blank CHECK (btrim(title) <> ''),
     CONSTRAINT ck_notification_body_not_blank CHECK (btrim(body) <> ''),
@@ -583,6 +589,12 @@ CREATE INDEX ix_notification_user_unread
 CREATE UNIQUE INDEX ux_notification_user_source
     ON inbox.notifications (user_id, source_type, source_id)
     WHERE source_id IS NOT NULL;
+
+CREATE UNIQUE INDEX ux_notification_active_weather_forecast
+    ON inbox.notifications (target_id, expected_at)
+    WHERE source_type = 'weather'
+      AND expected_at IS NOT NULL
+      AND resolved_at IS NULL;
 
 -- ============================================================================
 -- COMENTARIOS DE DOMINIO Y REGLAS DE NEGOCIO

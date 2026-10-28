@@ -8,18 +8,18 @@ public sealed class PlantClimateImpactService : IPlantClimateImpactService
     private readonly IWeatherService _weather;
 
     // MVP2: perfiles mínimos tipados para validar el flujo completo.
-    // TODO: mover estos umbrales a perfiles climáticos persistidos por especie.
-    private static readonly IReadOnlyDictionary<string, ClimateProfile> Profiles =
-        new Dictionary<string, ClimateProfile>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Ocimum basilicum"] = new(10m, 30m),
-            ["Monstera deliciosa"] = new(12m, 30m),
-            ["Dracaena trifasciata"] = new(8m, 32m)
-        };
+    private static readonly IReadOnlyDictionary<string, ClimateProfile> Profiles = new Dictionary<string, ClimateProfile>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Ocimum basilicum"] = new(10m, 30m),
+        ["Monstera deliciosa"] = new(12m, 30m),
+        ["Dracaena trifasciata"] = new(8m, 32m)
+    };
 
     private static readonly ClimateProfile DefaultProfile = new(5m, 35m);
 
-    public PlantClimateImpactService(IPlantRepository plants, IWeatherService weather)
+    public PlantClimateImpactService(
+        IPlantRepository plants,
+        IWeatherService weather)
     {
         _plants = plants;
         _weather = weather;
@@ -27,18 +27,23 @@ public sealed class PlantClimateImpactService : IPlantClimateImpactService
 
     public async Task<IReadOnlyList<PlantClimateImpactDto>> GetByLocationIdAsync(
         Guid locationId,
+        Guid userId,
         CancellationToken cancellationToken = default)
     {
-        var weather = await _weather.GetByLocationIdAsync(locationId, cancellationToken);
-        var plants = await _plants.GetClimateCandidatesByLocationIdAsync(locationId, cancellationToken);
-        if (plants.Count == 0)
+        var plants = await _plants.GetClimateCandidatesByLocationIdAsync(locationId, userId, cancellationToken);
+        var eligiblePlants = plants
+            .Where(plant => !string.Equals(plant.LifecycleStage, "seed", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        if (eligiblePlants.Length == 0)
         {
             return [];
         }
 
+        var weather = await _weather.GetByLocationIdAsync(locationId, cancellationToken);
         var conditions = BuildConditions(weather);
 
-        return plants
+        return eligiblePlants
             .Select(plant => Evaluate(plant, conditions))
             .OrderByDescending(result => result.Severity)
             .ThenByDescending(result => result.Score)
@@ -57,10 +62,10 @@ public sealed class PlantClimateImpactService : IPlantClimateImpactService
             "covered" => Exposure.Covered,
             _ => Exposure.Indoor
         };
-        var profile = plant.SpeciesScientificName is not null
-            && Profiles.TryGetValue(plant.SpeciesScientificName, out var configuredProfile)
-                ? configuredProfile
-                : DefaultProfile;
+
+        var profile = plant.SpeciesScientificName is not null && Profiles.TryGetValue(plant.SpeciesScientificName, out var configuredProfile)
+            ? configuredProfile
+            : DefaultProfile;
 
         if (conditions.HasThunderstorm && exposure is not Exposure.Indoor)
         {
@@ -98,9 +103,7 @@ public sealed class PlantClimateImpactService : IPlantClimateImpactService
                 50 + (int)Math.Ceiling(difference),
                 "Protegela del frío",
                 $"La mínima prevista es {conditions.MinimumTemperatureCelsius:0} °C y el umbral inicial para esta especie es {profile.MinimumTemperatureCelsius:0} °C.",
-                exposure is Exposure.Indoor
-                    ? "Alejala de corrientes de aire y vidrios fríos."
-                    : "Movela temporalmente a un sector más protegido.");
+                exposure is Exposure.Indoor ? "Alejala de corrientes de aire y vidrios fríos." : "Movela temporalmente a un sector más protegido.");
         }
 
         if (conditions.MaximumTemperatureCelsius > profile.MaximumTemperatureCelsius)
@@ -171,37 +174,16 @@ public sealed class PlantClimateImpactService : IPlantClimateImpactService
                 upcoming.Select(period => period.WindSpeedKmh).DefaultIfEmpty(weather.Current.WindSpeedKmh).Max()),
             upcoming.Select(period => period.RainProbabilityPercent).DefaultIfEmpty(0).Max(),
             conditionCodes.Any(code => code is >= 200 and < 300),
-            (weather.Current.RainLastHourMm ?? 0) > 0
-                || conditionCodes.Any(code => code is >= 300 and < 600)
-                || upcoming.Any(period => period.RainProbabilityPercent >= 70));
+            (weather.Current.RainLastHourMm ?? 0) > 0 || conditionCodes.Any(code => code is >= 300 and < 600) || upcoming.Any(period => period.RainProbabilityPercent >= 70));
     }
 
     private static EvaluationResult Result(
-        PlantClimateCandidateDto plant,
-        string priority,
-        int severity,
-        int score,
-        string title,
-        string reason,
-        string action) =>
-        new(
-            new PlantClimateImpactDto(
-                plant.PlantId,
-                plant.PlantName,
-                plant.SpeciesCommonName,
-                plant.SpeciesScientificName,
-                plant.LocationName,
-                plant.Environment,
-                priority,
-                title,
-                reason,
-                action),
-            severity,
-            score);
+        PlantClimateCandidateDto plant, string priority, int severity, int score, string title, string reason, string action) => new(
+        new PlantClimateImpactDto(
+            plant.PlantId, plant.PlantName, plant.SpeciesCommonName, plant.SpeciesScientificName, plant.LocationName, plant.Environment, priority, title, reason, action),
+        severity, score);
 
-    private sealed record ClimateProfile(
-        decimal MinimumTemperatureCelsius,
-        decimal MaximumTemperatureCelsius);
+    private sealed record ClimateProfile(decimal MinimumTemperatureCelsius, decimal MaximumTemperatureCelsius);
 
     private sealed record ClimateConditions(
         decimal MinimumTemperatureCelsius,
@@ -213,10 +195,5 @@ public sealed class PlantClimateImpactService : IPlantClimateImpactService
 
     private sealed record EvaluationResult(PlantClimateImpactDto Dto, int Severity, int Score);
 
-    private enum Exposure
-    {
-        Indoor,
-        Covered,
-        Outdoor
-    }
+    private enum Exposure { Indoor, Covered, Outdoor }
 }

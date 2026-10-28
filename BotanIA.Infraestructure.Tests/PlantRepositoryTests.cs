@@ -59,8 +59,19 @@ public class PlantRepositoryTests : IDisposable
             CreatedAt = DateTimeOffset.UtcNow,
             UpdatedAt = DateTimeOffset.UtcNow
         };
+        var tareaClimatica = new PlantTask
+        {
+            Id = Guid.NewGuid(),
+            PlantId = plantId,
+            Title = "Resguardar por lluvia",
+            ActionType = "climate",
+            Status = "pending",
+            DueAt = DateTimeOffset.UtcNow.AddDays(1),
+            CreatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow
+        };
 
-        _context.PlantTasks.AddRange(taskDentroDeRango, taskFueraDeRango);
+        _context.PlantTasks.AddRange(taskDentroDeRango, taskFueraDeRango, tareaClimatica);
         await _context.SaveChangesAsync();
 
         // When
@@ -72,6 +83,115 @@ public class PlantRepositoryTests : IDisposable
         Assert.NotNull(sheet.Calendario);
         Assert.Single(sheet.Calendario);
         Assert.Equal("Revisar humedad", sheet.Calendario[0].Tarea);
+    }
+
+    [Fact]
+    public async Task Given_SeedlingConRiegoDiagnosticoYClima_When_GetSeedlingSheetByIdAsync_Then_SoloMuestraRiego()
+    {
+        var userId = Guid.NewGuid();
+        var plantId = Guid.NewGuid();
+        _context.Plants.Add(new Plant
+        {
+            Id = plantId,
+            OwnerUserId = userId,
+            Name = "Plantín Test",
+            LifecycleStage = "seedling",
+            SeedlingStartedAt = DateTimeOffset.UtcNow.AddDays(-2)
+        });
+        _context.PlantTasks.AddRange(
+            new PlantTask
+            {
+                PlantId = plantId,
+                Title = "Revisar humedad",
+                ActionType = "water",
+                Status = "pending",
+                DueAt = DateTimeOffset.UtcNow.AddDays(1)
+            },
+            new PlantTask
+            {
+                PlantId = plantId,
+                Title = "Rehacer diagnóstico",
+                ActionType = "diagnosis",
+                Status = "pending",
+                DueAt = DateTimeOffset.UtcNow.AddDays(2)
+            });
+        _context.Notifications.Add(new Notification
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            Title = "Pronóstico de lluvia",
+            Body = "Resguardá la planta",
+            Kind = "plant",
+            TargetId = plantId,
+            Icon = "cloud",
+            SourceType = "weather",
+            SourceId = Guid.NewGuid(),
+            ExpectedAt = DateTimeOffset.UtcNow.AddDays(3),
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        await _context.SaveChangesAsync();
+
+        var sheet = await _repository.GetSeedlingSheetByIdAsync(plantId, userId);
+
+        Assert.NotNull(sheet);
+        Assert.Equal(
+            ["water"],
+            sheet.Calendario.Select(task => task.ActionType).ToArray());
+        Assert.NotNull(sheet.DesarrolloSeedling);
+        Assert.Equal(13, sheet.DesarrolloSeedling.DaysUntilAcclimationComplete);
+    }
+
+    [Fact]
+    public async Task Given_PlantaConRiegoDiagnosticoYClima_When_GetPlantSheetByIdAsync_Then_MuestraRiegoYDiagnosticoSinAlertasClimaticas()
+    {
+        var userId = Guid.NewGuid();
+        var plantId = Guid.NewGuid();
+        _context.Plants.Add(new Plant
+        {
+            Id = plantId,
+            OwnerUserId = userId,
+            Name = "Planta Test",
+            LifecycleStage = "juvenile"
+        });
+        _context.PlantTasks.AddRange(
+            new PlantTask
+            {
+                PlantId = plantId,
+                Title = "Regar",
+                ActionType = "water",
+                Status = "pending",
+                DueAt = DateTimeOffset.UtcNow.AddDays(1)
+            },
+            new PlantTask
+            {
+                PlantId = plantId,
+                Title = "Rehacer diagnóstico",
+                ActionType = "diagnosis",
+                Status = "pending",
+                DueAt = DateTimeOffset.UtcNow.AddDays(2)
+            });
+        _context.Notifications.Add(new Notification
+        {
+            Id = Guid.NewGuid(),
+            UserId = userId,
+            Title = "Pronóstico de lluvia",
+            Body = "Resguardá la planta",
+            Kind = "plant",
+            TargetId = plantId,
+            Icon = "cloud",
+            SourceType = "weather",
+            SourceId = Guid.NewGuid(),
+            ExpectedAt = DateTimeOffset.UtcNow.AddDays(3),
+            CreatedAt = DateTimeOffset.UtcNow
+        });
+        await _context.SaveChangesAsync();
+
+        var sheet = await _repository.GetPlantSheetByIdAsync(plantId, userId);
+
+        Assert.NotNull(sheet);
+        Assert.Equal(
+            ["water", "diagnosis"],
+            sheet.Calendario.Select(task => task.ActionType).ToArray());
     }
 
     public void Dispose()

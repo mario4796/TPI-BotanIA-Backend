@@ -35,9 +35,9 @@ public sealed class NotificationServiceTests
             .ReturnsAsync([notification]);
         repository
             .Setup(r => r.GetPlantContextByIdsAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new Dictionary<Guid, (string PlantName, string? PhotoStorageKey)>
+            .ReturnsAsync(new Dictionary<Guid, PlantNotificationContext>
             {
-                [plantId] = ("Monstera", "https://res.cloudinary.com/demo/image/upload/sample.jpg")
+                [plantId] = new("Monstera", "https://res.cloudinary.com/demo/image/upload/sample.jpg")
             });
 
         var service = new NotificationService(repository.Object, Mock.Of<IUnitOfWork>());
@@ -50,7 +50,7 @@ public sealed class NotificationServiceTests
         Assert.Equal("Monstera", dto.PlantName);
         Assert.Equal("https://res.cloudinary.com/demo/image/upload/sample.jpg", dto.ImageUrl);
         Assert.Equal($"/ficha/{plantId}", dto.Route);
-        Assert.False(dto.Read);
+        Assert.False(dto.IsRead);
     }
 
     [Fact]

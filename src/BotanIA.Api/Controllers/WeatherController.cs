@@ -85,11 +85,15 @@ public class WeatherController : ControllerBase
     {
         try
         {
-            if (await _locations.GetByIdAndOwnerAsync(locationId, GetCurrentUserId(), cancellationToken) is null)
+            var userId = GetCurrentUserId();
+
+            if (await _locations.GetByIdAndOwnerAsync(locationId, userId, cancellationToken) is null)
             {
                 return NotFound();
             }
-            return Ok(await _plantClimateImpactService.GetByLocationIdAsync(locationId, cancellationToken));
+
+            // Le pasamos el userId directamente
+            return Ok(await _plantClimateImpactService.GetByLocationIdAsync(locationId, userId, cancellationToken));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

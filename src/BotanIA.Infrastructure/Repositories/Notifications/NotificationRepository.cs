@@ -3,7 +3,7 @@ using BotanIA.Domain.Entities;
 using BotanIA.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
-namespace BotanIA.Infrastructure.Repositories.Notifications;
+namespace BotanIA.Infrastructure.Repositories;
 
 public sealed class NotificationRepository : INotificationRepository
 {
@@ -11,63 +11,72 @@ public sealed class NotificationRepository : INotificationRepository
 
     public NotificationRepository(BotanIADbContext db) => _db = db;
 
-    public async Task<IReadOnlyList<Notification>> ListByUserIdAsync(
-        Guid userId,
-        CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<Notification>> ListByUserIdAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         return await _db.Notifications
-            .Where(notification => notification.UserId == userId && notification.ResolvedAt == null)
-            .OrderByDescending(notification => notification.Priority == "urgent")
-            .ThenByDescending(notification => notification.CreatedAt)
+            .Where(n => n.UserId == userId && n.ResolvedAt == null)
+            .OrderByDescending(n => n.Priority == "urgent") // Primero las urgentes
+            .ThenByDescending(n => n.CreatedAt)             // Luego las más nuevas
+            .Take(100)
             .ToListAsync(cancellationToken);
     }
 
-    public Task<Notification?> GetByIdForUserAsync(
-        Guid id,
-        Guid userId,
-        CancellationToken cancellationToken = default)
-        => _db.Notifications.FirstOrDefaultAsync(
-            notification => notification.Id == id && notification.UserId == userId,
-            cancellationToken);
+    public async Task<Notification?> GetByIdForUserAsync(Guid id, Guid userId, CancellationToken cancellationToken = default)
+    {
+        return await _db.Notifications
+            .FirstOrDefaultAsync(n => n.Id == id && n.UserId == userId && n.ResolvedAt == null, cancellationToken);
+    }
+
+    public async Task<Notification?> FindBySourceAsync(Guid userId, string sourceType, Guid sourceId, CancellationToken cancellationToken = default)
+    {
+        return await _db.Notifications
+            .FirstOrDefaultAsync(n => n.UserId == userId && n.SourceType == sourceType && n.SourceId == sourceId, cancellationToken);
+    }
 
     public async Task AddAsync(Notification notification, CancellationToken cancellationToken = default)
-        => await _db.Notifications.AddAsync(notification, cancellationToken);
+    {
+        await _db.Notifications.AddAsync(notification, cancellationToken);
+    }
 
-    public Task<Notification?> FindBySourceAsync(
-        Guid userId,
-        string sourceType,
-        Guid sourceId,
-        CancellationToken cancellationToken = default)
-        => _db.Notifications.FirstOrDefaultAsync(
-            notification => notification.UserId == userId
-                            && notification.SourceType == sourceType
-                            && notification.SourceId == sourceId,
-            cancellationToken);
-
-    public async Task<IReadOnlyDictionary<Guid, (string PlantName, string? PhotoStorageKey)>> GetPlantContextByIdsAsync(
-        IReadOnlyCollection<Guid> plantIds,
+    public async Task<IReadOnlyDictionary<Guid, PlantNotificationContext>> GetPlantContextByIdsAsync(
+       IReadOnlyCollection<Guid> plantIds,
         CancellationToken cancellationToken = default)
     {
-        if (plantIds.Count == 0)
+        var plantsInfo = await (
+            from p in _db.Plants
+            where plantIds.Contains(p.Id)
+            let photo = _db.PlantPhotos
+                .Where(ph => ph.PlantId == p.Id && ph.ArchivedAt == null)
+                .OrderByDescending(ph => ph.CapturedAt ?? ph.CreatedAt)
+                .Select(ph => ph.StorageKey)
+                .FirstOrDefault()
+            select new { p.Id, p.Name, PhotoKey = photo }
+        ).ToDictionaryAsync(
+            x => x.Id,
+            x => new PlantNotificationContext(x.Name, x.PhotoKey),
+            cancellationToken
+        );
+
+        return plantsInfo;
+    }
+    public async Task ResolveTaskNotificationAsync(
+        Guid taskId,
+        DateTimeOffset resolvedAt,
+        CancellationToken cancellationToken = default)
+    {
+        var notifications = await _db.Notifications
+            .Where(notification =>
+                notification.SourceType == "task"
+                && notification.SourceId == taskId
+                && notification.ResolvedAt == null)
+            .ToListAsync(cancellationToken);
+        foreach (var notification in notifications)
         {
-            return new Dictionary<Guid, (string PlantName, string? PhotoStorageKey)>();
+            notification.ResolvedAt = resolvedAt;
         }
-
-        var rows = await (
-            from plant in _db.Plants
-            where plantIds.Contains(plant.Id)
-            select new
-            {
-                plant.Id,
-                plant.Name,
-                PhotoStorageKey = _db.PlantPhotos
-                    .Where(p => p.PlantId == plant.Id && p.ArchivedAt == null)
-                    .OrderByDescending(p => p.CapturedAt ?? p.CreatedAt)
-                    .Select(p => p.StorageKey)
-                    .FirstOrDefault()
-            }
-        ).ToListAsync(cancellationToken);
-
-        return rows.ToDictionary(r => r.Id, r => (r.Name, (string?)r.PhotoStorageKey));
+        if (notifications.Count > 0)
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
     }
 }
