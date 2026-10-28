@@ -15,6 +15,7 @@ public sealed record CreatePlantCommand(
     DateOnly? AcquiredAt,
     string? Notes,
     Guid LocationId,
+    Guid? LocationAreaId,
     string? LocationName,
     Stream? Photo,
     string? PhotoContentType,
