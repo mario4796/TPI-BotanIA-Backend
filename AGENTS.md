@@ -30,3 +30,14 @@ Features en Application: `Users`, `Auth`, `Locations`, `Plants`, `Devices`, `Sen
 - Plantas expone catalogo, alta, fichas, semillas, fotos e identificacion; algunos recorridos visuales del frontend siguen siendo demo.
 - MQTT, SignalR y el contrato definitivo del ESP32 siguen pendientes de integracion en el producto.
 - La recuperacion de contraseña todavia no tiene endpoint implementado.
+
+## Control de luces del prototipo
+
+- PUT /api/devices/{id}/lighting autoriza al propietario y valida brillo entero de 15 a 50 %. Solo informa exito tras ACK correlacionado del ESP32.
+- Topics lighting/set y lighting/ack bajo el prefijo y externalId del dispositivo; comandos no retenidos con vencimiento. Revisar ACL del broker para habilitar esas operaciones y clientId botania-light-*.
+- Firmware 1.2.0 agrega ledBrightness opcional a telemetria y conserva el brillo en Preferences. Backend mantiene compatibilidad con telemetria anterior.
+
+## Baja y reactivacion de dispositivos
+
+- La baja conserva el historial y cierra la asignacion a planta. El propietario puede volver a registrar el mismo ID para reactivarlo, con nombre y ubicacion nuevos.
+- No transferir un ID a otra cuenta desde el alta: lookup y registro siguen verificando propiedad. Reactivar reutiliza la misma fila y sensores y espera telemetria nueva, sin duplicar historial.

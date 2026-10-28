@@ -19,7 +19,7 @@ public static class TelemetryValidator
         if (message.Version != 1 || message.BootId == Guid.Empty || message.Sequence < 0 || message.Readings is null
             || message.ObservedAt.Offset != TimeSpan.Zero || message.ObservedAt < now.AddHours(-24)
             || message.ObservedAt > now.AddMinutes(5) || message.FirmwareVersion?.Length > 64
-            || message.Rssi is < -127 or > 0) throw Invalid();
+            || message.Rssi is < -127 or > 0 || message.LedBrightness is < 5 or > 50) throw Invalid();
         var r = message.Readings;
         if (r.SoilAdc is < 0 or > 4095 || r.LightAdc is < 0 or > 4095) throw Invalid();
         var values = new List<TelemetrySample>();

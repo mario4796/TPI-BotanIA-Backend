@@ -562,7 +562,7 @@ COMMENT ON TABLE inbox.push_subscription IS
     'Suscripciones Web Push (VAPID) por dispositivo/navegador.';
 
 -- Incremental sobre 01-create-schema.sql vigente (2026-10-27).
--- Ejecutar atomicamente: psql ... --single-transaction --set ON_ERROR_STOP=1 -f scripts/02-device-monitoring.sql
+-- Este bloque tambien se conserva en la migracion DeviceMonitoring.
 -- No modifica __EFMigrationsHistory. No ejecutar la cadena historica sobre una base creada por SQL.
 DO $$
 BEGIN
@@ -620,7 +620,7 @@ CREATE INDEX IF NOT EXISTS ix_device_online_last_seen ON iot.device(last_seen_at
     WHERE retired_at IS NULL AND status = 'online';
 
 -- Actualiza una base con 01 anterior o 02 aplicado. No borra lecturas/dispositivos.
--- Ejecutar atomicamente con psql --single-transaction --set ON_ERROR_STOP=1 -f scripts/04-device-activation.sql
+-- Este bloque tambien se conserva en la migracion DeviceActivation.
 ALTER TABLE iot.device_pairing ADD COLUMN IF NOT EXISTS revoked_at timestamptz;
 ALTER TABLE iot.device_pairing ALTER COLUMN expires_at DROP NOT NULL;
 ALTER TABLE iot.device_pairing DROP CONSTRAINT IF EXISTS ck_pairing_dates;

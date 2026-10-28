@@ -39,6 +39,7 @@ public static class DependencyInjection
         services.AddMemoryCache();
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<IDeviceStore, DeviceStore>();
+        services.AddSingleton<IDeviceLighting, MqttDeviceLighting>();
         services.AddScoped<IDeviceService, DeviceService>();
         services.AddHostedService<MqttDeviceWorker>();
         services.AddHostedService<DeviceConnectivityWorker>();

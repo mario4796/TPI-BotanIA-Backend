@@ -8,9 +8,9 @@ namespace BotanIA.Infrastructure.Devices;
 
 public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> options) : IDeviceStore
 {
-    public async Task<DeviceLookupDto> LookupAsync(string externalId, CancellationToken ct)
+    public async Task<DeviceLookupDto> LookupAsync(Guid owner, string externalId, CancellationToken ct)
     {
-        if (await db.Devices.AnyAsync(d => d.ExternalId == externalId, ct))
+        if (await db.Devices.AnyAsync(d => d.ExternalId == externalId && (d.RetiredAt == null || d.OwnerUserId != owner), ct))
             throw Conflict("Este dispositivo ya esta registrado.");
         return new(externalId, DeviceIdentity.Model);
     }
@@ -47,8 +47,8 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
                 {
                     var r = readings.FirstOrDefault(r => r.DeviceSensorId == s.Id);
                     return new SensorValueDto(s.Id, s.SensorKey, s.MeasurementType, s.Unit, s.Enabled,
-                        r?.Value, r?.ObservedAt, r?.Quality, s.Enabled && r is not null && r.TelemetryMessageId == message?.Id && r.Quality == "valid");
-                }).ToList());
+                        r?.Value, r?.ObservedAt, r?.Quality, s.Enabled && d.LastTelemetryObservedAt is not null && r is not null && r.TelemetryMessageId == message?.Id && r.Quality == "valid");
+                }).ToList(), ReadBrightness(readings.FirstOrDefault(r => r.TelemetryMessageId == message?.Id)?.RawPayload));
         }).ToList();
     }
 
@@ -56,21 +56,39 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
     {
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({request.ExternalId}, 0))", ct);
-        if (await db.Devices.AnyAsync(d => d.ExternalId == request.ExternalId, ct))
-            throw Conflict("Este dispositivo ya esta registrado. No se puede agregar dos veces ni asociarlo a otra cuenta.");
+        var device = await db.Devices.FromSqlInterpolated($"SELECT * FROM iot.device WHERE external_id = {request.ExternalId} FOR UPDATE")
+            .SingleOrDefaultAsync(ct);
+        if (device is not null && (device.RetiredAt is null || device.OwnerUserId != owner))
+            throw Conflict("Este dispositivo ya esta registrado. Solo podes reactivar un equipo dado de baja de tu propia cuenta.");
         await ValidatePlacement(owner, request.LocationId, request.LocationAreaId, ct);
         if (request.PlantId is not null && !await db.Plants.AnyAsync(p => p.Id == request.PlantId && p.OwnerUserId == owner
             && p.ArchivedAt == null && p.LocationId == request.LocationId && p.LocationAreaId == request.LocationAreaId, ct))
             throw Invalid("La planta debe pertenecer a tu cuenta y compartir domicilio y sector con el dispositivo.");
-        var device = new Device { OwnerUserId = owner, ExternalId = request.ExternalId, Name = request.Name,
-            LocationId = request.LocationId, LocationAreaId = request.LocationAreaId, Model = DeviceIdentity.Model,
-            CreatedAt = now, UpdatedAt = now };
-        db.Devices.Add(device);
-        foreach (var (key, type, unit) in new[] {
-            ("temperature", "temperature", "°C"), ("air_humidity", "air_humidity", "%"),
-            ("soil_moisture", "soil_moisture", "%"), ("light", "relative_light", "%") })
-            db.DeviceSensors.Add(new DeviceSensor { DeviceId = device.Id, SensorKey = key,
-                MeasurementType = type, Unit = unit, CreatedAt = now, CalibrationVersion = "uncalibrated" });
+        if (device is null)
+        {
+            device = new Device { OwnerUserId = owner, ExternalId = request.ExternalId, Name = request.Name,
+                LocationId = request.LocationId, LocationAreaId = request.LocationAreaId, Model = DeviceIdentity.Model,
+                CreatedAt = now, UpdatedAt = now };
+            db.Devices.Add(device);
+            foreach (var (key, type, unit) in new[] {
+                ("temperature", "temperature", "°C"), ("air_humidity", "air_humidity", "%"),
+                ("soil_moisture", "soil_moisture", "%"), ("light", "relative_light", "%") })
+                db.DeviceSensors.Add(new DeviceSensor { DeviceId = device.Id, SensorKey = key,
+                    MeasurementType = type, Unit = unit, CreatedAt = now, CalibrationVersion = "uncalibrated" });
+        }
+        else
+        {
+            // Conservar identidad, sensores e historial; esperar telemetria nueva tras reactivar.
+            device.RetiredAt = null;
+            device.Status = "provisioning";
+            device.Name = request.Name;
+            device.LocationId = request.LocationId;
+            device.LocationAreaId = request.LocationAreaId;
+            device.LastSeenAt = null;
+            device.CurrentBootId = null;
+            device.LastTelemetryObservedAt = null;
+            device.UpdatedAt = now;
+        }
         if (request.PlantId is not null) db.DevicePlantAssignments.Add(new DevicePlantAssignment {
             DeviceId = device.Id, PlantId = request.PlantId.Value, AssignedAt = now });
         await db.SaveChangesAsync(ct);
@@ -214,6 +232,13 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
         foreach (var device in devices) { device.Status = "offline"; device.UpdatedAt = now; }
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         return devices.Select(d => new DeviceEvent(d.OwnerUserId, d.Id, "status", now)).ToList();
+    }
+
+    private static int? ReadBrightness(System.Text.Json.JsonDocument? payload)
+    {
+        if (payload is not null && payload.RootElement.TryGetProperty("ledBrightness", out var value)
+            && value.ValueKind == System.Text.Json.JsonValueKind.Number && value.TryGetInt32(out var brightness) && brightness is >= 5 and <= 50) return brightness;
+        return null;
     }
 
     private static DeviceException Missing() => new(DeviceError.NotFound, "Dispositivo o planta no encontrado.");

@@ -105,4 +105,14 @@ public sealed class DeviceServiceTests
         await Service.AssignAsync(user, device, null, default);
         events.Verify(e => e.PublishAsync(It.IsAny<DeviceEvent>(), It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task Lookup_PassesOwnerToCheckRetiredDeviceReuse()
+    {
+        store.Setup(s => s.LookupAsync(user, DeviceIdentity.PrototypeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DeviceLookupDto(DeviceIdentity.PrototypeId, DeviceIdentity.Model));
+        var result = await Service.LookupAsync(user, new DeviceLookupRequest(" ESP32-BOTANIA-01 "), default);
+        Assert.Equal(DeviceIdentity.PrototypeId, result.ExternalId);
+        store.VerifyAll();
+    }
 }
