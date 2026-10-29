@@ -196,4 +196,32 @@ public sealed class DevicePersistenceTests(DeviceDatabase database) : IClassFixt
         Assert.Equal(DeviceError.Conflict, error.Error);
         Assert.Null(await store.GetAsync(other, device.Id, default));
     }
+
+    [DockerFact]
+    public async Task PlantSector_IsInheritedOnRegister_AndFollowedOnAssign()
+    {
+        var (owner, location, device) = await Register();
+        await using var db = database.Open(); var store = database.Store(db);
+        var patio = new LocationArea { LocationId = location, Name = "Patio" };
+        var balcony = new LocationArea { LocationId = location, Name = "Balcon" };
+        db.LocationAreas.AddRange(patio, balcony);
+        var a = new Plant { OwnerUserId = owner, LocationId = location, LocationAreaId = patio.Id, Name = "A" };
+        var b = new Plant { OwnerUserId = owner, LocationId = location, LocationAreaId = balcony.Id, Name = "B" };
+        db.Plants.AddRange(a, b); await db.SaveChangesAsync();
+
+        await store.AssignAsync(owner, device.Id, a.Id, Now, default);
+        var assigned = await store.GetAsync(owner, device.Id, default);
+        Assert.Equal(patio.Id, assigned!.LocationAreaId);
+        Assert.Equal(a.Id, assigned.PlantId);
+
+        await store.RetireAsync(owner, device.Id, Now.AddSeconds(1), default);
+        var restored = await store.RegisterAsync(owner,
+            new(device.ExternalId, "Maceta", location, null, b.Id), Now.AddSeconds(2), default);
+        Assert.Equal(balcony.Id, restored.LocationAreaId);
+        Assert.Equal(b.Id, restored.PlantId);
+
+        await store.RetireAsync(owner, device.Id, Now.AddSeconds(3), default);
+        await Assert.ThrowsAsync<DeviceException>(() => store.RegisterAsync(owner,
+            new(device.ExternalId, "Maceta", location, patio.Id, b.Id), Now.AddSeconds(4), default));
+    }
 }

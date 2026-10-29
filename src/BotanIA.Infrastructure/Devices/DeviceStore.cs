@@ -61,13 +61,21 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
         if (device is not null && (device.RetiredAt is null || device.OwnerUserId != owner))
             throw Conflict("Este dispositivo ya esta registrado. Solo podes reactivar un equipo dado de baja de tu propia cuenta.");
         await ValidatePlacement(owner, request.LocationId, request.LocationAreaId, ct);
-        if (request.PlantId is not null && !await db.Plants.AnyAsync(p => p.Id == request.PlantId && p.OwnerUserId == owner
-            && p.ArchivedAt == null && p.LocationId == request.LocationId && p.LocationAreaId == request.LocationAreaId, ct))
-            throw Invalid("La planta debe pertenecer a tu cuenta y compartir domicilio y sector con el dispositivo.");
+        var areaId = request.LocationAreaId;
+        if (request.PlantId is not null)
+        {
+            var plant = await db.Plants.AsNoTracking().SingleOrDefaultAsync(p => p.Id == request.PlantId && p.OwnerUserId == owner
+                && p.ArchivedAt == null && p.LocationId == request.LocationId, ct)
+                ?? throw Invalid("La planta debe pertenecer a tu cuenta y estar en el mismo domicilio que el dispositivo.");
+            // Sin sector explicito, el sensor queda en el sector de la planta que va a medir.
+            areaId ??= plant.LocationAreaId;
+            if (plant.LocationAreaId != areaId)
+                throw Invalid("La planta y el dispositivo deben compartir sector.");
+        }
         if (device is null)
         {
             device = new Device { OwnerUserId = owner, ExternalId = request.ExternalId, Name = request.Name,
-                LocationId = request.LocationId, LocationAreaId = request.LocationAreaId, Model = DeviceIdentity.Model,
+                LocationId = request.LocationId, LocationAreaId = areaId, Model = DeviceIdentity.Model,
                 CreatedAt = now, UpdatedAt = now };
             db.Devices.Add(device);
             foreach (var (key, type, unit) in new[] {
@@ -83,7 +91,7 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
             device.Status = "provisioning";
             device.Name = request.Name;
             device.LocationId = request.LocationId;
-            device.LocationAreaId = request.LocationAreaId;
+            device.LocationAreaId = areaId;
             device.LastSeenAt = null;
             device.CurrentBootId = null;
             device.LastTelemetryObservedAt = null;
@@ -132,11 +140,13 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
         {
             var plant = await db.Plants.SingleOrDefaultAsync(p => p.Id == plantId && p.OwnerUserId == owner && p.ArchivedAt == null, ct)
                 ?? throw Missing();
-            if (plant.LocationId != device.LocationId || plant.LocationAreaId != device.LocationAreaId)
-                throw Invalid("La planta y el dispositivo deben compartir domicilio y sector.");
+            if (plant.LocationId != device.LocationId)
+                throw Invalid("La planta y el dispositivo deben estar en el mismo domicilio.");
+            // Dentro del domicilio, el sensor se mueve al sector de la planta que mide.
+            device.LocationAreaId = plant.LocationAreaId;
         }
         var active = await db.DevicePlantAssignments.SingleOrDefaultAsync(a => a.DeviceId == id && a.UnassignedAt == null, ct);
-        if (active?.PlantId == plantId) return;
+        if (active?.PlantId == plantId) { await db.SaveChangesAsync(ct); await tx.CommitAsync(ct); return; }
         if (active is not null) { active.UnassignedAt = now; await db.SaveChangesAsync(ct); }
         if (plantId is not null) db.DevicePlantAssignments.Add(new DevicePlantAssignment { DeviceId = id, PlantId = plantId.Value, AssignedAt = now });
         device.UpdatedAt = now;
