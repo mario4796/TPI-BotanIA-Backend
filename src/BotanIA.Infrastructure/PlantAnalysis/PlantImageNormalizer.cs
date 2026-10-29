@@ -16,18 +16,25 @@ public sealed class PlantImageNormalizer : IPlantImageNormalizer
         await image.CopyToAsync(input, cancellationToken);
         input.Position = 0;
 
-        using var bitmap = SKBitmap.Decode(input);
+        using var codec = SKCodec.Create(input);
+        if (codec is null)
+        {
+            throw new InvalidDataException("El archivo no contiene una imagen compatible.");
+        }
+
+        using var bitmap = SKBitmap.Decode(codec);
         if (bitmap is null)
         {
             throw new InvalidDataException("El archivo no contiene una imagen compatible.");
         }
 
+        using var orientedBitmap = ApplyOrientation(bitmap, codec.EncodedOrigin);
         var scale = Math.Min(
             1d,
-            (double)MaximumDimension / Math.Max(bitmap.Width, bitmap.Height));
-        var width = Math.Max(1, (int)Math.Round(bitmap.Width * scale));
-        var height = Math.Max(1, (int)Math.Round(bitmap.Height * scale));
-        using var normalizedBitmap = bitmap.Resize(
+            (double)MaximumDimension / Math.Max(orientedBitmap.Width, orientedBitmap.Height));
+        var width = Math.Max(1, (int)Math.Round(orientedBitmap.Width * scale));
+        var height = Math.Max(1, (int)Math.Round(orientedBitmap.Height * scale));
+        using var normalizedBitmap = orientedBitmap.Resize(
             new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul),
             new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
         if (normalizedBitmap is null)
@@ -43,7 +50,11 @@ public sealed class PlantImageNormalizer : IPlantImageNormalizer
         using (var canvas = new SKCanvas(flattenedBitmap))
         {
             canvas.Clear(SKColors.White);
-            canvas.DrawBitmap(normalizedBitmap, 0, 0);
+            canvas.DrawBitmap(
+                normalizedBitmap,
+                0,
+                0,
+                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
         }
 
         using var normalizedImage = SKImage.FromBitmap(flattenedBitmap);
@@ -57,5 +68,77 @@ public sealed class PlantImageNormalizer : IPlantImageNormalizer
         encodedImage.SaveTo(output);
         output.Position = 0;
         return output;
+    }
+
+    private static SKBitmap ApplyOrientation(SKBitmap bitmap, SKEncodedOrigin origin)
+    {
+        var swapsDimensions = origin is
+            SKEncodedOrigin.LeftBottom or
+            SKEncodedOrigin.LeftTop or
+            SKEncodedOrigin.RightBottom or
+            SKEncodedOrigin.RightTop;
+        var width = swapsDimensions ? bitmap.Height : bitmap.Width;
+        var height = swapsDimensions ? bitmap.Width : bitmap.Height;
+        var orientedBitmap = new SKBitmap(width, height, bitmap.ColorType, bitmap.AlphaType);
+
+        var matrix = origin switch
+        {
+            SKEncodedOrigin.TopRight => new SKMatrix
+            {
+                ScaleX = -1,
+                ScaleY = 1,
+                TransX = bitmap.Width,
+                Persp2 = 1
+            },
+            SKEncodedOrigin.BottomRight => new SKMatrix
+            {
+                ScaleX = -1,
+                ScaleY = -1,
+                TransX = bitmap.Width,
+                TransY = bitmap.Height,
+                Persp2 = 1
+            },
+            SKEncodedOrigin.BottomLeft => new SKMatrix
+            {
+                ScaleX = 1,
+                ScaleY = -1,
+                TransY = bitmap.Height,
+                Persp2 = 1
+            },
+            SKEncodedOrigin.LeftTop => new SKMatrix
+            {
+                SkewX = 1,
+                SkewY = 1,
+                Persp2 = 1
+            },
+            SKEncodedOrigin.RightTop => new SKMatrix
+            {
+                SkewX = -1,
+                SkewY = 1,
+                TransX = bitmap.Height,
+                Persp2 = 1
+            },
+            SKEncodedOrigin.RightBottom => new SKMatrix
+            {
+                SkewX = -1,
+                SkewY = -1,
+                TransX = bitmap.Height,
+                TransY = bitmap.Width,
+                Persp2 = 1
+            },
+            SKEncodedOrigin.LeftBottom => new SKMatrix
+            {
+                SkewX = 1,
+                SkewY = -1,
+                TransY = bitmap.Width,
+                Persp2 = 1
+            },
+            _ => SKMatrix.CreateIdentity()
+        };
+
+        using var canvas = new SKCanvas(orientedBitmap);
+        canvas.SetMatrix(matrix);
+        canvas.DrawBitmap(bitmap, 0, 0, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+        return orientedBitmap;
     }
 }
