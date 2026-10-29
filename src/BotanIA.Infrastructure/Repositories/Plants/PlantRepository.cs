@@ -182,7 +182,9 @@ public sealed class PlantRepository : IPlantRepository
             Category: MapCategory(item.Species?.Category),
             Image: item.Photo?.StorageKey ?? "demo/plants/default.jpg",
             Alt: item.Photo?.AltText ?? item.Plant.Name,
-            LifecycleStage : item.Plant.LifecycleStage
+            LifecycleStage: item.Plant.LifecycleStage,
+            LocationId: item.Plant.LocationId,
+            LocationAreaId: item.Plant.LocationAreaId
         )).ToList();
     }
 
@@ -244,7 +246,9 @@ public sealed class PlantRepository : IPlantRepository
             Category: MapCategory(item.Species?.Category),
             Image: item.Photo?.StorageKey ?? "demo/plants/default.jpg",
             Alt: item.Photo?.AltText ?? item.Plant.Name,
-            LifecycleStage: item.Plant.LifecycleStage
+            LifecycleStage: item.Plant.LifecycleStage,
+            LocationId: item.Plant.LocationId,
+            LocationAreaId: item.Plant.LocationAreaId
         );
     }
 
