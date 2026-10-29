@@ -11,6 +11,8 @@ public record PlantCatalogItemDto(
     string Category,
     string Image,
     string Alt,
-    string LifecycleStage 
+    string LifecycleStage,
+    Guid? LocationId = null,
+    Guid? LocationAreaId = null
 );
 
