@@ -50,12 +50,15 @@ public sealed class DeviceServiceTests
         Assert.Equal(DeviceError.NotFound, ex.Error);
     }
 
-    [Fact]
-    public async Task Registration_NormalizesTheFixedId()
+    [Theory]
+    [InlineData("01")]
+    [InlineData("02")]
+    public async Task Registration_NormalizesTheDeviceId(string number)
     {
-        var request = new RegisterDeviceRequest(" ESP32-BOTANIA-01 ", "  Maceta  ", Guid.NewGuid(), null);
-        store.Setup(s => s.RegisterAsync(user, It.Is<RegisterDeviceRequest>(r => r.Name == "Maceta" && r.ExternalId == DeviceIdentity.PrototypeId),
-            It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>())).ReturnsAsync(new DeviceDto(Guid.NewGuid(), DeviceIdentity.PrototypeId, "Maceta",
+        var expected = $"esp32-botania-{number}";
+        var request = new RegisterDeviceRequest($" ESP32-BOTANIA-{number} ", "  Maceta  ", Guid.NewGuid(), null);
+        store.Setup(s => s.RegisterAsync(user, It.Is<RegisterDeviceRequest>(r => r.Name == "Maceta" && r.ExternalId == expected),
+            It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>())).ReturnsAsync(new DeviceDto(Guid.NewGuid(), expected, "Maceta",
                 null, null, request.LocationId, null, null, "provisioning", null, null, []));
         await Service.RegisterAsync(user, request, default);
         store.VerifyAll();

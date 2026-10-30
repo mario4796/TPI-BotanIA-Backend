@@ -129,6 +129,35 @@ public sealed class DevicePersistenceTests(DeviceDatabase database) : IClassFixt
     }
 
     [DockerFact]
+    public async Task PlantCanHaveOnlyOneDevice_AndIsReleasedByReassignmentAndRetirement()
+    {
+        var (owner, location, first) = await Register();
+        await using var db = database.Open();
+        var store = database.Store(db);
+        var a = new Plant { OwnerUserId = owner, LocationId = location, Name = "A" };
+        var b = new Plant { OwnerUserId = owner, LocationId = location, Name = "B" };
+        db.Plants.AddRange(a, b);
+        await db.SaveChangesAsync();
+        await store.AssignAsync(owner, first.Id, a.Id, Now, default);
+        var second = await store.RegisterAsync(owner,
+            new("esp32-" + Guid.NewGuid().ToString("N"), "Segundo", location, null), Now, default);
+        var conflict = await Assert.ThrowsAsync<DeviceException>(() => store.AssignAsync(owner, second.Id, a.Id, Now, default));
+        Assert.Equal(DeviceError.Conflict, conflict.Error);
+        var thirdId = "esp32-" + Guid.NewGuid().ToString("N");
+        var duplicate = await Assert.ThrowsAsync<DeviceException>(() => store.RegisterAsync(owner,
+            new(thirdId, "Tercero", location, null, a.Id), Now, default));
+        Assert.Equal(DeviceError.Conflict, duplicate.Error);
+        await store.AssignAsync(owner, first.Id, b.Id, Now.AddSeconds(1), default);
+        await store.AssignAsync(owner, second.Id, a.Id, Now.AddSeconds(2), default);
+        await store.RetireAsync(owner, second.Id, Now.AddSeconds(3), default);
+        var third = await store.RegisterAsync(owner,
+            new(thirdId, "Tercero", location, null, a.Id), Now.AddSeconds(4), default);
+        Assert.Equal(a.Id, third.PlantId);
+        Assert.Equal(b.Id, (await store.GetAsync(owner, first.Id, default))!.PlantId);
+        Assert.Equal(1, await db.DevicePlantAssignments.CountAsync(x => x.PlantId == a.Id && x.UnassignedAt == null));
+    }
+
+    [DockerFact]
     public async Task PlantHistory_RespectsAssignmentIntervals_AndRetirementKeepsReadings()
     {
         var (owner, location, device) = await Register();
@@ -154,6 +183,19 @@ public sealed class DevicePersistenceTests(DeviceDatabase database) : IClassFixt
     }
 
     [DockerFact]
+    public async Task ActiveDevice_LookupReportsRegisteredAndPreservesTheDevice()
+    {
+        var (owner, location, device) = await Register();
+        await using var db = database.Open();
+        var store = database.Store(db);
+        Assert.True((await store.LookupAsync(owner, device.ExternalId, default)).AlreadyRegistered);
+        Assert.True((await store.LookupAsync(Guid.NewGuid(), device.ExternalId, default)).AlreadyRegistered);
+        var unchanged = await store.GetAsync(owner, device.Id, default);
+        Assert.Equal(device.PlantId, unchanged!.PlantId);
+        Assert.Equal(device.LocationId, unchanged.LocationId);
+    }
+
+    [DockerFact]
     public async Task RetiredDevice_CanBeRegisteredAgainWithoutDuplicatingSensorsOrLosingHistory()
     {
         var (owner, location, device) = await Register();
@@ -163,6 +205,7 @@ public sealed class DevicePersistenceTests(DeviceDatabase database) : IClassFixt
         using (first.RawPayload) await store.IngestAsync(device.ExternalId, first, Now, default);
         await store.RetireAsync(owner, device.Id, Now.AddSeconds(1), default);
         Assert.Equal(device.ExternalId, (await store.LookupAsync(owner, device.ExternalId, default)).ExternalId);
+        Assert.False((await store.LookupAsync(owner, device.ExternalId, default)).AlreadyRegistered);
         var restored = await store.RegisterAsync(owner,
             new(device.ExternalId, "Equipo reactivado", location, null), Now.AddSeconds(2), default);
         Assert.Equal(device.Id, restored.Id);
@@ -190,7 +233,7 @@ public sealed class DevicePersistenceTests(DeviceDatabase database) : IClassFixt
         await using var db = database.Open(); var store = database.Store(db);
         await store.RetireAsync(owner, device.Id, Now, default);
         var other = Guid.NewGuid();
-        await Assert.ThrowsAsync<DeviceException>(() => store.LookupAsync(other, device.ExternalId, default));
+        Assert.True((await store.LookupAsync(other, device.ExternalId, default)).AlreadyRegistered);
         var error = await Assert.ThrowsAsync<DeviceException>(() => store.RegisterAsync(other,
             new(device.ExternalId, "Otro", location, null), Now.AddSeconds(1), default));
         Assert.Equal(DeviceError.Conflict, error.Error);
