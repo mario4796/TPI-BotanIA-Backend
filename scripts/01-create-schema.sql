@@ -1,4 +1,4 @@
--- BotanIA MVP2 - Creación del esquema PostgreSQL unificado y completo
+﻿-- BotanIA MVP2 - Creación del esquema PostgreSQL unificado y completo
 -- Ejecutar sobre una base vacía.
 
 BEGIN;
@@ -135,6 +135,22 @@ CREATE UNIQUE INDEX ux_species_scientific_name
     ON garden.species(lower(scientific_name))
     WHERE scientific_name IS NOT NULL;
 
+CREATE TABLE IF NOT EXISTS garden.plant_compatibility (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    species_a_id uuid NOT NULL REFERENCES garden.species(id) ON DELETE CASCADE,
+    species_b_id uuid NOT NULL REFERENCES garden.species(id) ON DELETE CASCADE,
+    relationship_type text NOT NULL,
+    reason text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_plant_compatibility_relationship CHECK (
+        relationship_type IN ('sinergia', 'incompatible', 'neutral')
+    ),
+    CONSTRAINT ux_plant_compatibility_pair UNIQUE (species_a_id, species_b_id)
+);
+
+CREATE INDEX IF NOT EXISTS ix_plant_compatibility_species_a ON garden.plant_compatibility(species_a_id);
+CREATE INDEX IF NOT EXISTS ix_plant_compatibility_species_b ON garden.plant_compatibility(species_b_id);
+
 CREATE TABLE garden.plant (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     owner_user_id uuid NOT NULL REFERENCES accounts.app_user(id),
@@ -251,6 +267,45 @@ INSERT INTO garden.nursery_review (id, nursery_id, author_name, rating, comment,
                                                                                                  ('b5555555-5555-4555-8555-555555555555', 'a3333333-3333-4333-8333-333333333333', 'Diego F.', 4, 'Buena semilla de estación. El local cierra puntual.', '2026-10-02 18:30:00+00'),
                                                                                                  ('b6666666-6666-4666-8666-666666666666', 'a5555555-5555-4555-8555-555555555555', 'Valentina S.', 5, 'Tienen plantas chicas para balcón y explican el riego.', '2026-10-02 18:30:00+00'),
                                                                                                  ('b7777777-7777-4777-8777-777777777777', 'a7777777-7777-4777-8777-777777777777', 'Martín L.', 4, 'Buena atención y macetas de varios tamaños.', '2026-09-12 15:00:00+00');
+
+-- ============================================================================
+-- SEMILLAS Y CATÁLOGO BASE DE ESPECIES Y COMPATIBILIDAD
+-- ============================================================================
+INSERT INTO garden.species (id, scientific_name, common_name, category, description)
+VALUES
+  ('44444444-4444-4111-8111-444444444444', 'Solanum lycopersicum', 'Tomate', 'vegetable', 'Planta de huerta que requiere sol directo y riego regular.'),
+  ('55555555-5555-4111-8111-555555555555', 'Ocimum basilicum', 'Albahaca', 'aromatic', 'Planta aromática sensible al frío y al exceso de agua.'),
+  ('77777777-7777-4111-8111-777777777777', 'Solanum tuberosum', 'Papa', 'vegetable', 'Tubérculo de cultivo subterráneo.'),
+  ('88888888-8888-4111-8111-888888888888', 'Lactuca sativa', 'Lechuga', 'vegetable', 'Hortaliza de hojas tiernas y crecimiento rápido.'),
+  ('33333333-3333-3333-3333-333333333332', 'Monstera deliciosa', 'Monstera', 'indoor', 'Planta tropical de interior.'),
+  ('33333333-3333-3333-3333-333333333333', NULL, 'Suculenta', 'succulent', 'Planta de bajo requerimiento hídrico.')
+ON CONFLICT (id) DO UPDATE
+SET scientific_name = EXCLUDED.scientific_name,
+    common_name = EXCLUDED.common_name,
+    category = EXCLUDED.category,
+    description = EXCLUDED.description;
+
+INSERT INTO garden.plant_compatibility (id, species_a_id, species_b_id, relationship_type, reason)
+VALUES
+  (
+    'aaaaaaaa-aaaa-4111-8111-aaaaaaaaaaaa',
+    '44444444-4444-4111-8111-444444444444',
+    '55555555-5555-4111-8111-555555555555',
+    'sinergia',
+    'La albahaca ayuda a repeler plagas del tomate.'
+  ),
+  (
+    'bbbbbbbb-bbbb-4111-8111-bbbbbbbbbbbb',
+    '44444444-4444-4111-8111-444444444444',
+    '77777777-7777-4111-8111-777777777777',
+    'incompatible',
+    'Compiten por nutrientes y pueden compartir enfermedades fúngicas.'
+  )
+ON CONFLICT (id) DO UPDATE
+SET species_a_id = EXCLUDED.species_a_id,
+    species_b_id = EXCLUDED.species_b_id,
+    relationship_type = EXCLUDED.relationship_type,
+    reason = EXCLUDED.reason;
 
 -- ============================================================================
 -- 3. IOT (Dispositivos, sensores, lecturas y comandos)
