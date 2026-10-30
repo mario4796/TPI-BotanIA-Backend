@@ -10,9 +10,9 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
 {
     public async Task<DeviceLookupDto> LookupAsync(Guid owner, string externalId, CancellationToken ct)
     {
-        if (await db.Devices.AnyAsync(d => d.ExternalId == externalId && (d.RetiredAt == null || d.OwnerUserId != owner), ct))
-            throw Conflict("Este dispositivo ya esta registrado.");
-        return new(externalId, DeviceIdentity.Model);
+        var alreadyRegistered = await db.Devices.AnyAsync(
+            d => d.ExternalId == externalId && (d.RetiredAt == null || d.OwnerUserId != owner), ct);
+        return new(externalId, DeviceIdentity.Model, alreadyRegistered);
     }
     public async Task<IReadOnlyList<DeviceDto>> ListAsync(Guid owner, int offset, int limit, CancellationToken ct)
     {
@@ -59,11 +59,13 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
         var device = await db.Devices.FromSqlInterpolated($"SELECT * FROM iot.device WHERE external_id = {request.ExternalId} FOR UPDATE")
             .SingleOrDefaultAsync(ct);
         if (device is not null && (device.RetiredAt is null || device.OwnerUserId != owner))
-            throw Conflict("Este dispositivo ya esta registrado. Solo podes reactivar un equipo dado de baja de tu propia cuenta.");
+            throw Conflict("Este dispositivo ya está registrado. Si es tuyo, cambiá la planta desde su configuración o dalo de baja antes de volver a registrarlo.");
         await ValidatePlacement(owner, request.LocationId, request.LocationAreaId, ct);
         if (request.PlantId is not null && !await db.Plants.AnyAsync(p => p.Id == request.PlantId && p.OwnerUserId == owner
             && p.ArchivedAt == null && p.LocationId == request.LocationId && p.LocationAreaId == request.LocationAreaId, ct))
             throw Invalid("La planta debe pertenecer a tu cuenta y compartir domicilio y sector con el dispositivo.");
+        if (request.PlantId is not null)
+            await EnsurePlantAvailable(request.PlantId.Value, device?.Id, ct);
         if (device is null)
         {
             device = new Device { OwnerUserId = owner, ExternalId = request.ExternalId, Name = request.Name,
@@ -134,6 +136,7 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
                 ?? throw Missing();
             if (plant.LocationId != device.LocationId || plant.LocationAreaId != device.LocationAreaId)
                 throw Invalid("La planta y el dispositivo deben compartir domicilio y sector.");
+            await EnsurePlantAvailable(plantId.Value, id, ct);
         }
         var active = await db.DevicePlantAssignments.SingleOrDefaultAsync(a => a.DeviceId == id && a.UnassignedAt == null, ct);
         if (active?.PlantId == plantId) return;
@@ -151,6 +154,19 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
         var active = await db.DevicePlantAssignments.SingleOrDefaultAsync(a => a.DeviceId == id && a.UnassignedAt == null, ct);
         if (active is not null) active.UnassignedAt = now;
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+    }
+
+    private async Task EnsurePlantAvailable(Guid plantId, Guid? currentDeviceId, CancellationToken ct)
+    {
+        // Serialize registration and reassignment attempts for the same plant.
+        var key = $"plant-device-assignment:{plantId}";
+        await db.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
+        if (await (from assignment in db.DevicePlantAssignments
+                   join device in db.Devices on assignment.DeviceId equals device.Id
+                   where assignment.PlantId == plantId && assignment.UnassignedAt == null
+                       && device.RetiredAt == null && assignment.DeviceId != currentDeviceId
+                   select assignment).AnyAsync(ct))
+            throw Conflict("Esta planta ya tiene un dispositivo asociado. Desvinculalo o dalo de baja antes de asociar otro.");
     }
 
     public async Task<ReadingPage> HistoryAsync(Guid owner, Guid? deviceId, Guid? plantId, Guid? sensorId,

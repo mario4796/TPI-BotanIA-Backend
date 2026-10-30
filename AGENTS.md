@@ -39,5 +39,10 @@ Features en Application: `Users`, `Auth`, `Locations`, `Plants`, `Devices`, `Sen
 
 ## Baja y reactivacion de dispositivos
 
+- Una planta admite un solo dispositivo activo. Alta y reasignacion serializan la comprobacion por planta dentro de la transaccion; liberar una asignacion o retirar el equipo permite asociar otro sin borrar historial.
+
+- Alta manual y QR aceptan IDs `esp32-botania-01` a `esp32-botania-99`, normalizados a minusculas. El prototipo fisico sigue siendo `esp32-botania-01`. Registrar otro ID lo deja en `provisioning`, sin lecturas, hasta recibir telemetria valida de ese ID; nunca copiar mediciones de otro equipo.
+
 - La baja conserva el historial y cierra la asignacion a planta. El propietario puede volver a registrar el mismo ID para reactivarlo, con nombre y ubicacion nuevos.
 - No transferir un ID a otra cuenta desde el alta: lookup y registro siguen verificando propiedad. Reactivar reutiliza la misma fila y sensores y espera telemetria nueva, sin duplicar historial.
+- Lookup devuelve `alreadyRegistered` como resultado normal para IDs activos o pertenecientes a otra cuenta, sin exponer datos del propietario. El alta conserva el rechazo HTTP 409 para duplicados; para cambiar de planta se usa la configuracion o baja y reactivacion del propio equipo.
