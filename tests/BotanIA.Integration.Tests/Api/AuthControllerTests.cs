@@ -8,7 +8,7 @@ namespace BotanIA.Integration.Tests.Api;
 public sealed class AuthControllerTests
 {
     [Fact]
-    public async Task Login_DevuelveUsuarioYCookieSinExponerElToken()
+    public async Task queAlIniciarSesionRetorneElUsuarioYLaCookieSinExponerElToken()
     {
         using var app = new ApiTestFactory();
         var user = new AppUserDto { Id = Guid.NewGuid(), Email = "ana@botania.test", DisplayName = "Ana" };
@@ -31,7 +31,7 @@ public sealed class AuthControllerTests
     }
 
     [Fact]
-    public async Task Login_Devuelve401CuandoLasCredencialesNoSonValidas()
+    public async Task queAlIniciarSesionConCredencialesInvalidasRetorneNoAutorizado()
     {
         using var app = new ApiTestFactory();
         app.Auth.Setup(s => s.LoginAsync(It.IsAny<LoginRequestDto>(), It.IsAny<CancellationToken>()))
@@ -48,7 +48,7 @@ public sealed class AuthControllerTests
     }
 
     [Fact]
-    public async Task Register_Devuelve200ConElUsuario()
+    public async Task queAlRegistrarUnUsuarioRetorneSuEmailConEstadoCorrecto()
     {
         using var app = new ApiTestFactory();
         app.Auth.Setup(s => s.RegisterAsync(It.Is<RegisterRequestDto>(r => r.Email == "nueva@botania.test"), It.IsAny<CancellationToken>()))
@@ -73,7 +73,7 @@ public sealed class AuthControllerTests
     }
 
     [Fact]
-    public async Task Register_Devuelve400CuandoElServicioRechazaElAlta()
+    public async Task queAlRechazarElServicioElRegistroRetorneSolicitudIncorrecta()
     {
         using var app = new ApiTestFactory();
         app.Auth.Setup(s => s.RegisterAsync(It.IsAny<RegisterRequestDto>(), It.IsAny<CancellationToken>()))
@@ -91,7 +91,7 @@ public sealed class AuthControllerTests
     }
 
     [Fact]
-    public async Task Logout_ExigeSesionYLuegoResponde204()
+    public async Task queAlCerrarSesionRechaceAlAnonimoYAcepteAlUsuarioAutenticado()
     {
         using var app = new ApiTestFactory();
         using var anonymous = app.Client();

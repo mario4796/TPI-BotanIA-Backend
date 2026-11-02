@@ -10,7 +10,7 @@ namespace BotanIA.Integration.Tests.Api;
 public sealed class PlantsControllerTests
 {
     [Fact]
-    public async Task Catalogo_Devuelve401SinSesion()
+    public async Task queAlConsultarElCatalogoSinSesionRetorneNoAutorizado()
     {
         using var app = new ApiTestFactory();
         Assert.Equal(HttpStatusCode.Unauthorized, (await app.Client().GetAsync("/api/plants")).StatusCode);
@@ -18,7 +18,7 @@ public sealed class PlantsControllerTests
     }
 
     [Fact]
-    public async Task CatalogoYResumenes_Devuelven200()
+    public async Task queAlConsultarElCatalogoYLosResumenesRetorneEstadoCorrecto()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -31,7 +31,7 @@ public sealed class PlantsControllerTests
     }
 
     [Fact]
-    public async Task Ficha_Devuelve200Y404()
+    public async Task queAlConsultarUnaFichaRetorneEstadoCorrectoONoEncontradoSegunElServicio()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -46,7 +46,7 @@ public sealed class PlantsControllerTests
     }
 
     [Fact]
-    public async Task FichaDeSemillaYDetalle_Devuelven404CuandoNoExisten()
+    public async Task queAlConsultarUnaFichaDeSemillaOUnDetalleInexistentesRetorneNoEncontrado()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -60,7 +60,7 @@ public sealed class PlantsControllerTests
     }
 
     [Fact]
-    public async Task Create_Devuelve400SinNombreY201ConDatosValidos()
+    public async Task queAlCrearUnaPlantaRechaceLaFaltaDeNombreYAcepteLosDatosValidos()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -84,7 +84,7 @@ public sealed class PlantsControllerTests
     }
 
     [Fact]
-    public async Task CreateSeed_Devuelve400SinUbicacionY201CuandoElServicioCreaLaSemilla()
+    public async Task queAlCrearUnaSemillaRechaceLaFaltaDeUbicacionYAcepteElAltaDelServicio()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -106,7 +106,7 @@ public sealed class PlantsControllerTests
     }
 
     [Fact]
-    public async Task CreateSeed_Devuelve400CuandoElServicioRechazaElDomicilio()
+    public async Task queAlRechazarElServicioElDomicilioDeUnaSemillaRetorneSolicitudIncorrecta()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -127,7 +127,7 @@ public sealed class PlantsControllerTests
     }
 
     [Fact]
-    public async Task ConvertirArchivarYTrasplantar_MapeanElResultadoDelServicio()
+    public async Task queAlConvertirArchivarReactivarOTrasplantarMapeeLosResultadosDelServicio()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -147,7 +147,7 @@ public sealed class PlantsControllerTests
     }
 
     [Fact]
-    public async Task Fotos_ArchivarYBorrarDevuelven204O404()
+    public async Task queAlArchivarUnaFotoRetorneSinContenidoYAlBorrarUnaInexistenteRetorneNoEncontrado()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -162,7 +162,7 @@ public sealed class PlantsControllerTests
     }
 
     [Fact]
-    public async Task Diagnostico_Devuelve400SinFotoY200CuandoElServicioResponde()
+    public async Task queAlSolicitarUnDiagnosticoRechaceLaFaltaDeFotoYAcepteLaRespuestaDelServicio()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -184,7 +184,7 @@ public sealed class PlantsControllerTests
     }
 
     [Fact]
-    public async Task Reidentificar_Devuelve400SinFoto()
+    public async Task queAlReidentificarSinFotoRetorneSolicitudIncorrecta()
     {
         using var app = new ApiTestFactory();
         using var client = app.AuthenticatedClient(Guid.NewGuid());
@@ -193,7 +193,7 @@ public sealed class PlantsControllerTests
     }
 
     [Fact]
-    public async Task FotoDePlantula_Devuelve400SinArchivoY404CuandoLaPlantaNoExiste()
+    public async Task queAlSubirUnaFotoDePlantinRechaceLaFaltaDeArchivoYLaPlantaInexistente()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -214,7 +214,7 @@ public sealed class PlantsControllerTests
     }
 
     [Fact]
-    public async Task DescargarFoto_Devuelve200Y404SegunElAlmacenamiento()
+    public async Task queAlDescargarUnaFotoRetorneSuDisponibilidadSegunElAlmacenamiento()
     {
         using var app = new ApiTestFactory();
         app.PhotoStorage.Setup(s => s.OpenReadAsync("tomate.jpg", It.IsAny<CancellationToken>()))
@@ -228,7 +228,7 @@ public sealed class PlantsControllerTests
     }
 
     [Fact]
-    public async Task CompletarTarea_Devuelve200404Y400()
+    public async Task queAlCompletarUnDiagnosticoDistingaElExitoDeLaTareaInexistenteYLaOperacionInvalida()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -249,7 +249,7 @@ public sealed class PlantsControllerTests
     }
 
     [Fact]
-    public async Task Riego_Devuelve200ParaPlantaY404ParaSemillaAjena()
+    public async Task queAlRegistrarUnRiegoRetorneExitoParaLaPlantaYNoEncontradoSiNoSeConfirmaLaSemilla()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -265,7 +265,7 @@ public sealed class PlantsControllerTests
     }
 
     [Fact]
-    public async Task Hito_Devuelve204404Y400()
+    public async Task queAlMarcarUnHitoDistingaElExitoDeLaPlantaInexistenteYElHitoInvalido()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();

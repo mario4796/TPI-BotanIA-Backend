@@ -8,7 +8,7 @@ namespace BotanIA.Integration.Tests.Api;
 public sealed class LocationAreasControllerTests
 {
     [Fact]
-    public async Task GetMine_Devuelve401SinSesion()
+    public async Task queAlConsultarAmbientesSinSesionRetorneNoAutorizado()
     {
         using var app = new ApiTestFactory();
         var locationId = Guid.NewGuid();
@@ -18,7 +18,7 @@ public sealed class LocationAreasControllerTests
     }
 
     [Fact]
-    public async Task GetMine_Devuelve200ConLosAmbientes()
+    public async Task queAlConsultarAmbientesRetorneSusDatosConEstadoCorrecto()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -34,7 +34,7 @@ public sealed class LocationAreasControllerTests
     }
 
     [Fact]
-    public async Task Create_Devuelve201CuandoElServicioGuardaElAmbiente()
+    public async Task queAlCrearUnAmbienteAceptadoPorElServicioRetorneCreado()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -49,7 +49,7 @@ public sealed class LocationAreasControllerTests
     }
 
     [Fact]
-    public async Task Create_Devuelve400CuandoElServicioRechazaElAmbiente()
+    public async Task queAlRechazarElServicioUnAmbienteRetorneSolicitudIncorrecta()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();

@@ -8,7 +8,7 @@ namespace BotanIA.Integration.Tests.Api;
 public sealed class GeographyControllerTests
 {
     [Fact]
-    public async Task ProvinciasYLocalidades_Devuelven200ConElMock()
+    public async Task queAlConsultarProvinciasYLocalidadesRetorneEstadoCorrecto()
     {
         using var app = new ApiTestFactory();
         app.Geography.Setup(g => g.GetProvincesAsync(It.IsAny<CancellationToken>()))
@@ -22,7 +22,7 @@ public sealed class GeographyControllerTests
     }
 
     [Fact]
-    public async Task Georef_Devuelve503CuandoElProveedorFalla()
+    public async Task queAlFallarElProveedorGeograficoRetorneServicioNoDisponible()
     {
         using var app = new ApiTestFactory();
         app.Geography.Setup(g => g.GetProvincesAsync(It.IsAny<CancellationToken>()))

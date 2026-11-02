@@ -120,7 +120,7 @@ public sealed class DeviceServiceTests
     }
     
     [Fact]
-public async Task UpdateAsync_TrimsNameAndPublishesAfterPersistence()
+public async Task queAlActualizarUnDispositivoQuiteLosEspaciosDelNombreYPubliqueElCambio()
 {
     var device = Guid.NewGuid();
     var locationId = Guid.NewGuid();
@@ -144,7 +144,7 @@ public async Task UpdateAsync_TrimsNameAndPublishesAfterPersistence()
 }
 
 [Fact]
-public async Task RetireAsync_RetiresOwnDeviceAndPublishesRetired()
+public async Task queAlDarDeBajaUnDispositivoPubliqueElEventoDeRetiro()
 {
     var device = Guid.NewGuid();
     store.Setup(s => s.RetireAsync(user, device, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
@@ -161,7 +161,7 @@ public async Task RetireAsync_RetiresOwnDeviceAndPublishesRetired()
 }
 
 [Fact]
-public async Task HistoryAsync_ReturnsPageForAValidRange()
+public async Task queAlConsultarUnHistorialVacioConRangoValidoRetorneUnaPaginaVacia()
 {
     var device = Guid.NewGuid();
     var from = DateTimeOffset.UtcNow.AddDays(-2);
@@ -177,7 +177,7 @@ public async Task HistoryAsync_ReturnsPageForAValidRange()
 }
 
 [Fact]
-public async Task HistoryAsync_QueriesByPlantWhenDeviceIsOmitted()
+public async Task queAlConsultarHistorialSinDispositivoBusquePorPlanta()
 {
     var plantId = Guid.NewGuid();
     var from = DateTimeOffset.UtcNow.AddDays(-1);

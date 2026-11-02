@@ -7,7 +7,7 @@ namespace BotanIA.Integration.Tests.Api;
 public sealed class NotificationsControllerTests
 {
     [Fact]
-    public async Task GetMine_Devuelve401SinSesionY200ConSesion()
+    public async Task queAlConsultarNotificacionesExijaSesionYRetorneEstadoCorrectoAlAutenticarse()
     {
         using var app = new ApiTestFactory();
         Assert.Equal(HttpStatusCode.Unauthorized, (await app.Client().GetAsync("/api/notifications")).StatusCode);
@@ -19,7 +19,7 @@ public sealed class NotificationsControllerTests
     }
 
     [Fact]
-    public async Task ResolveYRead_Devuelven204O404()
+    public async Task queAlResolverOMarcarUnaNotificacionRetorneSinContenidoONoEncontradoSegunElServicio()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -38,7 +38,7 @@ public sealed class NotificationsControllerTests
     }
 
     [Fact]
-    public async Task ReadAll_Devuelve204YUsaElUsuarioDeLaSesion()
+    public async Task queAlMarcarTodasLasNotificacionesComoLeidasUseElUsuarioDeLaSesionYRetorneSinContenido()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();

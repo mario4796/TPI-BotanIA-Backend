@@ -7,7 +7,7 @@ namespace BotanIA.Integration.Tests.Api;
 public sealed class NurseriesControllerTests
 {
     [Fact]
-    public async Task Nearby_Devuelve401SinSesion()
+    public async Task queAlConsultarViverosCercanosSinSesionRetorneNoAutorizado()
     {
         using var app = new ApiTestFactory();
         Assert.Equal(HttpStatusCode.Unauthorized, (await app.Client().GetAsync("/api/nurseries/nearby")).StatusCode);
@@ -15,7 +15,7 @@ public sealed class NurseriesControllerTests
     }
 
     [Fact]
-    public async Task Nearby_Devuelve200404Y422()
+    public async Task queAlConsultarViverosCercanosDistingaElExitoDelOrigenInexistenteYLaUbicacionFaltante()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -35,7 +35,7 @@ public sealed class NurseriesControllerTests
     }
 
     [Fact]
-    public async Task Reviews_Devuelve200ConListaVaciaY404SiElViveroNoExiste()
+    public async Task queAlConsultarOpinionesRetorneLaListaVaciaONoEncontradoSegunElVivero()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
