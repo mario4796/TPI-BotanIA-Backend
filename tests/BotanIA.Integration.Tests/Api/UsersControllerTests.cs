@@ -1,0 +1,84 @@
+using System.Net;
+using System.Net.Http.Json;
+using BotanIA.Application.Users.DTOs;
+using Moq;
+
+namespace BotanIA.Integration.Tests.Api;
+
+public sealed class UsersControllerTests
+{
+    [Fact]
+    public async Task GetMe_Devuelve401SinSesion()
+    {
+        using var app = new ApiTestFactory();
+        using var client = app.Client();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/users/me")).StatusCode);
+        app.Users.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task GetMe_Devuelve200ConElPerfil()
+    {
+        using var app = new ApiTestFactory();
+        var user = Guid.NewGuid();
+        app.Users.Setup(s => s.GetProfileAsync(user, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UserProfileDto { Id = user, Email = "ana@botania.test", DisplayName = "Ana" });
+        using var client = app.AuthenticatedClient(user);
+
+        var response = await client.GetAsync("/api/users/me");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("ana@botania.test", (await response.Content.ReadFromJsonAsync<UserProfileDto>())!.Email);
+    }
+
+    [Fact]
+    public async Task GetMe_Devuelve404CuandoNoHayPerfil()
+    {
+        using var app = new ApiTestFactory();
+        var user = Guid.NewGuid();
+        app.Users.Setup(s => s.GetProfileAsync(user, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((UserProfileDto?)null);
+        using var client = app.AuthenticatedClient(user);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/api/users/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateMe_Devuelve200ConElPerfilActualizado()
+    {
+        using var app = new ApiTestFactory();
+        var user = Guid.NewGuid();
+        app.Users.Setup(s => s.UpdateProfileAsync(user, It.Is<UpdateUserProfileDto>(r => r.DisplayName == "Ana Ruiz"), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new UserProfileDto { Id = user, DisplayName = "Ana Ruiz" });
+        using var client = app.AuthenticatedClient(user);
+
+        var response = await client.PutAsJsonAsync("/api/users/me", new UpdateUserProfileDto { DisplayName = "Ana Ruiz" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateMe_Devuelve404CuandoElUsuarioNoExiste()
+    {
+        using var app = new ApiTestFactory();
+        var user = Guid.NewGuid();
+        app.Users.Setup(s => s.UpdateProfileAsync(user, It.IsAny<UpdateUserProfileDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((UserProfileDto?)null);
+        using var client = app.AuthenticatedClient(user);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync("/api/users/me", new UpdateUserProfileDto())).StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateMe_Devuelve400CuandoElServicioRechazaElCambio()
+    {
+        using var app = new ApiTestFactory();
+        var user = Guid.NewGuid();
+        app.Users.Setup(s => s.UpdateProfileAsync(user, It.IsAny<UpdateUserProfileDto>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("El email ya está en uso."));
+        using var client = app.AuthenticatedClient(user);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/users/me", new UpdateUserProfileDto())).StatusCode);
+    }
+}
