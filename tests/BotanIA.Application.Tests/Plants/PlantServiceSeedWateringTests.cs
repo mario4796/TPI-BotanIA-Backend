@@ -24,6 +24,7 @@ public sealed class PlantServiceSeedWateringTests
             _plantRepoMock.Object,
             Mock.Of<ISpeciesRepository>(),
             Mock.Of<ILocationRepository>(),
+            Mock.Of<ILocationAreaRepository>(),
             Mock.Of<IPlantPhotoRepository>(),
             Mock.Of<IPlantPhotoStorage>(),
             Mock.Of<IDevicePlantAssignmentRepository>(),
@@ -116,7 +117,7 @@ public sealed class PlantServiceSeedWateringTests
             .ReturnsAsync(plant);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            _plantService.RegisterTransplantAsync(plantId, userId));
+            _plantService.TransplantPlantAsync(plantId, userId));
 
         Assert.Contains("tres hitos", exception.Message);
         Assert.Equal("seedling", plant.LifecycleStage);
@@ -143,7 +144,7 @@ public sealed class PlantServiceSeedWateringTests
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(plant);
 
-        var result = await _plantService.RegisterTransplantAsync(plantId, userId);
+        var result = await _plantService.TransplantPlantAsync(plantId, userId);
 
         Assert.True(result);
         Assert.Equal("juvenile", plant.LifecycleStage);

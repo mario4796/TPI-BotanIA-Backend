@@ -115,6 +115,12 @@ public sealed class WeatherServiceTests_ImplementAI
         public Task<Location?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default) =>
             Task.FromResult(location?.Id == id ? location : null);
 
+        public Task<IEnumerable<Location>> GetAllByUserIdAsync(
+            Guid ownerUserId,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<IEnumerable<Location>>(
+                location?.OwnerUserId == ownerUserId ? [location] : []);
+
         public Task<Location?> GetByOwnerAndNameAsync(
             Guid ownerUserId,
             string name,
