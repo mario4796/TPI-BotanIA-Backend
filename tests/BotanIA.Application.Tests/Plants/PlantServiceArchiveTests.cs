@@ -30,6 +30,7 @@ public sealed class PlantServiceArchiveTests
             _plantRepositoryMock.Object,
             _speciesRepositoryMock.Object,
             _locationRepositoryMock.Object,
+            Mock.Of<ILocationAreaRepository>(),
             _plantPhotoRepositoryMock.Object,
             _plantPhotoStorageMock.Object,
             _devicePlantAssignmentRepositoryMock.Object,
