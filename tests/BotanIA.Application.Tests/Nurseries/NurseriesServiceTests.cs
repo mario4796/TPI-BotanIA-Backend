@@ -8,7 +8,7 @@ namespace BotanIA.Application.Tests.Nurseries;
 public sealed class NurseriesServiceTests
 {
     [Fact]
-    public async Task GetNearbyAsync_OrdersByDistanceAndSkipsNurseriesOutsideRadius()
+    public async Task queAlBuscarViverosCercanosLosOrdenePorDistanciaYExcluyaLosQueEstanFueraDelRadio()
     {
         var userId = Guid.NewGuid();
         var origin = Origin();
@@ -30,7 +30,7 @@ public sealed class NurseriesServiceTests
     }
 
     [Fact]
-    public async Task GetNearbyAsync_ReturnsNullRatingWhenNurseryHasNoReviews()
+    public async Task queAlConsultarUnViveroSinOpinionesRetorneValoracionNula()
     {
         var userId = Guid.NewGuid();
         var nursery = NurseryAt("Sin opiniones", -34.588000m, -58.420000m);
@@ -43,7 +43,7 @@ public sealed class NurseriesServiceTests
     }
 
     [Fact]
-    public async Task GetReviewsAsync_ReturnsNewestFirstAndAverage()
+    public async Task queAlConsultarOpinionesRetorneLasMasRecientesPrimeroYElPromedio()
     {
         var nursery = NurseryAt("EcoSemilla", -34.588700m, -58.415800m);
         nursery.Reviews.Add(Review(nursery.Id, 5, new DateTimeOffset(2026, 10, 2, 0, 0, 0, TimeSpan.Zero), "Nueva"));
@@ -63,7 +63,7 @@ public sealed class NurseriesServiceTests
     }
 
     [Fact]
-    public async Task GetReviewsAsync_ReturnsEmptyListWhenNurseryHasNoReviews()
+    public async Task queAlConsultarOpinionesDeUnViveroSinResenasRetorneUnaListaVacia()
     {
         var nursery = NurseryAt("Sin opiniones", -34.560000m, -58.450000m);
         var repository = new Mock<INurseryRepository>();
@@ -78,7 +78,7 @@ public sealed class NurseriesServiceTests
     }
 
     [Fact]
-    public async Task GetReviewsAsync_ThrowsWhenNurseryDoesNotExist()
+    public async Task queAlConsultarOpinionesDeUnViveroInexistenteLanceExcepcion()
     {
         var repository = new Mock<INurseryRepository>();
         repository.Setup(repo => repo.GetActiveByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -89,7 +89,7 @@ public sealed class NurseriesServiceTests
     }
 
     [Fact]
-    public async Task GetNearbyAsync_ThrowsWhenUserHasNoDefaultLocation()
+    public async Task queAlBuscarViverosSinUbicacionPredeterminadaLanceExcepcion()
     {
         var locations = new Mock<ILocationRepository>();
         locations.Setup(repo => repo.GetDefaultByOwnerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -100,7 +100,7 @@ public sealed class NurseriesServiceTests
     }
 
     [Fact]
-    public async Task GetNearbyAsync_ThrowsWhenLocationBelongsToAnotherUser()
+    public async Task queAlBuscarViverosConUnaUbicacionAjenaLanceExcepcion()
     {
         var locations = new Mock<ILocationRepository>();
         locations.Setup(repo => repo.GetByIdAndOwnerAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))

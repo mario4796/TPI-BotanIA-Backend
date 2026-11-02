@@ -7,13 +7,13 @@ public sealed class DeviceIdentityTests
     [Theory]
     [InlineData("esp32-botania-01")]
     [InlineData(" ESP32-BOTANIA-01 ")]
-    public void WrittenOrScannedText_UsesTheSameId(string input) =>
+    public void queAlEscribirOEscanearUnIdentificadorObtengaElMismoId(string input) =>
         Assert.Equal(DeviceIdentity.PrototypeId, DeviceIdentity.Normalize(input));
 
     [Theory]
     [InlineData(" ESP32-BOTANIA-02 ", "esp32-botania-02")]
     [InlineData("esp32-botania-99", "esp32-botania-99")]
-    public void OtherDeviceIds_AreAccepted(string input, string expected) =>
+    public void queAlRecibirOtrosIdentificadoresValidosLosAcepte(string input, string expected) =>
         Assert.Equal(expected, DeviceIdentity.Normalize(input));
 
     [Theory]
@@ -25,6 +25,6 @@ public sealed class DeviceIdentityTests
     [InlineData("esp32-botania-100")]
     [InlineData("esp32-botania-02/telemetry")]
     [InlineData("https://example.com/esp32-botania-01")]
-    public void UnknownId_IsRejected(string? input) =>
+    public void queAlRecibirUnIdentificadorDesconocidoLoRechace(string? input) =>
         Assert.Throws<DeviceException>(() => DeviceIdentity.Normalize(input));
 }

@@ -10,7 +10,7 @@ namespace BotanIA.Application.Tests.Users;
 public sealed class UserServiceTests
 {
     [Fact]
-    public async Task GetProfileAsync_WhenUserDoesNotExist_ReturnsNull()
+    public async Task queAlConsultarElPerfilDeUnUsuarioInexistenteRetorneNull()
     {
         var userId = Guid.NewGuid();
         var userRepositoryMock = new Mock<IAppUserRepository>(MockBehavior.Strict);
@@ -26,7 +26,7 @@ public sealed class UserServiceTests
     }
 
     [Fact]
-    public async Task GetProfileAsync_WhenUserExists_ReturnsProfileWithSplitNameAndDefaultLocation()
+    public async Task queAlConsultarElPerfilRetorneElNombreSeparadoYLaUbicacionPredeterminada()
     {
         var userId = Guid.NewGuid();
         var user = new AppUser
@@ -87,7 +87,7 @@ public sealed class UserServiceTests
     }
 
     [Fact]
-    public async Task UpdateProfileAsync_WhenValid_UpdatesUserAndDefaultLocation()
+    public async Task queAlActualizarUnPerfilValidoActualiceElUsuarioYLaUbicacionPredeterminada()
     {
         var userId = Guid.NewGuid();
         var user = new AppUser

@@ -44,7 +44,7 @@ public sealed class PlantServiceArchiveTests
     }
 
     [Fact]
-    public async Task ArchivePlantAsync_WhenPlantDoesNotExist_ReturnsNotFound()
+    public async Task queAlArchivarUnaPlantaInexistenteRetorneNoEncontrado()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -62,7 +62,7 @@ public sealed class PlantServiceArchiveTests
     }
 
     [Fact]
-    public async Task ArchivePlantAsync_WhenUserIsNotOwner_ReturnsNotFound()
+    public async Task queAlArchivarUnaPlantaAjenaRetorneNoEncontrado()
     {
         var plantId = Guid.NewGuid();
         var ownerId = Guid.NewGuid();
@@ -89,7 +89,7 @@ public sealed class PlantServiceArchiveTests
     }
 
     [Fact]
-    public async Task ArchivePlantAsync_WhenAlreadyArchived_ReturnsAlreadyArchived()
+    public async Task queAlArchivarUnaPlantaYaArchivadaInformeQueYaEstaArchivada()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -115,7 +115,7 @@ public sealed class PlantServiceArchiveTests
     }
 
     [Fact]
-    public async Task ArchivePlantAsync_WhenActive_ArchivesAndClosesAssignmentsAndCancelsPendingTasks()
+    public async Task queAlArchivarUnaPlantaActivaCierreLasAsignacionesYCanceleLasTareasPendientes()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -170,7 +170,7 @@ public sealed class PlantServiceArchiveTests
     }
 
     [Fact]
-    public async Task UnarchivePlantAsync_WhenPlantDoesNotExist_ReturnsNotFound()
+    public async Task queAlReactivarUnaPlantaInexistenteRetorneNoEncontrado()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -188,7 +188,7 @@ public sealed class PlantServiceArchiveTests
     }
 
     [Fact]
-    public async Task UnarchivePlantAsync_WhenUserIsNotOwner_ReturnsNotFound()
+    public async Task queAlReactivarUnaPlantaAjenaRetorneNoEncontrado()
     {
         var plantId = Guid.NewGuid();
         var ownerId = Guid.NewGuid();
@@ -215,7 +215,7 @@ public sealed class PlantServiceArchiveTests
     }
 
     [Fact]
-    public async Task UnarchivePlantAsync_WhenPlantIsNotArchived_ReturnsNotArchived()
+    public async Task queAlReactivarUnaPlantaActivaInformeQueNoEstaArchivada()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -240,7 +240,7 @@ public sealed class PlantServiceArchiveTests
     }
 
     [Fact]
-    public async Task UnarchivePlantAsync_WhenArchived_RestoresPlantSuccessfully()
+    public async Task queAlReactivarUnaPlantaArchivadaLaRestaure()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();

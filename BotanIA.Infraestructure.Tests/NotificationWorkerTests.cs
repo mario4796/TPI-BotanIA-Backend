@@ -160,7 +160,7 @@ public class NotificationWorkerTests : IDisposable
     #region 1. Recurring tasks (GenerateRecurringTasksAsync)
 
     [Fact]
-    public async Task ActivePlantWithoutTasks_WhenWorkerRuns_CreatesPendingWateringTaskDueInTwoHours()
+    public async Task queAlEjecutarElWorkerConUnaPlantaActivaSinTareasGenereUnRiegoPendienteParaDentroDeDosHoras()
     {
         // Given
         await using (var db = CreateDbContext())
@@ -188,7 +188,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task ActivePlantWithCompletedWateringTask_WhenWorkerRuns_CreatesTaskDue24HoursLater()
+    public async Task queAlEjecutarElWorkerConUnRiegoCompletadoGenereElSiguientePara24HorasDespues()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -226,7 +226,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task ActivePlantWithPendingWateringTask_WhenWorkerRuns_DoesNotCreateDuplicateTask()
+    public async Task queAlEjecutarElWorkerConUnRiegoPendienteNoDupliqueLaTarea()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -258,7 +258,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task ArchivedPlant_WhenWorkerRuns_DoesNotCreateWateringTask()
+    public async Task queAlEjecutarElWorkerConUnaPlantaArchivadaNoGenereUnaTareaDeRiego()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -285,7 +285,7 @@ public class NotificationWorkerTests : IDisposable
     #region 2. Watering task notifications (ProcessTaskNotificationsAsync)
 
     [Fact]
-    public async Task OverdueWateringTask_WhenWorkerRuns_CreatesUrgentNotification()
+    public async Task queAlEjecutarElWorkerConUnRiegoAtrasadoGenereUnaNotificacionUrgente()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -325,7 +325,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task WateringTaskDueWithinFiveHours_WhenWorkerRuns_CreatesNormalNotification()
+    public async Task queAlEjecutarElWorkerConUnRiegoPorVencerEnCincoHorasGenereUnaNotificacionNormal()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -362,7 +362,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task WateringTaskDueAfterFiveHours_WhenWorkerRuns_DoesNotCreateNotification()
+    public async Task queAlEjecutarElWorkerConUnRiegoQueVenceEnMasDeCincoHorasNoGenereUnaNotificacion()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -395,7 +395,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task PendingWateringTaskOnArchivedPlant_WhenWorkerRuns_DoesNotCreateNotification()
+    public async Task queAlEjecutarElWorkerConUnRiegoPendienteDeUnaPlantaArchivadaNoGenereUnaNotificacion()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -428,7 +428,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task PendingNonWateringTask_WhenWorkerRuns_DoesNotCreateWateringNotification()
+    public async Task queAlEjecutarElWorkerConUnaTareaDeOtroTipoNoGenereUnaNotificacionDeRiego()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -465,7 +465,7 @@ public class NotificationWorkerTests : IDisposable
     #region 3. Climate risks (ProcessClimateRisksAsync)
 
     [Fact]
-    public async Task OutdoorPlantInRain_WhenWorkerRuns_CreatesUrgentRainAlert()
+    public async Task queAlEjecutarElWorkerConLluviaSobreUnaPlantaExteriorGenereUnaAlertaUrgente()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -496,7 +496,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task ForecastRain_WhenWorkerRuns_CreatesNotificationWithExpectedTime()
+    public async Task queAlEjecutarElWorkerConLluviaPronosticadaGenereUnaNotificacionConLaHoraEsperada()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -530,7 +530,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task ConsecutiveForecastRainPeriods_WhenWorkerRuns_CreatesOneNoticeForTheEvent()
+    public async Task queAlEjecutarElWorkerConPeriodosConsecutivosDeLluviaPronosticadaGenereUnSoloAviso()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -566,7 +566,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task ForecastRainRemovedBeforeItOccurs_WhenWorkerRuns_ResolvesNotification()
+    public async Task queAlDesaparecerElPronosticoDeLluviaAntesDeOcurrirResuelvaLaNotificacion()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -593,7 +593,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task ForecastTimePassesWithoutRain_WhenWorkerRuns_ResolvesNotification()
+    public async Task queAlPasarLaHoraPronosticadaSinLluviaResuelvaLaNotificacion()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -620,7 +620,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task ForecastTimePassesAndRainIsObserved_WhenWorkerRuns_KeepsAlertAsOccurred()
+    public async Task queAlPasarLaHoraPronosticadaYRegistrarseLluviaConserveLaAlertaComoOcurrida()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -651,7 +651,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task ForecastTimeChanges_WhenWorkerRuns_ClosesPreviousNoticeAndCreatesNewOne()
+    public async Task queAlCambiarLaHoraPronosticadaDeLluviaCierreElAvisoAnteriorYGenereOtro()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -704,7 +704,7 @@ public class NotificationWorkerTests : IDisposable
     // Frost by lifecycle stage
 
     [Fact]
-    public async Task SeedlingBetweenZeroAndFourDegrees_WhenWorkerRuns_CreatesUrgentFrostAlert()
+    public async Task queAlEjecutarElWorkerConUnPlantinEntreCeroYCuatroGradosGenereUnaAlertaUrgenteDeHelada()
     {
         // Seedling at 3 °C outdoors is vulnerable between 0 and 4 °C
         var plantId = Guid.NewGuid();
@@ -735,7 +735,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task CoveredSeedlingAtLowTemperature_WhenWorkerRuns_CreatesUrgentFrostAlert()
+    public async Task queAlEjecutarElWorkerConUnPlantinCubiertoATemperaturaBajaGenereUnaAlertaUrgenteDeHelada()
     {
         // Covered seedling at 2 °C
         var plantId = Guid.NewGuid();
@@ -765,7 +765,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task MaturePlantBetweenZeroAndFourDegrees_WhenWorkerRuns_DoesNotCreateFrostAlert()
+    public async Task queAlEjecutarElWorkerConUnaPlantaAdultaEntreCeroYCuatroGradosNoGenereUnaAlertaDeHelada()
     {
         // Mature plant at 3 °C tolerates temperatures down to 0 °C
         var plantId = Guid.NewGuid();
@@ -793,7 +793,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task MaturePlantAtOrBelowFreezing_WhenWorkerRuns_CreatesUrgentFrostAlert()
+    public async Task queAlEjecutarElWorkerConUnaPlantaAdultaBajoCeroGenereUnaAlertaUrgenteDeHelada()
     {
         // Mature plant at -1 °C: frost damages tissue at or below 0 °C
         var plantId = Guid.NewGuid();
@@ -824,7 +824,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task SeedBelowFreezing_WhenWorkerRuns_DoesNotCreateFrostAlert()
+    public async Task queAlEjecutarElWorkerConUnaSemillaBajoCeroNoGenereUnaAlertaDeHelada()
     {
         // Dormant seed at -3 °C is not alerted
         var plantId = Guid.NewGuid();
@@ -854,7 +854,7 @@ public class NotificationWorkerTests : IDisposable
     // Wind by lifecycle stage
 
     [Fact]
-    public async Task SeedInExtremeWeather_WhenWorkerRuns_DoesNotQueryWeatherOrCreateNotification()
+    public async Task queAlEjecutarElWorkerConUnaSemillaEnClimaExtremoNoConsulteElClimaNiGenereNotificaciones()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -882,7 +882,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task SeedWithWindBelow20Kmh_WhenWorkerRuns_DoesNotCreateWindAlert()
+    public async Task queAlEjecutarElWorkerConUnaSemillaYVientoMenorA20KmhNoGenereUnaAlertaDeViento()
     {
         // Outdoor seed with 15 km/h wind, at or below 20 km/h
         var plantId = Guid.NewGuid();
@@ -910,7 +910,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task SeedlingWithWindAbove25Kmh_WhenWorkerRuns_CreatesUrgentWindAlert()
+    public async Task queAlEjecutarElWorkerConUnPlantinYVientoMayorA25KmhGenereUnaAlertaUrgente()
     {
         // Outdoor seedling with 30 km/h wind, above 25 km/h
         var plantId = Guid.NewGuid();
@@ -941,7 +941,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task SeedlingWithWindAtOrBelow25Kmh_WhenWorkerRuns_DoesNotCreateWindAlert()
+    public async Task queAlEjecutarElWorkerConUnPlantinYVientoDeHasta25KmhNoGenereUnaAlertaDeViento()
     {
         // Outdoor seedling with 22 km/h wind, at or below 25 km/h
         var plantId = Guid.NewGuid();
@@ -969,7 +969,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task MaturePlantWithWindAbove40Kmh_WhenWorkerRuns_CreatesUrgentWindAlert()
+    public async Task queAlEjecutarElWorkerConUnaPlantaAdultaYVientoMayorA40KmhGenereUnaAlertaUrgente()
     {
         // Outdoor mature plant with 45 km/h wind, above 40 km/h
         var plantId = Guid.NewGuid();
@@ -1000,7 +1000,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task MaturePlantWithWindAtOrBelow40Kmh_WhenWorkerRuns_DoesNotCreateWindAlert()
+    public async Task queAlEjecutarElWorkerConUnaPlantaAdultaYVientoDeHasta40KmhNoGenereUnaAlertaDeViento()
     {
         // Outdoor mature plant with moderate 30 km/h wind, at or below 40 km/h
         var plantId = Guid.NewGuid();
@@ -1030,7 +1030,7 @@ public class NotificationWorkerTests : IDisposable
     // Other climate risks
 
     [Fact]
-    public async Task PlantInHeatWave_WhenWorkerRuns_CreatesHeatWaveAlert()
+    public async Task queAlEjecutarElWorkerConUnaOlaDeCalorGenereUnaAlerta()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -1061,7 +1061,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task IndoorPlantInExtremeWeather_WhenWorkerRuns_DoesNotCreateWeatherNotification()
+    public async Task queAlEjecutarElWorkerConUnaPlantaInteriorEnClimaExtremoNoGenereUnaAlertaClimatica()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -1087,7 +1087,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task ArchivedOutdoorPlant_WhenWorkerRuns_DoesNotQueryWeatherOrCreateNotification()
+    public async Task queAlEjecutarElWorkerConUnaPlantaExteriorArchivadaNoConsulteElClimaNiGenereNotificaciones()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -1113,7 +1113,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task WeatherWithoutCurrentData_WhenWorkerRuns_DoesNotCreateNotification()
+    public async Task queAlEjecutarElWorkerSinDatosClimaticosActualesNoGenereUnaNotificacion()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -1141,7 +1141,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task WeatherServiceFailure_WhenWorkerRuns_LogsWarningAndContinues()
+    public async Task queAlFallarElServicioClimaticoRegistreUnaAdvertenciaYContinue()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -1182,7 +1182,7 @@ public class NotificationWorkerTests : IDisposable
     #region 4. Notification upsert (UpsertNotificationAsync)
 
     [Fact]
-    public async Task UnresolvedNotification_WhenPriorityChanges_UpdatesExistingWithoutDuplicating()
+    public async Task queAlCambiarLaPrioridadDeUnaNotificacionPendienteLaActualiceSinDuplicarla()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -1240,7 +1240,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task ExistingNotificationWithSamePriorityAndTitle_WhenWorkerRuns_DoesNotModifyOrDuplicate()
+    public async Task queAlEjecutarElWorkerConUnaNotificacionDeIgualPrioridadYTituloNoLaModifiqueNiDuplique()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -1296,7 +1296,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task ResolvedNotification_WhenWorkerRuns_DoesNotOverwriteOrReactivateIt()
+    public async Task queAlEjecutarElWorkerConUnaNotificacionResueltaNoLaSobrescribaNiReactive()
     {
         // Given
         var plantId = Guid.NewGuid();

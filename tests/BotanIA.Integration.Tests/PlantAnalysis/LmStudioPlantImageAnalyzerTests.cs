@@ -12,7 +12,7 @@ namespace BotanIA.Integration.Tests.PlantAnalysis;
 public sealed class LmStudioPlantImageAnalyzerTests
 {
     [Fact]
-    public async Task ComparePlantPhotosAsync_UsesCompactOutputBudgetAndParsesDiagnosis()
+    public async Task queAlCompararFotosLimiteLaSalidaEInterpreteElDiagnostico()
     {
         string? comparisonRequest = null;
         var handler = new StubHttpMessageHandler(async (request, cancellationToken) =>
@@ -72,7 +72,7 @@ public sealed class LmStudioPlantImageAnalyzerTests
     }
 
     [Fact]
-    public async Task CompleteCareSheetAsync_FillsMissingFieldsAndPreservesApiValues()
+    public async Task queAlCompletarLaFichaRelleneLosCamposFaltantesYConserveLosValoresDeLaApi()
     {
         string? completionRequest = null;
         var handler = new StubHttpMessageHandler(async (request, cancellationToken) =>
@@ -133,7 +133,7 @@ public sealed class LmStudioPlantImageAnalyzerTests
     }
 
     [Fact]
-    public async Task AnalyzeAsync_LoadsConfiguredFallbackModelWhenPrimaryModelCannotBeLoaded()
+    public async Task queAlFallarLaCargaDelModeloPrincipalUseElModeloAlternativoConfigurado()
     {
         string? primaryLoadRequest = null;
         string? localLoadRequest = null;
@@ -199,7 +199,7 @@ public sealed class LmStudioPlantImageAnalyzerTests
     }
 
     [Fact]
-    public async Task AnalyzeAsync_AutomaticallyLoadsConfiguredPrimaryModel()
+    public async Task queAlAnalizarUnaImagenCargueAutomaticamenteElModeloPrincipalConfigurado()
     {
         string? primaryLoadRequest = null;
         string? analysisRequest = null;

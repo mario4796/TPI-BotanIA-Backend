@@ -25,7 +25,7 @@ public sealed class DeviceApiTests
     [InlineData("/api/devices")]
     [InlineData("/api/devices/11111111-1111-1111-1111-111111111111")]
     [InlineData("/hubs/devices/negotiate?negotiateVersion=1")]
-    public async Task Anonymous_IsUnauthorized(string path)
+    public async Task queAlConsultarDispositivosSinAutenticacionRetorneNoAutorizado(string path)
     {
         using var app = new DeviceApiFactory();
         using var client = app.CreateClient();
@@ -35,7 +35,7 @@ public sealed class DeviceApiTests
     }
 
     [Fact]
-    public async Task CookieIdentity_IsPassedToApplication()
+    public async Task queAlAutenticarseConCookiePaseLaIdentidadALaAplicacion()
     {
         using var app = new DeviceApiFactory();
         var user = Guid.NewGuid();
@@ -47,7 +47,7 @@ public sealed class DeviceApiTests
     }
 
     [Fact]
-    public async Task InvalidUserIdentity_IsUnauthorized()
+    public async Task queAlRecibirUnaIdentidadDeUsuarioInvalidaRetorneNoAutorizado()
     {
         using var app = new DeviceApiFactory();
         using var client = app.AuthenticatedClient(Guid.Empty);
@@ -59,7 +59,7 @@ public sealed class DeviceApiTests
     [Theory]
     [InlineData(DeviceError.Forbidden, HttpStatusCode.Forbidden)]
     [InlineData(DeviceError.NotFound, HttpStatusCode.NotFound)]
-    public async Task ApplicationErrors_AreProblemDetails(DeviceError error, HttpStatusCode expected)
+    public async Task queAlOcurrirUnErrorDeAplicacionRetorneProblemDetails(DeviceError error, HttpStatusCode expected)
     {
         using var app = new DeviceApiFactory();
         var user = Guid.NewGuid(); var device = Guid.NewGuid();
@@ -74,7 +74,7 @@ public sealed class DeviceApiTests
     [InlineData(0)]
     [InlineData(14)]
     [InlineData(51)]
-    public async Task Lighting_RejectsUnsafeRange(int brightness)
+    public async Task queAlSolicitarUnBrilloFueraDelRangoPermitidoLoRechace(int brightness)
     {
         using var app = new DeviceApiFactory();
         using var client = app.AuthenticatedClient(Guid.NewGuid());
@@ -85,7 +85,7 @@ public sealed class DeviceApiTests
     }
 
     [Fact]
-    public async Task Lighting_RequiresOwnershipBeforeSending()
+    public async Task queAlCambiarElBrilloVerifiqueLaPropiedadAntesDeEnviarElComando()
     {
         using var app = new DeviceApiFactory();
         var user = Guid.NewGuid(); var id = Guid.NewGuid();
@@ -98,7 +98,7 @@ public sealed class DeviceApiTests
     }
 
     [Fact]
-    public async Task Lighting_DoesNotReportSuccessBeforeDeviceAcknowledges()
+    public async Task queAlCambiarElBrilloEspereLaConfirmacionDelDispositivoAntesDeInformarExito()
     {
         using var app = new DeviceApiFactory();
         var user = Guid.NewGuid(); var id = Guid.NewGuid();

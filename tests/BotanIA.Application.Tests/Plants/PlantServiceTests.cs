@@ -15,7 +15,7 @@ namespace BotanIA.Application.Tests;
 public sealed class PlantServiceTests
 {
     [Fact]
-    public async Task ArchivePhotoAsync_ArchivesPhotoOwnedByUser()
+    public async Task queAlArchivarUnaFotoPropiaLaMarqueArchivadaYGuardeLosCambios()
     {
         var plantId = Guid.NewGuid();
         var photoId = Guid.NewGuid();
@@ -58,7 +58,7 @@ public sealed class PlantServiceTests
     }
 
     [Fact]
-    public async Task DeletePhotoAsync_DeletesStoredImageAndRelatedRecords()
+    public async Task queAlEliminarUnaFotoBorreLaImagenAlmacenadaYLosRegistrosRelacionados()
     {
         var plantId = Guid.NewGuid();
         var photoId = Guid.NewGuid();
@@ -113,7 +113,7 @@ public sealed class PlantServiceTests
     }
 
     [Fact]
-    public async Task ArchivePlantAsync_ArchivesOwnedPlantAndSavesChanges()
+    public async Task queAlArchivarUnaPlantaPropiaLaMarqueArchivadaYGuardeLosCambios()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -158,7 +158,7 @@ public sealed class PlantServiceTests
     }
 
     [Fact]
-    public async Task ArchivePlantAsync_DoesNotArchivePlantOwnedByAnotherUser()
+    public async Task queAlIntentarArchivarUnaPlantaAjenaNoLaArchive()
     {
         var plantId = Guid.NewGuid();
         var plantRepository = new Mock<IPlantRepository>(MockBehavior.Strict);
@@ -189,7 +189,7 @@ public sealed class PlantServiceTests
     }
 
     [Fact]
-    public async Task DiagnoseByPhotoComparisonAsync_SameImageReturnsNoChangeInsteadOfCallingAnalyzer()
+    public async Task queAlCompararLaMismaImagenInformeQueNoHayCambiosSinConsultarAlAnalizador()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -289,7 +289,7 @@ public sealed class PlantServiceTests
     }
 
     [Fact]
-    public async Task DiagnoseByPhotoComparisonAsync_RejectsArchivedReferencePhoto()
+    public async Task queAlCompararFotosConUnaReferenciaArchivadaRechaceElDiagnostico()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -348,7 +348,7 @@ public sealed class PlantServiceTests
     }
 
     [Fact]
-    public async Task DiagnoseByPhotoComparisonAsync_AnalyzesAndPersistsFollowUpPhotoAndAssessment()
+    public async Task queAlCompararFotosAnaliceYGuardeLaFotoDeSeguimientoYLaEvaluacion()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -514,7 +514,7 @@ public sealed class PlantServiceTests
     }
 
     [Fact]
-    public async Task CreatePlantAsync_PersistsIdentificationResultAndCommonNameWithoutScientificName()
+    public async Task queAlCrearUnaPlantaSinNombreCientificoGuardeLaIdentificacionYElNombreComun()
     {
         var userId = Guid.NewGuid();
         var plantId = Guid.NewGuid();

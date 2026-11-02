@@ -11,7 +11,7 @@ public sealed class TelemetryValidatorTests
             "1.0.0", -65, values ?? new(22.4m, 50, 40, 70, 2000, 1200)), new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
     [Fact]
-    public void NullChannel_IsAbsentInsteadOfZero()
+    public void queAlRecibirUnCanalNuloLoConsidereAusente()
     {
         var message = TelemetryValidator.Parse(Payload(new(null, null, 40, 70, 2000, 1200)), Now);
         using (message.RawPayload)
@@ -23,7 +23,7 @@ public sealed class TelemetryValidatorTests
     }
 
     [Fact]
-    public void OutOfRange_IsKeptAsInvalid()
+    public void queAlRecibirUnaMedicionFueraDeRangoLaConserveComoInvalida()
     {
         var message = TelemetryValidator.Parse(Payload(new(120, 50, -1, 70, 2000, 1200)), Now);
         using (message.RawPayload)
@@ -36,26 +36,26 @@ public sealed class TelemetryValidatorTests
     [Theory]
     [InlineData(-25)]
     [InlineData(1)]
-    public void WrongTimestamp_IsRejected(int hours) =>
+    public void queAlRecibirUnaFechaDeTelemetriaInvalidaLaRechace(int hours) =>
         Assert.Throws<DeviceException>(() => TelemetryValidator.Parse(Payload(observed: Now.AddHours(hours)), Now));
 
     [Theory]
     [InlineData("{}")]
     [InlineData("not-json")]
     [InlineData("null")]
-    public void InvalidEnvelope_IsRejected(string payload) =>
+    public void queAlRecibirUnMensajeDeTelemetriaInvalidoLoRechace(string payload) =>
         Assert.Throws<DeviceException>(() => TelemetryValidator.Parse(payload, Now));
 
     [Fact]
-    public void NegativeSequence_IsRejected() =>
+    public void queAlRecibirUnaSecuenciaNegativaLaRechace() =>
         Assert.Throws<DeviceException>(() => TelemetryValidator.Parse(Payload(sequence: -1), Now));
 
     [Fact]
-    public void DecimalMinValue_IsRejectedWithoutOverflow() =>
+    public void queAlRecibirElMinimoDecimalLoRechaceSinDesbordamiento() =>
         Assert.Throws<DeviceException>(() => TelemetryValidator.Parse(Payload(new(decimal.MinValue, 50, 40, 70, 2000, 1200)), Now));
 
     [Fact]
-    public void Lwt_RequiresBootIdentity()
+    public void queAlValidarUnMensajeDeDesconexionExijaLaIdentidadDeArranque()
     {
         Assert.Throws<DeviceException>(() => TelemetryValidator.ParseStatus("{\"version\":1,\"status\":\"offline\"}"));
         var boot = Guid.NewGuid();
@@ -68,7 +68,7 @@ public sealed class TelemetryValidatorTests
     [InlineData(15)]
     [InlineData(20)]
     [InlineData(50)]
-    public void Brightness_IsAcceptedAndPreserved(int brightness)
+    public void queAlRecibirUnBrilloValidoLoAcepteYConserve(int brightness)
     {
         var payload = Payload().Replace("\"ledBrightness\":null", $"\"ledBrightness\":{brightness}");
         var result = TelemetryValidator.Parse(payload, Now);
@@ -79,7 +79,7 @@ public sealed class TelemetryValidatorTests
     [InlineData(0)]
     [InlineData(4)]
     [InlineData(51)]
-    public void UnsafeBrightness_IsRejected(int brightness) =>
+    public void queAlRecibirUnBrilloFueraDelRangoPermitidoLoRechace(int brightness) =>
         Assert.Throws<DeviceException>(() => TelemetryValidator.Parse(
             Payload().Replace("\"ledBrightness\":null", $"\"ledBrightness\":{brightness}"), Now));
 }

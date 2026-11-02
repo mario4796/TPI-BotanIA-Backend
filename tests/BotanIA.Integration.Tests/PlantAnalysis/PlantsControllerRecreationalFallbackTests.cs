@@ -12,7 +12,7 @@ namespace BotanIA.Integration.Tests.PlantAnalysis;
 public sealed class PlantsControllerRecreationalFallbackTests
 {
     [Fact]
-    public async Task Analyze_WhenModelCannotIdentify_UsesPlantNetAndCompletesItsCareData()
+    public async Task queAlNoIdentificarElModeloUsePlantNetYCompleteLosCuidados()
     {
         var fallbackResult = IdentifiedPlant("Malvón");
         var imageAnalyzer = new StubImageAnalyzer(UnidentifiedPlant());
@@ -29,7 +29,7 @@ public sealed class PlantsControllerRecreationalFallbackTests
     }
 
     [Fact]
-    public async Task Analyze_WhenModelConfidenceIsLow_UsesPlantNetInsteadOfReturningAnUncertainGuess()
+    public async Task queAlObtenerBajaConfianzaDelModeloUsePlantNet()
     {
         var imageAnalyzer = new StubImageAnalyzer(
             IdentifiedPlant("Malvón") with { Confianza = "baja" });
@@ -46,7 +46,7 @@ public sealed class PlantsControllerRecreationalFallbackTests
     }
 
     [Fact]
-    public async Task Analyze_WhenNeitherProviderIdentifies_ReturnsPhotoGuidanceWithoutCareCompletion()
+    public async Task queAlNoIdentificarNingunProveedorDevuelvaOrientacionParaLaFotoSinCompletarCuidados()
     {
         var imageAnalyzer = new StubImageAnalyzer(UnidentifiedPlant());
         var speciesIdentifier = new StubSpeciesIdentifier(UnidentifiedPlant());

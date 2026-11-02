@@ -15,7 +15,7 @@ namespace BotanIA.Integration.Tests.Devices;
 public sealed class DeviceRealtimeTests
 {
     [Fact]
-    public async Task Publisher_OnlyTargetsOwner_AndIncludesPersistedSnapshot()
+    public async Task queAlPublicarUnDispositivoEnvieSoloAlPropietarioLosDatosPersistidos()
     {
         var owner = Guid.NewGuid(); var id = Guid.NewGuid();
         var devices = new Mock<IDeviceService>(); var store = new Mock<IDeviceStore>();
@@ -34,7 +34,7 @@ public sealed class DeviceRealtimeTests
     }
 
     [Fact]
-    public async Task Publisher_DoesNotSendAfterAccountDisabled()
+    public async Task queAlDeshabilitarLaCuentaNoPubliqueActualizaciones()
     {
         var devices = new Mock<IDeviceService>();
         devices.Setup(d => d.EnsureAccessAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -49,7 +49,7 @@ public sealed class DeviceRealtimeTests
     [Theory]
     [InlineData(false, "https://frontend.test")]
     [InlineData(true, "https://attacker.test")]
-    public async Task Hub_RejectsInactiveAccountOrForeignOrigin(bool active, string origin)
+    public async Task queAlConectarAlHubConCuentaInactivaUOrigenAjenoRechaceLaConexion(bool active, string origin)
     {
         var devices = new Mock<IDeviceService>();
         if (!active) devices.Setup(d => d.EnsureAccessAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
