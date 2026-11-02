@@ -42,7 +42,7 @@ public sealed class PlantServiceCoverageTests
         _notifications.Object);
 
     [Fact]
-    public async Task GetCatalogAsync_DelegatesToRepositoryWithUserAndLocation()
+    public async Task queAlConsultarUnCatalogoVacioParaUnaUbicacionRetorneUnaListaVacia()
     {
         var locationId = Guid.NewGuid();
         _plants.Setup(r => r.GetCatalogByUserIdAsync(_userId, It.IsAny<CancellationToken>(), locationId))
@@ -54,7 +54,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task GetMyPlantsAsync_DelegatesToRepository()
+    public async Task queAlConsultarMisPlantasSinResumenesRetorneUnaListaVacia()
     {
         _plants.Setup(r => r.GetSummariesByUserIdAsync(_userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
@@ -63,7 +63,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task GetPlantDetailAsync_DelegatesToRepository()
+    public async Task queAlNoEncontrarElDetalleDeUnaPlantaRetorneNull()
     {
         var plantId = Guid.NewGuid();
         _plants.Setup(r => r.GetDetailByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()))
@@ -76,7 +76,7 @@ public sealed class PlantServiceCoverageTests
     [InlineData("seed")]
     [InlineData("seedling")]
     [InlineData("mature")]
-    public async Task GetSheetByIdAsync_ChoosesTheSheetForTheLifecycleStage(string stage)
+    public async Task queAlConsultarLaFichaSeleccioneElRepositorioSegunLaEtapaDeVida(string stage)
     {
         var plantId = Guid.NewGuid();
         _plants.Setup(r => r.GetLifecycleStageAsync(plantId, _userId, It.IsAny<CancellationToken>()))
@@ -99,7 +99,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task GetSheetByIdAsync_ReturnsNullWhenStageDoesNotExist()
+    public async Task queAlConsultarLaFichaSinEtapaDeVidaRetorneNull()
     {
         var plantId = Guid.NewGuid();
         _plants.Setup(r => r.GetLifecycleStageAsync(plantId, _userId, It.IsAny<CancellationToken>()))
@@ -110,7 +110,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task CreateSeedAsync_RejectsForeignLocation()
+    public async Task queAlCrearUnaSemillaSinUbicacionPropiaLanceExcepcion()
     {
         _locations.Setup(r => r.GetByIdAndOwnerAsync(It.IsAny<Guid>(), _userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Location?)null);
@@ -123,7 +123,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task CreateSeedAsync_RejectsAreaFromAnotherLocation()
+    public async Task queAlCrearUnaSemillaConUnAmbienteAjenoAlDomicilioLanceExcepcion()
     {
         var location = new Location { Id = Guid.NewGuid(), OwnerUserId = _userId, Name = "Casa" };
         _locations.Setup(r => r.GetByIdAndOwnerAsync(location.Id, _userId, It.IsAny<CancellationToken>()))
@@ -138,7 +138,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task CreateSeedAsync_CreatesSpeciesAndStoresSeed()
+    public async Task queAlCrearUnaSemillaGuardeSusDatosYRetorneLaFicha()
     {
         Plant? saved = null;
         var location = new Location { Id = Guid.NewGuid(), OwnerUserId = _userId, Name = "Casa" };
@@ -166,7 +166,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task ConvertSeedToPlantAsync_ReturnsNullForForeignOrArchivedSeed()
+    public async Task queAlConvertirUnaSemillaAjenaRetorneNullSinGuardar()
     {
         var plantId = Guid.NewGuid();
         _plants.Setup(r => r.GetByIdAsync(plantId, It.IsAny<CancellationToken>()))
@@ -177,7 +177,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task ConvertSeedToPlantAsync_PromotesSeedToSeedling()
+    public async Task queAlConvertirUnaSemillaLaPaseAPlantinYRegistreLaFecha()
     {
         var plant = new Plant { Id = Guid.NewGuid(), OwnerUserId = _userId, Name = "Tomate", LifecycleStage = "seed" };
         _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
@@ -193,7 +193,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task ConvertSeedToPlantAsync_DoesNotChangeStageWhenItIsNoLongerSeed()
+    public async Task queAlConvertirUnaPlantaQueYaNoEsSemillaConserveLaEtapaSinGuardar()
     {
         var plant = new Plant { Id = Guid.NewGuid(), OwnerUserId = _userId, Name = "Tomate", LifecycleStage = "juvenile" };
         _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
@@ -207,7 +207,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task UploadSeedlingPhotoAsync_ReturnsNullWhenPlantIsNotOwned()
+    public async Task queAlSubirLaFotoDeUnPlantinInexistenteRetorneNullSinAlmacenarla()
     {
         var plantId = Guid.NewGuid();
         _plants.Setup(r => r.GetByIdAsync(plantId, It.IsAny<CancellationToken>()))
@@ -218,7 +218,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task UploadSeedlingPhotoAsync_StoresProfilePhotoAndReturnsUpdatedSheet()
+    public async Task queAlSubirLaFotoDeUnPlantinLaGuardeComoPerfilYRetorneNullSiNoHayFicha()
     {
         var plant = new Plant { Id = Guid.NewGuid(), OwnerUserId = _userId, Name = "Tomate", LifecycleStage = "seedling" };
         _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
@@ -235,7 +235,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task SetSeedlingMilestoneAsync_ReturnsFalseWhenPlantDoesNotExist()
+    public async Task queAlMarcarUnHitoDeUnPlantinInexistenteRetorneFalse()
     {
         _plants.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Plant?)null);
@@ -244,7 +244,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task SetSeedlingMilestoneAsync_RejectsUnknownMilestone()
+    public async Task queAlMarcarUnHitoDesconocidoLanceExcepcionSinGuardar()
     {
         var plant = Seedling();
         _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
@@ -257,7 +257,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task SetSeedlingMilestoneAsync_RecordsCotyledons()
+    public async Task queAlMarcarLosCotiledonesRegistreLaFecha()
     {
         var plant = Seedling();
         _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
@@ -268,7 +268,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task CompleteDiagnosisTaskAsync_ReturnsNullWhenTaskDoesNotBelongToPlant()
+    public async Task queAlCompletarUnDiagnosticoDeOtraPlantaRetorneNull()
     {
         var plant = OwnedPlant("mature");
         var task = PendingTask(Guid.NewGuid(), "diagnosis");
@@ -279,7 +279,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task CompleteDiagnosisTaskAsync_RejectsTaskThatIsNotPendingDiagnosis()
+    public async Task queAlCompletarComoDiagnosticoUnaTareaDeRiegoLanceExcepcion()
     {
         var plant = OwnedPlant("mature");
         var task = PendingTask(plant.Id, "water");
@@ -293,7 +293,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task CompleteDiagnosisTaskAsync_RejectsSeedAndSeedling()
+    public async Task queAlCompletarUnDiagnosticoDeUnPlantinLanceExcepcion()
     {
         var plant = OwnedPlant("seedling");
         var task = PendingTask(plant.Id, "diagnosis");
@@ -307,7 +307,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task CompleteDiagnosisTaskAsync_CompletesTaskAndResolvesNotification()
+    public async Task queAlCompletarUnDiagnosticoMarqueLaTareaCompletadaYResuelvaLaNotificacion()
     {
         var plant = OwnedPlant("mature");
         var task = PendingTask(plant.Id, "diagnosis");
@@ -325,7 +325,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task RecordWateringAsync_ReturnsNullForArchivedOrForeignPlant()
+    public async Task queAlRegistrarElRiegoDeUnaPlantaArchivadaRetorneNull()
     {
         var plant = OwnedPlant("mature");
         plant.ArchivedAt = DateTimeOffset.UtcNow;
@@ -335,7 +335,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task RecordWateringAsync_RejectsMissingTask()
+    public async Task queAlRegistrarUnRiegoConTareaInexistenteLanceExcepcion()
     {
         var plant = OwnedPlant("mature");
         var taskId = Guid.NewGuid();
@@ -349,7 +349,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task RecordWateringAsync_RequiresAmountAndUnitTogether()
+    public async Task queAlRegistrarUnRiegoConCantidadSinUnidadLanceExcepcion()
     {
         var plant = OwnedPlant("mature");
         _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
@@ -363,7 +363,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task RecordWateringAsync_CreatesCareEventAndCompletesPendingTask()
+    public async Task queAlRegistrarUnRiegoGuardeElCuidadoYCompleteLaTareaPendiente()
     {
         var plant = OwnedPlant("mature");
         var task = PendingTask(plant.Id, "water");
@@ -389,7 +389,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task GetTasksAsync_RejectsARangeLongerThan31Days()
+    public async Task queAlConsultarTareasPorMasDe31DiasLanceExcepcion()
     {
         var from = DateTimeOffset.UtcNow;
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -399,7 +399,7 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task GetTasksAsync_FiltersByUserAndDates()
+    public async Task queAlConsultarTareasUseElUsuarioYLasFechasIndicadas()
     {
         var from = DateTimeOffset.UtcNow;
         var to = from.AddDays(7);

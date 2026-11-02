@@ -9,7 +9,7 @@ namespace BotanIA.Integration.Tests.Api;
 public sealed class WeatherControllerTests
 {
     [Fact]
-    public async Task Clima_Devuelve404SiLaUbicacionNoEsDelUsuario()
+    public async Task queAlConsultarElClimaSinUbicacionPropiaRetorneNoEncontrado()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -23,7 +23,7 @@ public sealed class WeatherControllerTests
     }
 
     [Fact]
-    public async Task Clima_Devuelve200422Y503()
+    public async Task queAlConsultarElClimaDistingaElExitoDeLasCoordenadasFaltantesYLaFallaDelProveedor()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -45,7 +45,7 @@ public sealed class WeatherControllerTests
     }
 
     [Fact]
-    public async Task Impacto_Devuelve200Y404()
+    public async Task queAlConsultarElImpactoClimaticoRetorneExitoONoEncontradoSegunLaUbicacion()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();

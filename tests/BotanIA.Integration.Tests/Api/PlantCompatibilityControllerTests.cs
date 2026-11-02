@@ -7,7 +7,7 @@ namespace BotanIA.Integration.Tests.Api;
 public sealed class PlantCompatibilityControllerTests
 {
     [Fact]
-    public async Task Get_Devuelve401SinSesion()
+    public async Task queAlConsultarCompatibilidadSinSesionRetorneNoAutorizado()
     {
         using var app = new ApiTestFactory();
         var locationId = Guid.NewGuid();
@@ -17,7 +17,7 @@ public sealed class PlantCompatibilityControllerTests
     }
 
     [Fact]
-    public async Task Get_Devuelve200ConLaLista()
+    public async Task queAlConsultarCompatibilidadRetorneLosDatosConEstadoCorrecto()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -33,7 +33,7 @@ public sealed class PlantCompatibilityControllerTests
     }
 
     [Fact]
-    public async Task Get_Devuelve404CuandoLaEspecieNoExiste()
+    public async Task queAlConsultarCompatibilidadDeUnaEspecieInexistenteRetorneNoEncontrado()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();

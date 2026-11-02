@@ -8,7 +8,7 @@ namespace BotanIA.Integration.Tests.Api;
 public sealed class LocationsControllerTests
 {
     [Fact]
-    public async Task GetMine_Devuelve401SinSesion()
+    public async Task queAlConsultarDomiciliosSinSesionRetorneNoAutorizado()
     {
         using var app = new ApiTestFactory();
         Assert.Equal(HttpStatusCode.Unauthorized, (await app.Client().GetAsync("/api/locations")).StatusCode);
@@ -16,7 +16,7 @@ public sealed class LocationsControllerTests
     }
 
     [Fact]
-    public async Task GetMine_Devuelve200ConLosDomiciliosDelUsuario()
+    public async Task queAlConsultarMisDomiciliosRetorneSusDatosConEstadoCorrecto()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -31,7 +31,7 @@ public sealed class LocationsControllerTests
     }
 
     [Fact]
-    public async Task Create_Devuelve201CuandoElServicioGuardaElDomicilio()
+    public async Task queAlCrearUnDomicilioAceptadoPorElServicioRetorneCreado()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -45,7 +45,7 @@ public sealed class LocationsControllerTests
     }
 
     [Fact]
-    public async Task Create_Devuelve400CuandoElServicioRechazaElDomicilio()
+    public async Task queAlRechazarElServicioUnDomicilioRetorneSolicitudIncorrecta()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -57,7 +57,7 @@ public sealed class LocationsControllerTests
     }
 
     [Fact]
-    public async Task SetDefault_Devuelve204O404SegunElServicio()
+    public async Task queAlMarcarUnDomicilioPredeterminadoRetorneSinContenidoONoEncontradoSegunElServicio()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();

@@ -15,7 +15,7 @@ public sealed class LocationServiceTests
     private LocationService Service => new(_locations.Object, _geography.Object, _unitOfWork.Object);
 
     [Fact]
-    public async Task GetMineAsync_MapsOnlyTheUsersLocations()
+    public async Task queAlConsultarMisUbicacionesMapeeLosDatosDelRepositorio()
     {
         var location = OwnedLocation("Casa");
         _locations.Setup(r => r.ListByOwnerAsync(_userId, It.IsAny<CancellationToken>()))
@@ -31,7 +31,7 @@ public sealed class LocationServiceTests
     }
 
     [Fact]
-    public async Task GetOwnedAsync_ReturnsNullWhenLocationIsMissingOrForeign()
+    public async Task queAlNoEncontrarUnaUbicacionPropiaRetorneNull()
     {
         _locations.Setup(r => r.GetByIdAndOwnerAsync(It.IsAny<Guid>(), _userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Location?)null);
@@ -42,7 +42,7 @@ public sealed class LocationServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_RejectsBlankNameWithoutSaving()
+    public async Task queAlCrearUnaUbicacionSinNombreLanceExcepcionSinGuardar()
     {
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             Service.CreateAsync(_userId, new CreateLocationRequest("   ", "06", "1")));
@@ -53,7 +53,7 @@ public sealed class LocationServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_RejectsDuplicateNameWithoutCallingGeography()
+    public async Task queAlCrearUnaUbicacionConNombreRepetidoLaRechaceSinConsultarGeografia()
     {
         _locations.Setup(r => r.GetByOwnerAndNameAsync(_userId, "Casa", It.IsAny<CancellationToken>()))
             .ReturnsAsync(OwnedLocation("Casa"));
@@ -66,7 +66,7 @@ public sealed class LocationServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_RejectsLocalityFromAnotherProvince()
+    public async Task queAlCrearUnaUbicacionConLocalidadDeOtraProvinciaLanceExcepcion()
     {
         _locations.Setup(r => r.GetByOwnerAndNameAsync(_userId, "Casa", It.IsAny<CancellationToken>()))
             .ReturnsAsync((Location?)null);
@@ -81,7 +81,7 @@ public sealed class LocationServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_FirstLocationBecomesDefault()
+    public async Task queAlCrearLaPrimeraUbicacionLaMarqueComoPredeterminada()
     {
         Location? saved = null;
         SetupValidCreate();
@@ -101,7 +101,7 @@ public sealed class LocationServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_ClearsPreviousDefaultWhenRequested()
+    public async Task queAlCrearUnaUbicacionPredeterminadaQuiteLaMarcaDeLaAnterior()
     {
         var previous = OwnedLocation("Oficina");
         SetupValidCreate();
@@ -118,7 +118,7 @@ public sealed class LocationServiceTests
     }
 
     [Fact]
-    public async Task SetDefaultAsync_ReturnsFalseWhenLocationIsNotOwned()
+    public async Task queAlNoEncontrarUnaUbicacionPropiaParaMarcarComoPredeterminadaRetorneFalse()
     {
         _locations.Setup(r => r.GetByIdAndOwnerAsync(It.IsAny<Guid>(), _userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Location?)null);
@@ -130,7 +130,7 @@ public sealed class LocationServiceTests
     }
 
     [Fact]
-    public async Task SetDefaultAsync_LeavesOnlyTheSelectedLocationAsDefault()
+    public async Task queAlCambiarLaUbicacionPredeterminadaDejeSoloLaSeleccionada()
     {
         var selected = OwnedLocation("Casa");
         selected.IsDefault = false;

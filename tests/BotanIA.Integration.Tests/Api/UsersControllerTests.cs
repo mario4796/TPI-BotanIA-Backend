@@ -8,7 +8,7 @@ namespace BotanIA.Integration.Tests.Api;
 public sealed class UsersControllerTests
 {
     [Fact]
-    public async Task GetMe_Devuelve401SinSesion()
+    public async Task queAlConsultarMiPerfilSinSesionRetorneNoAutorizado()
     {
         using var app = new ApiTestFactory();
         using var client = app.Client();
@@ -18,7 +18,7 @@ public sealed class UsersControllerTests
     }
 
     [Fact]
-    public async Task GetMe_Devuelve200ConElPerfil()
+    public async Task queAlConsultarMiPerfilRetorneElEmailConEstadoCorrecto()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -33,7 +33,7 @@ public sealed class UsersControllerTests
     }
 
     [Fact]
-    public async Task GetMe_Devuelve404CuandoNoHayPerfil()
+    public async Task queAlConsultarUnPerfilInexistenteRetorneNoEncontrado()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -45,7 +45,7 @@ public sealed class UsersControllerTests
     }
 
     [Fact]
-    public async Task UpdateMe_Devuelve200ConElPerfilActualizado()
+    public async Task queAlActualizarMiPerfilRetorneEstadoCorrecto()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -59,7 +59,7 @@ public sealed class UsersControllerTests
     }
 
     [Fact]
-    public async Task UpdateMe_Devuelve404CuandoElUsuarioNoExiste()
+    public async Task queAlActualizarUnUsuarioInexistenteRetorneNoEncontrado()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -71,7 +71,7 @@ public sealed class UsersControllerTests
     }
 
     [Fact]
-    public async Task UpdateMe_Devuelve400CuandoElServicioRechazaElCambio()
+    public async Task queAlRechazarElServicioUnCambioDePerfilRetorneSolicitudIncorrecta()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();

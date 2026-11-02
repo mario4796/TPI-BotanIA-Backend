@@ -8,7 +8,7 @@ namespace BotanIA.Integration.Tests.Api;
 public sealed class PushControllerTests
 {
     [Fact]
-    public async Task PublicKey_Devuelve200SinSesionY500SiNoEstaConfigurada()
+    public async Task queAlConsultarLaClavePublicaSinSesionRetorneExitoOErrorSiFaltaConfiguracion()
     {
         using var configured = new ApiTestFactory();
         var ok = await configured.Client().GetAsync("/api/push/public-key");
@@ -20,7 +20,7 @@ public sealed class PushControllerTests
     }
 
     [Fact]
-    public async Task Subscribe_ExigeSesionYRechazaDatosIncompletos()
+    public async Task queAlSuscribirseANotificacionesExijaSesionYDatosCompletos()
     {
         using var app = new ApiTestFactory();
         Assert.Equal(HttpStatusCode.Unauthorized, (await app.Client().PostAsJsonAsync("/api/push/subscribe", new { endpoint = "https://push.test/1" })).StatusCode);
@@ -31,7 +31,7 @@ public sealed class PushControllerTests
     }
 
     [Fact]
-    public async Task Subscribe_CreaUnaSuscripcionNueva()
+    public async Task queAlSuscribirseANotificacionesGuardeUnaSuscripcionNueva()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -53,7 +53,7 @@ public sealed class PushControllerTests
     }
 
     [Fact]
-    public async Task Subscribe_ActualizaLaSuscripcionExistenteSinCrearOtra()
+    public async Task queAlSuscribirseConUnEndpointExistenteActualiceLaSuscripcionSinDuplicarla()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -75,7 +75,7 @@ public sealed class PushControllerTests
     }
 
     [Fact]
-    public async Task Unsubscribe_Devuelve204()
+    public async Task queAlCancelarUnaSuscripcionRetorneSinContenido()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
@@ -87,7 +87,7 @@ public sealed class PushControllerTests
     }
 
     [Fact]
-    public async Task Test_Devuelve200SinEnviarAlNavegador()
+    public async Task queAlProbarUnaNotificacionInvoqueElServicioYRetorneEstadoCorrecto()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();

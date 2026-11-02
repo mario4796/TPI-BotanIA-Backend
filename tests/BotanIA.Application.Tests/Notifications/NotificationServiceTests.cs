@@ -139,7 +139,7 @@ public sealed class NotificationServiceTests
     }
     
     [Fact]
-public async Task MarkReadAsync_ReturnsFalseWhenNotificationDoesNotExist()
+public async Task queAlMarcarComoLeidaUnaNotificacionInexistenteRetorneFalseSinGuardar()
 {
     var userId = Guid.NewGuid();
     var repository = new Mock<INotificationRepository>();
@@ -156,7 +156,7 @@ public async Task MarkReadAsync_ReturnsFalseWhenNotificationDoesNotExist()
 }
 
 [Fact]
-public async Task MarkReadAsync_SetsReadAtAndSavesWhenUnread()
+public async Task queAlMarcarUnaNotificacionSinLeerRegistreLaFechaYGuarde()
 {
     var userId = Guid.NewGuid();
     var notification = NotificationFor(userId);
@@ -175,7 +175,7 @@ public async Task MarkReadAsync_SetsReadAtAndSavesWhenUnread()
 }
 
 [Fact]
-public async Task MarkReadAsync_DoesNotSaveAgainWhenAlreadyRead()
+public async Task queAlMarcarUnaNotificacionYaLeidaNoVuelvaAGuardar()
 {
     var userId = Guid.NewGuid();
     var notification = NotificationFor(userId);
@@ -194,7 +194,7 @@ public async Task MarkReadAsync_DoesNotSaveAgainWhenAlreadyRead()
 }
 
 [Fact]
-public async Task MarkAllReadAsync_MarksOnlyUnreadAndSavesOnce()
+public async Task queAlMarcarTodasComoLeidasCompleteLasFechasPendientesYGuardeUnaVez()
 {
     var userId = Guid.NewGuid();
     var unread = NotificationFor(userId);
@@ -215,7 +215,7 @@ public async Task MarkAllReadAsync_MarksOnlyUnreadAndSavesOnce()
 }
 
 [Fact]
-public async Task MarkAllReadAsync_DoesNotSaveWhenEveryNotificationIsRead()
+public async Task queAlMarcarTodasComoLeidasSinNotificacionesPendientesNoGuarde()
 {
     var userId = Guid.NewGuid();
     var read = NotificationFor(userId);
@@ -233,7 +233,7 @@ public async Task MarkAllReadAsync_DoesNotSaveWhenEveryNotificationIsRead()
 }
 
 [Fact]
-public async Task ResolveAsync_ReturnsFalseWhenNotificationDoesNotExist()
+public async Task queAlResolverUnaNotificacionInexistenteRetorneFalseSinGuardar()
 {
     var userId = Guid.NewGuid();
     var repository = new Mock<INotificationRepository>();
