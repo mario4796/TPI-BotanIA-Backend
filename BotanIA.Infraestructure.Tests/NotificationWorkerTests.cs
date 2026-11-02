@@ -60,7 +60,7 @@ public class NotificationWorkerTests : IDisposable
 
         var workerTask = _worker.StartAsync(cts.Token);
 
-        // Esperamos que el ciclo complete el guardado en la DB o un timeout
+        // Wait until the cycle saves, or until the timeout elapses
         await Task.WhenAny(_interceptor.CycleSaved.Task, Task.Delay(500));
 
         cts.Cancel();
@@ -70,7 +70,7 @@ public class NotificationWorkerTests : IDisposable
         }
         catch (OperationCanceledException)
         {
-            // Cancelación esperada
+            // Expected cancellation
         }
     }
 
@@ -157,10 +157,10 @@ public class NotificationWorkerTests : IDisposable
             "lluvia",
             "10d");
 
-    #region 1. Tareas Recurrentes (GenerateRecurringTasksAsync)
+    #region 1. Recurring tasks (GenerateRecurringTasksAsync)
 
     [Fact]
-    public async Task Given_PlantaActivaSinTareas_When_WorkerSeEjecuta_Then_GeneraTareaDeRiegoPendienteParaDentroDeDosHoras()
+    public async Task ActivePlantWithoutTasks_WhenWorkerRuns_CreatesPendingWateringTaskDueInTwoHours()
     {
         // Given
         await using (var db = CreateDbContext())
@@ -181,14 +181,14 @@ public class NotificationWorkerTests : IDisposable
             Assert.NotNull(tareaGenerada);
             Assert.Equal("water", tareaGenerada.ActionType);
             Assert.Equal("pending", tareaGenerada.Status);
-            Assert.Equal("Confirmar humedad", tareaGenerada.Title);
+            Assert.Equal("Riego", tareaGenerada.Title);
             Assert.NotNull(tareaGenerada.DueAt);
             Assert.True(tareaGenerada.DueAt > DateTimeOffset.UtcNow.AddMinutes(90));
         }
     }
 
     [Fact]
-    public async Task Given_PlantaActivaConTareaCompletadaPrevia_When_WorkerSeEjecuta_Then_GeneraTareaPara24HorasDespues()
+    public async Task ActivePlantWithCompletedWateringTask_WhenWorkerRuns_CreatesTaskDue24HoursLater()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -226,7 +226,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_PlantaActivaQueYaTieneTareaPendiente_When_WorkerSeEjecuta_Then_NoGeneraTareaDuplicada()
+    public async Task ActivePlantWithPendingWateringTask_WhenWorkerRuns_DoesNotCreateDuplicateTask()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -258,7 +258,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_PlantaArchivada_When_WorkerSeEjecuta_Then_NoGeneraTareaDeRiego()
+    public async Task ArchivedPlant_WhenWorkerRuns_DoesNotCreateWateringTask()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -282,10 +282,10 @@ public class NotificationWorkerTests : IDisposable
 
     #endregion
 
-    #region 2. Procesamiento de Tareas de Riego (ProcessWateringTasksAsync)
+    #region 2. Watering task notifications (ProcessTaskNotificationsAsync)
 
     [Fact]
-    public async Task Given_TareaRiegoAtrasada_When_WorkerSeEjecuta_Then_GeneraNotificacionUrgente()
+    public async Task OverdueWateringTask_WhenWorkerRuns_CreatesUrgentNotification()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -302,7 +302,7 @@ public class NotificationWorkerTests : IDisposable
                 ActionType = "water",
                 Title = "Confirmar humedad",
                 Status = "pending",
-                DueAt = DateTimeOffset.UtcNow.AddHours(-1) // Vencida
+                DueAt = DateTimeOffset.UtcNow.AddHours(-1) // Overdue
             });
             await db.SaveChangesAsync();
         }
@@ -316,7 +316,7 @@ public class NotificationWorkerTests : IDisposable
             var notificacion = await db.Notifications.FirstOrDefaultAsync(n => n.UserId == userId);
             Assert.NotNull(notificacion);
             Assert.Equal("urgent", notificacion.Priority);
-            Assert.Equal("¡Riego atrasado!", notificacion.Title);
+            Assert.Equal("¡Riego atrasado: Pothos!", notificacion.Title);
             Assert.Equal("water_drop", notificacion.Icon);
             Assert.Equal("task", notificacion.SourceType);
             Assert.Equal(taskId, notificacion.SourceId);
@@ -325,7 +325,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_TareaRiegoPorVencerEnMenosDeCincoHoras_When_WorkerSeEjecuta_Then_GeneraNotificacionNormal()
+    public async Task WateringTaskDueWithinFiveHours_WhenWorkerRuns_CreatesNormalNotification()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -342,7 +342,7 @@ public class NotificationWorkerTests : IDisposable
                 ActionType = "water",
                 Title = "Confirmar humedad",
                 Status = "pending",
-                DueAt = DateTimeOffset.UtcNow.AddHours(3) // Faltan 3 horas (<= 5)
+                DueAt = DateTimeOffset.UtcNow.AddHours(3) // Due in 3 hours (<= 5)
             });
             await db.SaveChangesAsync();
         }
@@ -356,13 +356,13 @@ public class NotificationWorkerTests : IDisposable
             var notificacion = await db.Notifications.FirstOrDefaultAsync(n => n.UserId == userId);
             Assert.NotNull(notificacion);
             Assert.Equal("normal", notificacion.Priority);
-            Assert.Equal("Riego programado", notificacion.Title);
+            Assert.Equal("Riego para Suculenta", notificacion.Title);
             Assert.Equal("water_drop", notificacion.Icon);
         }
     }
 
     [Fact]
-    public async Task Given_TareaRiegoConVencimientoMayorACincoHoras_When_WorkerSeEjecuta_Then_NoGeneraNotificacion()
+    public async Task WateringTaskDueAfterFiveHours_WhenWorkerRuns_DoesNotCreateNotification()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -378,7 +378,7 @@ public class NotificationWorkerTests : IDisposable
                 ActionType = "water",
                 Title = "Confirmar humedad",
                 Status = "pending",
-                DueAt = DateTimeOffset.UtcNow.AddHours(10) // Faltan 10 horas (> 5)
+                DueAt = DateTimeOffset.UtcNow.AddHours(10) // Due in 10 hours (> 5)
             });
             await db.SaveChangesAsync();
         }
@@ -395,7 +395,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_TareaRiegoPendiente_DePlantaArchivada_When_WorkerSeEjecuta_Then_NoGeneraNotificacion()
+    public async Task PendingWateringTaskOnArchivedPlant_WhenWorkerRuns_DoesNotCreateNotification()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -428,7 +428,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_TareaPendienteDeOtroTipo_When_WorkerSeEjecuta_Then_NoGeneraNotificacionDeRiego()
+    public async Task PendingNonWateringTask_WhenWorkerRuns_DoesNotCreateWateringNotification()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -441,7 +441,7 @@ public class NotificationWorkerTests : IDisposable
             {
                 Id = Guid.NewGuid(),
                 PlantId = plantId,
-                ActionType = "prune", // No es water
+                ActionType = "prune", // Not a watering task
                 Title = "Podar ramas secas",
                 Status = "pending",
                 DueAt = DateTimeOffset.UtcNow.AddHours(-1)
@@ -462,10 +462,10 @@ public class NotificationWorkerTests : IDisposable
 
     #endregion
 
-    #region 3. Procesamiento de Riesgos Climáticos (ProcessClimateRisksAsync)
+    #region 3. Climate risks (ProcessClimateRisksAsync)
 
     [Fact]
-    public async Task Given_PlantaExterior_ConLluvia_When_WorkerSeEjecuta_Then_GeneraAlertaDeLluviaUrgente()
+    public async Task OutdoorPlantInRain_WhenWorkerRuns_CreatesUrgentRainAlert()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -490,13 +490,13 @@ public class NotificationWorkerTests : IDisposable
             var notificacion = await db.Notifications.FirstOrDefaultAsync(n => n.UserId == userId && n.SourceType == "weather");
             Assert.NotNull(notificacion);
             Assert.Equal("urgent", notificacion.Priority);
-            Assert.Equal("¡Está lloviendo!", notificacion.Title);
+            Assert.Equal("¡Está lloviendo sobre tu Rosa!", notificacion.Title);
             Assert.Equal("water_drop", notificacion.Icon);
         }
     }
 
     [Fact]
-    public async Task Given_LluviaPronosticada_When_WorkerSeEjecuta_Then_GeneraNotificacionConHoraEsperada()
+    public async Task ForecastRain_WhenWorkerRuns_CreatesNotificationWithExpectedTime()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -523,14 +523,14 @@ public class NotificationWorkerTests : IDisposable
         {
             var notification = await db.Notifications.SingleAsync(
                 item => item.TargetId == plantId && item.SourceType == "weather");
-            Assert.Equal("Pronóstico de lluvia", notification.Title);
+            Assert.Equal("Pronóstico de lluvia: Planta de Prueba", notification.Title);
             Assert.Equal(forecastAt, notification.ExpectedAt);
             Assert.Null(notification.ResolvedAt);
         }
     }
 
     [Fact]
-    public async Task Given_LluviaPronosticadaEnPeriodosConsecutivos_When_WorkerSeEjecuta_Then_GeneraUnSoloAvisoParaElEvento()
+    public async Task ConsecutiveForecastRainPeriods_WhenWorkerRuns_CreatesOneNoticeForTheEvent()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -566,7 +566,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_LluviaDejaDeEstarPronosticadaAntesDeOcurrir_When_WorkerSeEjecuta_Then_ResuelveLaNotificacion()
+    public async Task ForecastRainRemovedBeforeItOccurs_WhenWorkerRuns_ResolvesNotification()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -593,7 +593,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_PasaLaHoraPronosticadaYSinLluvia_When_WorkerSeEjecuta_Then_ResuelveLaNotificacion()
+    public async Task ForecastTimePassesWithoutRain_WhenWorkerRuns_ResolvesNotification()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -620,7 +620,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_PasaLaHoraPronosticadaYSeRegistraLluvia_When_WorkerSeEjecuta_Then_ConservaAlertaComoOcurrida()
+    public async Task ForecastTimePassesAndRainIsObserved_WhenWorkerRuns_KeepsAlertAsOccurred()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -646,12 +646,12 @@ public class NotificationWorkerTests : IDisposable
             Assert.NotNull(actual);
             Assert.Null(actual.ExpectedAt);
             Assert.Null(actual.ResolvedAt);
-            Assert.Equal("¡Está lloviendo!", actual.Title);
+            Assert.Equal("¡Está lloviendo sobre tu Planta de Prueba!", actual.Title);
         }
     }
 
     [Fact]
-    public async Task Given_CambiaElHorarioPronosticado_When_WorkerSeEjecuta_Then_CierraElAvisoAnteriorYGeneraElNuevo()
+    public async Task ForecastTimeChanges_WhenWorkerRuns_ClosesPreviousNoticeAndCreatesNewOne()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -701,12 +701,12 @@ public class NotificationWorkerTests : IDisposable
             ExpectedAt = expectedAt
         };
 
-    // --- HELADAS SEGÚN ETAPA / EDAD ---
+    // Frost by lifecycle stage
 
     [Fact]
-    public async Task Given_Plantin_ConTemperaturaEntre0y4Grados_When_WorkerSeEjecuta_Then_GeneraAlertaDeHeladaUrgente()
+    public async Task SeedlingBetweenZeroAndFourDegrees_WhenWorkerRuns_CreatesUrgentFrostAlert()
     {
-        // Given (Plantín a 3 °C en exterior -> vulnerable entre 0 y 4 °C)
+        // Seedling at 3 °C outdoors is vulnerable between 0 and 4 °C
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var locationId = Guid.NewGuid();
@@ -729,15 +729,15 @@ public class NotificationWorkerTests : IDisposable
             var notificacion = await db.Notifications.FirstOrDefaultAsync(n => n.UserId == userId && n.SourceType == "weather");
             Assert.NotNull(notificacion);
             Assert.Equal("urgent", notificacion.Priority);
-            Assert.Equal("¡Helada en curso!", notificacion.Title);
+            Assert.Equal("¡Helada en curso!: Plantín de Tomate", notificacion.Title);
             Assert.Equal("ac_unit", notificacion.Icon);
         }
     }
 
     [Fact]
-    public async Task Given_PlantaCubiertaPlantin_ConTemperaturaBaja_When_WorkerSeEjecuta_Then_GeneraAlertaDeHeladaUrgente()
+    public async Task CoveredSeedlingAtLowTemperature_WhenWorkerRuns_CreatesUrgentFrostAlert()
     {
-        // Given (Plantín en ambiente cubierta a 2 °C)
+        // Covered seedling at 2 °C
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var locationId = Guid.NewGuid();
@@ -760,14 +760,14 @@ public class NotificationWorkerTests : IDisposable
             var notificacion = await db.Notifications.FirstOrDefaultAsync(n => n.UserId == userId && n.SourceType == "weather");
             Assert.NotNull(notificacion);
             Assert.Equal("urgent", notificacion.Priority);
-            Assert.Equal("¡Helada en curso!", notificacion.Title);
+            Assert.Equal("¡Helada en curso!: Plantín Albahaca", notificacion.Title);
         }
     }
 
     [Fact]
-    public async Task Given_PlantaAdulta_ConTemperaturaEntre0y4Grados_When_WorkerSeEjecuta_Then_NoGeneraAlertaDeHelada()
+    public async Task MaturePlantBetweenZeroAndFourDegrees_WhenWorkerRuns_DoesNotCreateFrostAlert()
     {
-        // Given (Planta adulta a 3 °C -> tolera hasta 0 °C sin congelamiento tisular)
+        // Mature plant at 3 °C tolerates temperatures down to 0 °C
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var locationId = Guid.NewGuid();
@@ -793,9 +793,9 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_PlantaAdulta_ConTemperaturaCeroOBajoCero_When_WorkerSeEjecuta_Then_GeneraAlertaDeHeladaUrgente()
+    public async Task MaturePlantAtOrBelowFreezing_WhenWorkerRuns_CreatesUrgentFrostAlert()
     {
-        // Given (Planta adulta a -1 °C -> helada destruye tejidos a <= 0 °C)
+        // Mature plant at -1 °C: frost damages tissue at or below 0 °C
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var locationId = Guid.NewGuid();
@@ -818,15 +818,15 @@ public class NotificationWorkerTests : IDisposable
             var notificacion = await db.Notifications.FirstOrDefaultAsync(n => n.UserId == userId && n.SourceType == "weather");
             Assert.NotNull(notificacion);
             Assert.Equal("urgent", notificacion.Priority);
-            Assert.Equal("¡Helada en curso!", notificacion.Title);
+            Assert.Equal("¡Helada en curso!: Lavanda Adulta", notificacion.Title);
             Assert.Equal("ac_unit", notificacion.Icon);
         }
     }
 
     [Fact]
-    public async Task Given_Semilla_ConTemperaturaBajoCero_When_WorkerSeEjecuta_Then_NoGeneraAlertaDeHelada()
+    public async Task SeedBelowFreezing_WhenWorkerRuns_DoesNotCreateFrostAlert()
     {
-        // Given (Semilla latente a -3 °C -> altamente resistente por no contener agua líquida)
+        // Dormant seed at -3 °C is not alerted
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var locationId = Guid.NewGuid();
@@ -851,10 +851,10 @@ public class NotificationWorkerTests : IDisposable
         }
     }
 
-    // --- VIENTO SEGÚN ETAPA / EDAD ---
+    // Wind by lifecycle stage
 
     [Fact]
-    public async Task Given_Semilla_ExpuestaAClimaExtremo_When_WorkerSeEjecuta_Then_NoConsultaClimaNiGeneraNotificacion()
+    public async Task SeedInExtremeWeather_WhenWorkerRuns_DoesNotQueryWeatherOrCreateNotification()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -882,9 +882,9 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_Semilla_ConVientoMenorA20Kmh_When_WorkerSeEjecuta_Then_NoGeneraAlertaDeViento()
+    public async Task SeedWithWindBelow20Kmh_WhenWorkerRuns_DoesNotCreateWindAlert()
     {
-        // Given (Semilla en exterior con viento de 15 km/h <= 20 km/h)
+        // Outdoor seed with 15 km/h wind, at or below 20 km/h
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var locationId = Guid.NewGuid();
@@ -910,9 +910,9 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_Plantin_ConVientoMayorA25Kmh_When_WorkerSeEjecuta_Then_GeneraAlertaDeVientoUrgente()
+    public async Task SeedlingWithWindAbove25Kmh_WhenWorkerRuns_CreatesUrgentWindAlert()
     {
-        // Given (Plantín en exterior con viento de 30 km/h > 25 km/h)
+        // Outdoor seedling with 30 km/h wind, above 25 km/h
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var locationId = Guid.NewGuid();
@@ -935,15 +935,15 @@ public class NotificationWorkerTests : IDisposable
             var notificacion = await db.Notifications.FirstOrDefaultAsync(n => n.UserId == userId && n.SourceType == "weather");
             Assert.NotNull(notificacion);
             Assert.Equal("urgent", notificacion.Priority);
-            Assert.Equal("¡Vientos muy fuertes!", notificacion.Title);
+            Assert.Equal("¡Vientos muy fuertes!: Plantín Pimiento", notificacion.Title);
             Assert.Equal("air", notificacion.Icon);
         }
     }
 
     [Fact]
-    public async Task Given_Plantin_ConVientoMenorA25Kmh_When_WorkerSeEjecuta_Then_NoGeneraAlertaDeViento()
+    public async Task SeedlingWithWindAtOrBelow25Kmh_WhenWorkerRuns_DoesNotCreateWindAlert()
     {
-        // Given (Plantín en exterior con viento de 22 km/h <= 25 km/h)
+        // Outdoor seedling with 22 km/h wind, at or below 25 km/h
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var locationId = Guid.NewGuid();
@@ -969,9 +969,9 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_PlantaAdulta_ConVientoMayorA40Kmh_When_WorkerSeEjecuta_Then_GeneraAlertaDeVientoUrgente()
+    public async Task MaturePlantWithWindAbove40Kmh_WhenWorkerRuns_CreatesUrgentWindAlert()
     {
-        // Given (Planta adulta en exterior con viento de 45 km/h > 40 km/h)
+        // Outdoor mature plant with 45 km/h wind, above 40 km/h
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var locationId = Guid.NewGuid();
@@ -994,15 +994,15 @@ public class NotificationWorkerTests : IDisposable
             var notificacion = await db.Notifications.FirstOrDefaultAsync(n => n.UserId == userId && n.SourceType == "weather");
             Assert.NotNull(notificacion);
             Assert.Equal("urgent", notificacion.Priority);
-            Assert.Equal("¡Vientos muy fuertes!", notificacion.Title);
+            Assert.Equal("¡Vientos muy fuertes!: Palmera", notificacion.Title);
             Assert.Equal("air", notificacion.Icon);
         }
     }
 
     [Fact]
-    public async Task Given_PlantaAdulta_ConVientoMenorA40Kmh_When_WorkerSeEjecuta_Then_NoGeneraAlertaDeViento()
+    public async Task MaturePlantWithWindAtOrBelow40Kmh_WhenWorkerRuns_DoesNotCreateWindAlert()
     {
-        // Given (Planta adulta en exterior con viento moderado de 30 km/h <= 40 km/h)
+        // Outdoor mature plant with moderate 30 km/h wind, at or below 40 km/h
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var locationId = Guid.NewGuid();
@@ -1027,10 +1027,10 @@ public class NotificationWorkerTests : IDisposable
         }
     }
 
-    // --- OTROS RIESGOS CLIMÁTICOS ---
+    // Other climate risks
 
     [Fact]
-    public async Task Given_Planta_ConOlaDeCalor_When_WorkerSeEjecuta_Then_GeneraAlertaDeOlaDeCalor()
+    public async Task PlantInHeatWave_WhenWorkerRuns_CreatesHeatWaveAlert()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -1055,13 +1055,13 @@ public class NotificationWorkerTests : IDisposable
             var notificacion = await db.Notifications.FirstOrDefaultAsync(n => n.UserId == userId && n.SourceType == "weather");
             Assert.NotNull(notificacion);
             Assert.Equal("urgent", notificacion.Priority);
-            Assert.Equal("Ola de Calor", notificacion.Title);
+            Assert.Equal("Ola de Calor: Cactus", notificacion.Title);
             Assert.Equal("wb_sunny", notificacion.Icon);
         }
     }
 
     [Fact]
-    public async Task Given_PlantaInterior_ConClimaExtremo_When_WorkerSeEjecuta_Then_NoGeneraNotificacionClimatica()
+    public async Task IndoorPlantInExtremeWeather_WhenWorkerRuns_DoesNotCreateWeatherNotification()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -1087,7 +1087,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_PlantaExteriorArchivada_When_WorkerSeEjecuta_Then_NoConsultaClimaNiGeneraNotificacion()
+    public async Task ArchivedOutdoorPlant_WhenWorkerRuns_DoesNotQueryWeatherOrCreateNotification()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -1113,7 +1113,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_ClimaSinDatosActuales_When_WorkerSeEjecuta_Then_NoGeneraNotificacion()
+    public async Task WeatherWithoutCurrentData_WhenWorkerRuns_DoesNotCreateNotification()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -1141,7 +1141,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_FallaEnServicioDeClima_When_WorkerSeEjecuta_Then_CapturaExcepcion_RegistraWarningYContinua()
+    public async Task WeatherServiceFailure_WhenWorkerRuns_LogsWarningAndContinues()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -1179,10 +1179,10 @@ public class NotificationWorkerTests : IDisposable
 
     #endregion
 
-    #region 4. Lógica de Upsert de Notificaciones (UpsertNotificationAsync)
+    #region 4. Notification upsert (UpsertNotificationAsync)
 
     [Fact]
-    public async Task Given_NotificacionExistenteNoResuelta_When_CambiaPrioridad_Then_ActualizaLaExistenteSinDuplicar()
+    public async Task UnresolvedNotification_WhenPriorityChanges_UpdatesExistingWithoutDuplicating()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -1193,7 +1193,7 @@ public class NotificationWorkerTests : IDisposable
         {
             db.Plants.Add(CreatePlant(plantId: plantId, ownerUserId: userId, name: "Geranio"));
 
-            // Ya existe una notificación previa con prioridad normal
+            // An unresolved normal-priority notification already exists
             db.Notifications.Add(new Notification
             {
                 Id = Guid.NewGuid(),
@@ -1210,7 +1210,7 @@ public class NotificationWorkerTests : IDisposable
                 ResolvedAt = null
             });
 
-            // La tarea ahora está vencida -> debe actualizarse a urgent
+            // The task is now overdue, so the notification should become urgent
             db.PlantTasks.Add(new PlantTask
             {
                 Id = taskId,
@@ -1235,12 +1235,12 @@ public class NotificationWorkerTests : IDisposable
 
             var actual = notificaciones.First();
             Assert.Equal("urgent", actual.Priority);
-            Assert.Equal("¡Riego atrasado!", actual.Title);
+            Assert.Equal("¡Riego atrasado: Geranio!", actual.Title);
         }
     }
 
     [Fact]
-    public async Task Given_NotificacionExistenteConMismaPrioridadYTitulo_When_WorkerSeEjecuta_Then_NoLaModificaNiDuplica()
+    public async Task ExistingNotificationWithSamePriorityAndTitle_WhenWorkerRuns_DoesNotModifyOrDuplicate()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -1256,8 +1256,8 @@ public class NotificationWorkerTests : IDisposable
             {
                 Id = Guid.NewGuid(),
                 UserId = userId,
-                Title = "¡Riego atrasado!",
-                Body = "La planta necesita agua urgente.",
+                Title = "¡Riego atrasado: Sansevieria!",
+                Body = "Tu Sansevieria necesita agua urgente.",
                 Icon = "water_drop",
                 Kind = "plant",
                 TargetId = plantId,
@@ -1296,7 +1296,7 @@ public class NotificationWorkerTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_NotificacionExistenteYaResuelta_When_WorkerSeEjecuta_Then_NoSobreescribeNiReactivaLaResuelta()
+    public async Task ResolvedNotification_WhenWorkerRuns_DoesNotOverwriteOrReactivateIt()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -1321,7 +1321,7 @@ public class NotificationWorkerTests : IDisposable
                 SourceId = taskId,
                 Priority = "normal",
                 CreatedAt = DateTimeOffset.UtcNow.AddHours(-4),
-                ResolvedAt = DateTimeOffset.UtcNow.AddHours(-1) // Ya resuelta
+                ResolvedAt = DateTimeOffset.UtcNow.AddHours(-1) // Already resolved
             });
 
             db.PlantTasks.Add(new PlantTask
@@ -1346,7 +1346,7 @@ public class NotificationWorkerTests : IDisposable
             var actual = await db.Notifications.FindAsync(notifId);
             Assert.NotNull(actual);
             Assert.NotNull(actual.ResolvedAt);
-            Assert.Equal("normal", actual.Priority); // No fue sobreescrita a 'urgent'
+            Assert.Equal("normal", actual.Priority); // It was not overwritten to urgent
             Assert.Equal("Riego programado", actual.Title);
         }
     }
