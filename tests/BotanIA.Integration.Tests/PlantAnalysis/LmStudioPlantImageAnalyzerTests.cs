@@ -138,8 +138,11 @@ public sealed class LmStudioPlantImageAnalyzerTests
         string? primaryLoadRequest = null;
         string? localLoadRequest = null;
         string? localAnalysisRequest = null;
+        string? primaryHost = null;
+        string? localHost = null;
         var primaryHandler = new StubHttpMessageHandler(async (request, cancellationToken) =>
         {
+            primaryHost = request.RequestUri?.Host;
             if (request.RequestUri?.AbsolutePath == "/api/v1/models")
             {
                 return JsonResponse(
@@ -153,6 +156,7 @@ public sealed class LmStudioPlantImageAnalyzerTests
         });
         var localHandler = new StubHttpMessageHandler(async (request, cancellationToken) =>
         {
+            localHost = request.RequestUri?.Host;
             if (request.RequestUri?.AbsolutePath == "/api/v1/models")
             {
                 return JsonResponse(
@@ -171,11 +175,11 @@ public sealed class LmStudioPlantImageAnalyzerTests
         });
         using var primaryClient = new HttpClient(primaryHandler)
         {
-            BaseAddress = new Uri("http://localhost:1234/v1/")
+            BaseAddress = new Uri("http://desktop.test/v1/")
         };
         using var localClient = new HttpClient(localHandler)
         {
-            BaseAddress = new Uri("http://localhost:1234/v1/")
+            BaseAddress = new Uri("http://local.test/v1/")
         };
         var analyzer = CreateAnalyzer(
             primaryClient,
@@ -196,6 +200,8 @@ public sealed class LmStudioPlantImageAnalyzerTests
         Assert.NotNull(localAnalysisRequest);
         using var requestJson = JsonDocument.Parse(localAnalysisRequest);
         Assert.Equal("local-small-instance", requestJson.RootElement.GetProperty("model").GetString());
+        Assert.Equal("desktop.test", primaryHost);
+        Assert.Equal("local.test", localHost);
     }
 
     [Fact]
@@ -232,14 +238,136 @@ public sealed class LmStudioPlantImageAnalyzerTests
             fallbackModelId: "local-small-model");
         using var image = new MemoryStream([1, 2, 3]);
 
-        await analyzer.AnalyzeAsync(image, "image/jpeg", null, CancellationToken.None);
+        var result = await analyzer.AnalyzeAsync(image, "image/jpeg", "Poto", CancellationToken.None);
 
+        Assert.Equal("Poto", result.Planta);
+        Assert.Equal("media", result.Confianza);
+        Assert.Equal("Trepadora", result.Habito);
+        Assert.Equal("Hojas verdes", result.DiagnosticoVisual);
+        Assert.NotNull(result.FichaPlanta);
+        Assert.Equal("Epipremnum aureum", result.FichaPlanta.NombreCientifico);
+        Assert.Equal("Trepadora", result.FichaPlanta.TipoPlanta);
+        Assert.Equal("media", result.FichaPlanta.DemandaAgua);
+        Assert.Equal("Luz indirecta", result.FichaPlanta.LuzRecomendada);
+        Assert.Equal("Drenante", result.FichaPlanta.SustratoRecomendado);
         Assert.NotNull(primaryLoadRequest);
         using var loadJson = JsonDocument.Parse(primaryLoadRequest);
         Assert.Equal("desktop-large-model", loadJson.RootElement.GetProperty("model").GetString());
         Assert.NotNull(analysisRequest);
         using var requestJson = JsonDocument.Parse(analysisRequest);
-        Assert.Equal("desktop-large-instance", requestJson.RootElement.GetProperty("model").GetString());
+        var requestRoot = requestJson.RootElement;
+        Assert.Equal("desktop-large-instance", requestRoot.GetProperty("model").GetString());
+        Assert.Equal(
+            "Identificá la planta de esta imagen. El usuario sugiere «Poto», pero puede estar equivocado.",
+            requestRoot.GetProperty("input")[0].GetProperty("content").GetString());
+        Assert.Equal(
+            "data:image/jpeg;base64,AQID",
+            requestRoot.GetProperty("input")[1].GetProperty("data_url").GetString());
+        Assert.Equal(360, requestRoot.GetProperty("max_output_tokens").GetInt32());
+    }
+
+    [Fact]
+    public async Task queAlEncontrarElModeloPrincipalYaCargadoNoLoVuelvaACargarYUseElPromptDetallado()
+    {
+        var loadCalls = 0;
+        string? analysisRequest = null;
+        var handler = new StubHttpMessageHandler(async (request, cancellationToken) =>
+        {
+            if (request.RequestUri?.AbsolutePath == "/api/v1/models")
+            {
+                return JsonResponse(
+                    """{"models":[{"key":"desktop-vision","loaded_instances":[{"id":"desktop-instance"}]}]}""");
+            }
+
+            if (request.RequestUri?.AbsolutePath == "/api/v1/models/load")
+            {
+                loadCalls++;
+                return JsonResponse("""{"instance_id":"unexpected-instance"}""");
+            }
+
+            analysisRequest = await request.Content!.ReadAsStringAsync(cancellationToken);
+            return JsonResponse(
+                """{"output":[{"type":"message","content":"{\"planta\":\"Monstera\",\"confianza\":\"alta\",\"advertencias\":[],\"habito\":\"Trepadora\",\"diagnosticoVisual\":\"Hojas lobuladas\",\"fichaPlanta\":{\"nombreCientifico\":\"Monstera deliciosa\",\"tipoPlanta\":\"Trepadora\",\"demandaAgua\":\"media\",\"luzRecomendada\":\"Luz indirecta\",\"sustratoRecomendado\":\"Drenante\",\"criterioRiego\":\"Comprobar la humedad del sustrato antes de regar.\"}}"}]}""");
+        });
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://desktop.test/") };
+        var analyzer = CreateAnalyzer(client, client, primaryModelId: "desktop-vision");
+        using var image = new MemoryStream([1, 2]);
+
+        var result = await analyzer.AnalyzeDetailedAsync(image, "image/png", null, CancellationToken.None);
+
+        Assert.Equal("Monstera", result.Planta);
+        Assert.Equal(0, loadCalls);
+        Assert.NotNull(analysisRequest);
+        using var requestJson = JsonDocument.Parse(analysisRequest);
+        Assert.Equal("desktop-instance", requestJson.RootElement.GetProperty("model").GetString());
+        Assert.Contains(
+            "Volvé a identificar la planta usando la imagen como evidencia principal",
+            requestJson.RootElement.GetProperty("system_prompt").GetString());
+        Assert.Equal(360, requestJson.RootElement.GetProperty("max_output_tokens").GetInt32());
+    }
+
+    [Fact]
+    public async Task queAlAnalizarNormaliceLosCamposDeConfianzaAdvertenciasYRiego()
+    {
+        var handler = new StubHttpMessageHandler((request, _) => Task.FromResult(
+            request.RequestUri?.AbsolutePath == "/api/v1/models"
+                ? JsonResponse("""{"models":[{"key":"vision-model","loaded_instances":[{"id":"vision-model"}]}]}""")
+                : JsonResponse(
+                    """{"output":[{"type":"message","content":"{\"planta\":\"Aloe\",\"confianza\":\"invalida\",\"advertencias\":[\" Primera \",\" \",\"Segunda\",\"Tercera\"],\"fichaPlanta\":{\"demandaAgua\":\"extrema\",\"criterioRiego\":\"Regar cada semana.\"}}"}]}""")));
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:1234/") };
+        var analyzer = CreateAnalyzer(client, client);
+        using var image = new MemoryStream([1]);
+
+        var result = await analyzer.AnalyzeAsync(image, "image/jpeg", null, CancellationToken.None);
+
+        Assert.Equal("baja", result.Confianza);
+        Assert.Equal([" Primera ", "Segunda"], result.Advertencias);
+        Assert.NotNull(result.FichaPlanta);
+        Assert.Equal("desconocida", result.FichaPlanta.DemandaAgua);
+        Assert.Equal("Comprobar la humedad del sustrato antes de regar.", result.FichaPlanta.CriterioRiego);
+    }
+
+    [Fact]
+    public async Task queAlCompletarUnaFichaSinCamposPendientesNoConsulteAlModelo()
+    {
+        var handler = new StubHttpMessageHandler((_, _) =>
+            throw new InvalidOperationException("No se esperaba una llamada al modelo."));
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:1234/") };
+        var analyzer = CreateAnalyzer(client, client);
+        var result = new PlantIdentificationResult
+        {
+            Planta = "Aloe",
+            Confianza = "alta",
+            Advertencias = ["Precaución"],
+            FichaPlanta = new PlantCareSheet
+            {
+                NombreCientifico = "Aloe vera",
+                TipoPlanta = "Suculenta",
+                DemandaAgua = "baja",
+                LuzRecomendada = "Luz brillante",
+                SustratoRecomendado = "Drenante",
+                CriterioRiego = "Comprobar la humedad antes de regar."
+            }
+        };
+
+        var completed = await analyzer.CompleteCareSheetAsync(result, CancellationToken.None);
+
+        Assert.Same(result, completed);
+    }
+
+    [Fact]
+    public async Task queAlRecibirContenidoDeIdentificacionInvalidoLanceJsonException()
+    {
+        var handler = new StubHttpMessageHandler((request, _) => Task.FromResult(
+            request.RequestUri?.AbsolutePath == "/api/v1/models"
+                ? JsonResponse("""{"models":[{"key":"vision-model","loaded_instances":[{"id":"vision-model"}]}]}""")
+                : JsonResponse("""{"output":[{"type":"message","content":"no es JSON"}]}""")));
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:1234/") };
+        var analyzer = CreateAnalyzer(client, client);
+        using var image = new MemoryStream([1]);
+
+        await Assert.ThrowsAsync<JsonException>(
+            () => analyzer.AnalyzeAsync(image, "image/jpeg", null, CancellationToken.None));
     }
 
     private static LmStudioPlantImageAnalyzer CreateAnalyzer(
