@@ -9,6 +9,7 @@ using System.Security.Claims;
 namespace BotanIA.Api.Controllers;
 
 
+[Authorize]
 [ApiController]
 [Route("api/[controller]")]
 public class NotificationsController(INotificationService notificationService) : ControllerBase

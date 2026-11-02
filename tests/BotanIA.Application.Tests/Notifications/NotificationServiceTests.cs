@@ -137,4 +137,127 @@ public sealed class NotificationServiceTests
         Assert.Equal("urgent", dto.Priority);
         unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
+    
+    [Fact]
+public async Task MarkReadAsync_ReturnsFalseWhenNotificationDoesNotExist()
+{
+    var userId = Guid.NewGuid();
+    var repository = new Mock<INotificationRepository>();
+    repository
+        .Setup(r => r.GetByIdForUserAsync(It.IsAny<Guid>(), userId, It.IsAny<CancellationToken>()))
+        .ReturnsAsync((Notification?)null);
+    var unitOfWork = new Mock<IUnitOfWork>();
+    var service = new NotificationService(repository.Object, unitOfWork.Object);
+
+    var updated = await service.MarkReadAsync(Guid.NewGuid(), userId);
+
+    Assert.False(updated);
+    unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+}
+
+[Fact]
+public async Task MarkReadAsync_SetsReadAtAndSavesWhenUnread()
+{
+    var userId = Guid.NewGuid();
+    var notification = NotificationFor(userId);
+    var repository = new Mock<INotificationRepository>();
+    repository
+        .Setup(r => r.GetByIdForUserAsync(notification.Id, userId, It.IsAny<CancellationToken>()))
+        .ReturnsAsync(notification);
+    var unitOfWork = new Mock<IUnitOfWork>();
+    var service = new NotificationService(repository.Object, unitOfWork.Object);
+
+    var updated = await service.MarkReadAsync(notification.Id, userId);
+
+    Assert.True(updated);
+    Assert.NotNull(notification.ReadAt);
+    unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+}
+
+[Fact]
+public async Task MarkReadAsync_DoesNotSaveAgainWhenAlreadyRead()
+{
+    var userId = Guid.NewGuid();
+    var notification = NotificationFor(userId);
+    notification.ReadAt = DateTimeOffset.UtcNow.AddMinutes(-5);
+    var repository = new Mock<INotificationRepository>();
+    repository
+        .Setup(r => r.GetByIdForUserAsync(notification.Id, userId, It.IsAny<CancellationToken>()))
+        .ReturnsAsync(notification);
+    var unitOfWork = new Mock<IUnitOfWork>();
+    var service = new NotificationService(repository.Object, unitOfWork.Object);
+
+    var updated = await service.MarkReadAsync(notification.Id, userId);
+
+    Assert.True(updated);
+    unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+}
+
+[Fact]
+public async Task MarkAllReadAsync_MarksOnlyUnreadAndSavesOnce()
+{
+    var userId = Guid.NewGuid();
+    var unread = NotificationFor(userId);
+    var read = NotificationFor(userId);
+    read.ReadAt = DateTimeOffset.UtcNow.AddHours(-1);
+    var repository = new Mock<INotificationRepository>();
+    repository
+        .Setup(r => r.ListByUserIdAsync(userId, It.IsAny<CancellationToken>()))
+        .ReturnsAsync([unread, read]);
+    var unitOfWork = new Mock<IUnitOfWork>();
+    var service = new NotificationService(repository.Object, unitOfWork.Object);
+
+    await service.MarkAllReadAsync(userId);
+
+    Assert.NotNull(unread.ReadAt);
+    Assert.NotNull(read.ReadAt);
+    unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+}
+
+[Fact]
+public async Task MarkAllReadAsync_DoesNotSaveWhenEveryNotificationIsRead()
+{
+    var userId = Guid.NewGuid();
+    var read = NotificationFor(userId);
+    read.ReadAt = DateTimeOffset.UtcNow.AddHours(-1);
+    var repository = new Mock<INotificationRepository>();
+    repository
+        .Setup(r => r.ListByUserIdAsync(userId, It.IsAny<CancellationToken>()))
+        .ReturnsAsync([read]);
+    var unitOfWork = new Mock<IUnitOfWork>();
+    var service = new NotificationService(repository.Object, unitOfWork.Object);
+
+    await service.MarkAllReadAsync(userId);
+
+    unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+}
+
+[Fact]
+public async Task ResolveAsync_ReturnsFalseWhenNotificationDoesNotExist()
+{
+    var userId = Guid.NewGuid();
+    var repository = new Mock<INotificationRepository>();
+    repository
+        .Setup(r => r.GetByIdForUserAsync(It.IsAny<Guid>(), userId, It.IsAny<CancellationToken>()))
+        .ReturnsAsync((Notification?)null);
+    var unitOfWork = new Mock<IUnitOfWork>();
+    var service = new NotificationService(repository.Object, unitOfWork.Object);
+
+    var resolved = await service.ResolveAsync(Guid.NewGuid(), userId);
+
+    Assert.False(resolved);
+    unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+}
+
+private static Notification NotificationFor(Guid userId) => new()
+{
+    Id = Guid.NewGuid(),
+    UserId = userId,
+    Title = "Aviso",
+    Body = "Detalle",
+    Kind = "plant",
+    Icon = "water_drop",
+    SourceType = "system",
+    SourceId = Guid.NewGuid()
+};
 }

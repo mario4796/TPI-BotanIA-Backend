@@ -119,6 +119,69 @@ public sealed class DeviceApiTests
         Assert.Equal(25, (await response.Content.ReadFromJsonAsync<LedBrightnessResult>())!.Brightness);
     }
 
+    [Fact]
+    public async Task queAlActualizarUnDispositivoRetorneSinContenido()
+    {
+        using var app = new DeviceApiFactory();
+        var user = Guid.NewGuid();
+        var id = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        app.Devices.Setup(d => d.UpdateAsync(user, id, It.Is<UpdateDeviceRequest>(r => r.Name == "Maceta" && r.LocationId == locationId), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        using var client = app.AuthenticatedClient(user);
+
+        var response = await client.PutAsJsonAsync($"/api/devices/{id}", new { name = "Maceta", locationId });
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        app.Devices.VerifyAll();
+    }
+
+    [Fact]
+    public async Task queAlAsignarOLiberarLaPlantaRetorneSinContenido()
+    {
+        using var app = new DeviceApiFactory();
+        var user = Guid.NewGuid();
+        var id = Guid.NewGuid();
+        var plantId = Guid.NewGuid();
+        app.Devices.Setup(d => d.AssignAsync(user, id, plantId, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        app.Devices.Setup(d => d.AssignAsync(user, id, null, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        using var client = app.AuthenticatedClient(user);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"/api/devices/{id}/plant", new { plantId })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"/api/devices/{id}/plant", new { plantId = (Guid?)null })).StatusCode);
+    }
+
+    [Fact]
+    public async Task queAlDarDeBajaUnDispositivoRetorneSinContenido()
+    {
+        using var app = new DeviceApiFactory();
+        var user = Guid.NewGuid();
+        var id = Guid.NewGuid();
+        app.Devices.Setup(d => d.RetireAsync(user, id, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        using var client = app.AuthenticatedClient(user);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/devices/{id}")).StatusCode);
+        app.Devices.VerifyAll();
+    }
+
+    [Fact]
+    public async Task queAlConsultarLecturasDevuelvaLaPaginaDelDispositivoODeLaPlanta()
+    {
+        using var app = new DeviceApiFactory();
+        var user = Guid.NewGuid();
+        var deviceId = Guid.NewGuid();
+        var plantId = Guid.NewGuid();
+        app.Devices.Setup(d => d.HistoryAsync(user, deviceId, null, null, It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), null, 200, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ReadingPage([], null));
+        app.Devices.Setup(d => d.HistoryAsync(user, null, plantId, null, It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), null, 200, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ReadingPage([], null));
+        using var client = app.AuthenticatedClient(user);
+        var range = "from=2026-01-01T00:00:00Z&to=2026-01-02T00:00:00Z";
+
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/devices/{deviceId}/readings?{range}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/plants/{plantId}/sensor-readings?{range}")).StatusCode);
+        app.Devices.VerifyAll();
+    }
 }
 
 internal sealed class DeviceApiFactory : WebApplicationFactory<Program>

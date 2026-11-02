@@ -1,0 +1,437 @@
+using BotanIA.Application.Guidance.Interfaces;
+using BotanIA.Application.Interfaces;
+using BotanIA.Application.Locations;
+using BotanIA.Application.Notifications.Interfaces;
+using BotanIA.Application.Plants;
+using BotanIA.Application.Plants.Commands;
+using BotanIA.Application.Plants.DTOs;
+using BotanIA.Application.Plants.Interfaces;
+using BotanIA.Domain.Entities;
+using Moq;
+
+namespace BotanIA.Application.Tests.Plants;
+
+public sealed class PlantServiceCoverageTests
+{
+    private readonly Guid _userId = Guid.NewGuid();
+    private readonly Mock<IPlantRepository> _plants = new();
+    private readonly Mock<ISpeciesRepository> _species = new();
+    private readonly Mock<ILocationRepository> _locations = new();
+    private readonly Mock<ILocationAreaRepository> _areas = new();
+    private readonly Mock<IPlantPhotoRepository> _photos = new();
+    private readonly Mock<IPlantPhotoStorage> _storage = new();
+    private readonly Mock<IPlantTaskRepository> _tasks = new();
+    private readonly Mock<IUnitOfWork> _unitOfWork = new();
+    private readonly Mock<ICareEventRepository> _careEvents = new();
+    private readonly Mock<INotificationRepository> _notifications = new();
+
+    private PlantService Service => new(
+        _plants.Object,
+        _species.Object,
+        _locations.Object,
+        _areas.Object,
+        _photos.Object,
+        _storage.Object,
+        Mock.Of<IDevicePlantAssignmentRepository>(),
+        _tasks.Object,
+        Mock.Of<IAiRunRepository>(),
+        Mock.Of<IHealthAssessmentRepository>(),
+        Mock.Of<IPlantImageAnalyzer>(),
+        _unitOfWork.Object,
+        _careEvents.Object,
+        _notifications.Object);
+
+    [Fact]
+    public async Task GetCatalogAsync_DelegatesToRepositoryWithUserAndLocation()
+    {
+        var locationId = Guid.NewGuid();
+        _plants.Setup(r => r.GetCatalogByUserIdAsync(_userId, It.IsAny<CancellationToken>(), locationId))
+            .ReturnsAsync([]);
+
+        var result = await Service.GetCatalogAsync(_userId, default, locationId);
+
+        Assert.Empty(result);
+    }
+
+    [Fact]
+    public async Task GetMyPlantsAsync_DelegatesToRepository()
+    {
+        _plants.Setup(r => r.GetSummariesByUserIdAsync(_userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        Assert.Empty(await Service.GetMyPlantsAsync(_userId));
+    }
+
+    [Fact]
+    public async Task GetPlantDetailAsync_DelegatesToRepository()
+    {
+        var plantId = Guid.NewGuid();
+        _plants.Setup(r => r.GetDetailByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlantDetailDto?)null);
+
+        Assert.Null(await Service.GetPlantDetailAsync(plantId, _userId));
+    }
+
+    [Theory]
+    [InlineData("seed")]
+    [InlineData("seedling")]
+    [InlineData("mature")]
+    public async Task GetSheetByIdAsync_ChoosesTheSheetForTheLifecycleStage(string stage)
+    {
+        var plantId = Guid.NewGuid();
+        _plants.Setup(r => r.GetLifecycleStageAsync(plantId, _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(stage);
+        _plants.Setup(r => r.GetSeedSheetByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SeedSheetDataDto?)null);
+        _plants.Setup(r => r.GetSeedlingSheetByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SeedlingSheetDataDto?)null);
+        _plants.Setup(r => r.GetPlantSheetByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlantSheetDataDto?)null);
+
+        Assert.Null(await Service.GetSheetByIdAsync(plantId, _userId));
+
+        _plants.Verify(r => r.GetSeedSheetByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()),
+            stage == "seed" ? Times.Once : Times.Never);
+        _plants.Verify(r => r.GetSeedlingSheetByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()),
+            stage == "seedling" ? Times.Once : Times.Never);
+        _plants.Verify(r => r.GetPlantSheetByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()),
+            stage == "mature" ? Times.Once : Times.Never);
+    }
+
+    [Fact]
+    public async Task GetSheetByIdAsync_ReturnsNullWhenStageDoesNotExist()
+    {
+        var plantId = Guid.NewGuid();
+        _plants.Setup(r => r.GetLifecycleStageAsync(plantId, _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string?)null);
+
+        Assert.Null(await Service.GetSheetByIdAsync(plantId, _userId));
+        _plants.Verify(r => r.GetSeedSheetByIdAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateSeedAsync_RejectsForeignLocation()
+    {
+        _locations.Setup(r => r.GetByIdAndOwnerAsync(It.IsAny<Guid>(), _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Location?)null);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Service.CreateSeedAsync(SeedCommand(Guid.NewGuid(), null)));
+
+        Assert.Equal("El domicilio seleccionado no existe o no pertenece al usuario.", exception.Message);
+        _plants.Verify(r => r.AddAsync(It.IsAny<Plant>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreateSeedAsync_RejectsAreaFromAnotherLocation()
+    {
+        var location = new Location { Id = Guid.NewGuid(), OwnerUserId = _userId, Name = "Casa" };
+        _locations.Setup(r => r.GetByIdAndOwnerAsync(location.Id, _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(location);
+        _areas.Setup(r => r.GetAllByLocationIdAndUserIdAsync(location.Id, _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Service.CreateSeedAsync(SeedCommand(location.Id, Guid.NewGuid())));
+
+        Assert.Equal("El ambiente seleccionado no pertenece al domicilio.", exception.Message);
+    }
+
+    [Fact]
+    public async Task CreateSeedAsync_CreatesSpeciesAndStoresSeed()
+    {
+        Plant? saved = null;
+        var location = new Location { Id = Guid.NewGuid(), OwnerUserId = _userId, Name = "Casa" };
+        _locations.Setup(r => r.GetByIdAndOwnerAsync(location.Id, _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(location);
+        _species.Setup(r => r.GetByScientificNameAsync("Solanum lycopersicum", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Species?)null);
+        _species.Setup(r => r.AddAsync(It.IsAny<Species>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        _plants.Setup(r => r.AddAsync(It.IsAny<Plant>(), It.IsAny<CancellationToken>()))
+            .Callback<Plant, CancellationToken>((plant, _) => saved = plant)
+            .Returns(Task.CompletedTask);
+        _unitOfWork.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var sheet = await Service.CreateSeedAsync(SeedCommand(location.Id, null));
+
+        Assert.NotNull(saved);
+        Assert.Equal("seed", saved.LifecycleStage);
+        Assert.Equal("Tomate", saved.Name);
+        Assert.Equal("Tomate", sheet.Nombre);
+        Assert.Equal("Solanum lycopersicum", sheet.NombreCientifico);
+        Assert.Equal("Casa", sheet.Ubicacion);
+        Assert.Equal(3, sheet.Cantidad);
+        Assert.False(sheet.RegadaHoy);
+    }
+
+    [Fact]
+    public async Task ConvertSeedToPlantAsync_ReturnsNullForForeignOrArchivedSeed()
+    {
+        var plantId = Guid.NewGuid();
+        _plants.Setup(r => r.GetByIdAsync(plantId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Plant { Id = plantId, OwnerUserId = Guid.NewGuid(), LifecycleStage = "seed" });
+
+        Assert.Null(await Service.ConvertSeedToPlantAsync(plantId, _userId));
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ConvertSeedToPlantAsync_PromotesSeedToSeedling()
+    {
+        var plant = new Plant { Id = Guid.NewGuid(), OwnerUserId = _userId, Name = "Tomate", LifecycleStage = "seed" };
+        _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
+        _plants.Setup(r => r.GetCatalogItemByIdAsync(plant.Id, _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CatalogItem(plant.Id, "seedling"));
+        _unitOfWork.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var result = await Service.ConvertSeedToPlantAsync(plant.Id, _userId);
+
+        Assert.Equal("seedling", plant.LifecycleStage);
+        Assert.NotNull(plant.SeedlingStartedAt);
+        Assert.Equal("seedling", result!.LifecycleStage);
+    }
+
+    [Fact]
+    public async Task ConvertSeedToPlantAsync_DoesNotChangeStageWhenItIsNoLongerSeed()
+    {
+        var plant = new Plant { Id = Guid.NewGuid(), OwnerUserId = _userId, Name = "Tomate", LifecycleStage = "juvenile" };
+        _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
+        _plants.Setup(r => r.GetCatalogItemByIdAsync(plant.Id, _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CatalogItem(plant.Id, "juvenile"));
+
+        await Service.ConvertSeedToPlantAsync(plant.Id, _userId);
+
+        Assert.Equal("juvenile", plant.LifecycleStage);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UploadSeedlingPhotoAsync_ReturnsNullWhenPlantIsNotOwned()
+    {
+        var plantId = Guid.NewGuid();
+        _plants.Setup(r => r.GetByIdAsync(plantId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Plant?)null);
+
+        Assert.Null(await Service.UploadSeedlingPhotoAsync(plantId, _userId, new MemoryStream([1]), "image/jpeg"));
+        _storage.Verify(s => s.SaveAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UploadSeedlingPhotoAsync_StoresProfilePhotoAndReturnsUpdatedSheet()
+    {
+        var plant = new Plant { Id = Guid.NewGuid(), OwnerUserId = _userId, Name = "Tomate", LifecycleStage = "seedling" };
+        _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
+        _storage.Setup(s => s.SaveAsync(It.IsAny<Stream>(), "image/jpeg", It.IsAny<CancellationToken>()))
+            .ReturnsAsync("photos/tomate.jpg");
+        _photos.Setup(r => r.AddAsync(It.Is<PlantPhoto>(p => p.Kind == "profile" && p.StorageKey == "photos/tomate.jpg"), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        _unitOfWork.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _plants.Setup(r => r.GetSeedlingSheetByIdAsync(plant.Id, _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((SeedlingSheetDataDto?)null);
+
+        Assert.Null(await Service.UploadSeedlingPhotoAsync(plant.Id, _userId, new MemoryStream([1]), "image/jpeg"));
+        _photos.VerifyAll();
+    }
+
+    [Fact]
+    public async Task SetSeedlingMilestoneAsync_ReturnsFalseWhenPlantDoesNotExist()
+    {
+        _plants.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Plant?)null);
+
+        Assert.False(await Service.SetSeedlingMilestoneAsync(Guid.NewGuid(), _userId, "cotyledons", true));
+    }
+
+    [Fact]
+    public async Task SetSeedlingMilestoneAsync_RejectsUnknownMilestone()
+    {
+        var plant = Seedling();
+        _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Service.SetSeedlingMilestoneAsync(plant.Id, _userId, "flor", true));
+
+        Assert.Equal("El hito de desarrollo no es válido.", exception.Message);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SetSeedlingMilestoneAsync_RecordsCotyledons()
+    {
+        var plant = Seedling();
+        _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
+        _unitOfWork.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        Assert.True(await Service.SetSeedlingMilestoneAsync(plant.Id, _userId, "cotyledons", true));
+        Assert.NotNull(plant.CotyledonsUnfoldedAt);
+    }
+
+    [Fact]
+    public async Task CompleteDiagnosisTaskAsync_ReturnsNullWhenTaskDoesNotBelongToPlant()
+    {
+        var plant = OwnedPlant("mature");
+        var task = PendingTask(Guid.NewGuid(), "diagnosis");
+        _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
+        _tasks.Setup(r => r.GetByIdAsync(task.Id, It.IsAny<CancellationToken>())).ReturnsAsync(task);
+
+        Assert.Null(await Service.CompleteDiagnosisTaskAsync(plant.Id, task.Id, _userId));
+    }
+
+    [Fact]
+    public async Task CompleteDiagnosisTaskAsync_RejectsTaskThatIsNotPendingDiagnosis()
+    {
+        var plant = OwnedPlant("mature");
+        var task = PendingTask(plant.Id, "water");
+        _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
+        _tasks.Setup(r => r.GetByIdAsync(task.Id, It.IsAny<CancellationToken>())).ReturnsAsync(task);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Service.CompleteDiagnosisTaskAsync(plant.Id, task.Id, _userId));
+
+        Assert.Equal("Solo se pueden completar tareas de diagnóstico pendientes.", exception.Message);
+    }
+
+    [Fact]
+    public async Task CompleteDiagnosisTaskAsync_RejectsSeedAndSeedling()
+    {
+        var plant = OwnedPlant("seedling");
+        var task = PendingTask(plant.Id, "diagnosis");
+        _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
+        _tasks.Setup(r => r.GetByIdAsync(task.Id, It.IsAny<CancellationToken>())).ReturnsAsync(task);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Service.CompleteDiagnosisTaskAsync(plant.Id, task.Id, _userId));
+
+        Assert.Equal("Las tareas de diagnóstico solo están disponibles para plantas.", exception.Message);
+    }
+
+    [Fact]
+    public async Task CompleteDiagnosisTaskAsync_CompletesTaskAndResolvesNotification()
+    {
+        var plant = OwnedPlant("mature");
+        var task = PendingTask(plant.Id, "diagnosis");
+        _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
+        _tasks.Setup(r => r.GetByIdAsync(task.Id, It.IsAny<CancellationToken>())).ReturnsAsync(task);
+        _unitOfWork.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _notifications.Setup(r => r.ResolveTaskNotificationAsync(task.Id, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var result = await Service.CompleteDiagnosisTaskAsync(plant.Id, task.Id, _userId);
+
+        Assert.Equal("completed", task.Status);
+        Assert.Equal("completed", result!.Status);
+        _notifications.VerifyAll();
+    }
+
+    [Fact]
+    public async Task RecordWateringAsync_ReturnsNullForArchivedOrForeignPlant()
+    {
+        var plant = OwnedPlant("mature");
+        plant.ArchivedAt = DateTimeOffset.UtcNow;
+        _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
+
+        Assert.Null(await Service.RecordWateringAsync(plant.Id, _userId, null, true, null, null, null));
+    }
+
+    [Fact]
+    public async Task RecordWateringAsync_RejectsMissingTask()
+    {
+        var plant = OwnedPlant("mature");
+        var taskId = Guid.NewGuid();
+        _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
+        _tasks.Setup(r => r.GetByIdAsync(taskId, It.IsAny<CancellationToken>())).ReturnsAsync((PlantTask?)null);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Service.RecordWateringAsync(plant.Id, _userId, taskId, true, null, null, null));
+
+        Assert.Equal("La tarea de riego no existe.", exception.Message);
+    }
+
+    [Fact]
+    public async Task RecordWateringAsync_RequiresAmountAndUnitTogether()
+    {
+        var plant = OwnedPlant("mature");
+        _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
+        _tasks.Setup(r => r.GetNextPendingAsync(plant.Id, "water", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PlantTask?)null);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Service.RecordWateringAsync(plant.Id, _userId, null, true, 250m, null, null));
+
+        Assert.Equal("La cantidad y la unidad deben informarse juntas.", exception.Message);
+    }
+
+    [Fact]
+    public async Task RecordWateringAsync_CreatesCareEventAndCompletesPendingTask()
+    {
+        var plant = OwnedPlant("mature");
+        var task = PendingTask(plant.Id, "water");
+        CareEvent? saved = null;
+        _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
+        _tasks.Setup(r => r.GetNextPendingAsync(plant.Id, "water", It.IsAny<CancellationToken>())).ReturnsAsync(task);
+        _careEvents.Setup(r => r.AddAsync(It.IsAny<CareEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<CareEvent, CancellationToken>((careEvent, _) => saved = careEvent)
+            .Returns(Task.CompletedTask);
+        _unitOfWork.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _notifications.Setup(r => r.ResolveTaskNotificationAsync(task.Id, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var result = await Service.RecordWateringAsync(plant.Id, _userId, null, true, 250m, "ml", "maceta");
+
+        Assert.NotNull(saved);
+        Assert.Equal("watering", saved.CareType);
+        Assert.Equal(250m, saved.Amount);
+        Assert.Equal("ml", saved.Unit);
+        Assert.Equal("completed", task.Status);
+        Assert.True(result!.Watered);
+        Assert.Equal(task.Id, result.TaskId);
+    }
+
+    [Fact]
+    public async Task GetTasksAsync_RejectsARangeLongerThan31Days()
+    {
+        var from = DateTimeOffset.UtcNow;
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Service.GetTasksAsync(_userId, from, from.AddDays(32)));
+
+        Assert.Equal("El período consultado no puede superar los 31 días.", exception.Message);
+    }
+
+    [Fact]
+    public async Task GetTasksAsync_FiltersByUserAndDates()
+    {
+        var from = DateTimeOffset.UtcNow;
+        var to = from.AddDays(7);
+        _plants.Setup(r => r.GetTasksByUserIdAsync(_userId, from, to, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        Assert.Empty(await Service.GetTasksAsync(_userId, from, to));
+        _plants.VerifyAll();
+    }
+
+    private CreateSeedCommand SeedCommand(Guid locationId, Guid? areaId) =>
+        new(_userId, "Tomate", "Solanum lycopersicum", locationId, areaId, "Casa", "outdoor", "Maceta", null, null, 3);
+
+    private Plant OwnedPlant(string stage) => new()
+    {
+        Id = Guid.NewGuid(),
+        OwnerUserId = _userId,
+        Name = "Tomate",
+        LifecycleStage = stage
+    };
+
+    private Plant Seedling() => OwnedPlant("seedling");
+
+    private static PlantTask PendingTask(Guid plantId, string actionType) => new()
+    {
+        Id = Guid.NewGuid(),
+        PlantId = plantId,
+        ActionType = actionType,
+        Title = "Tarea",
+        Status = "pending"
+    };
+
+    private static PlantCatalogItemDto CatalogItem(Guid id, string stage) =>
+        new(id, "Tomate", "Solanum lycopersicum", "Casa", "ok", null, "", "huerta", "", "Tomate", stage);
+}

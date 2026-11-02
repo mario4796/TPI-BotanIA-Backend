@@ -118,4 +118,76 @@ public sealed class DeviceServiceTests
         Assert.Equal(DeviceIdentity.PrototypeId, result.ExternalId);
         store.VerifyAll();
     }
+    
+    [Fact]
+public async Task UpdateAsync_TrimsNameAndPublishesAfterPersistence()
+{
+    var device = Guid.NewGuid();
+    var locationId = Guid.NewGuid();
+    var request = new UpdateDeviceRequest("  Maceta  ", locationId, null);
+    store.Setup(s => s.UpdateAsync(
+            user,
+            device,
+            It.Is<UpdateDeviceRequest>(r => r.Name == "Maceta" && r.LocationId == locationId),
+            It.IsAny<DateTimeOffset>(),
+            It.IsAny<CancellationToken>()))
+        .Returns(Task.CompletedTask);
+    events.Setup(e => e.PublishAsync(
+            It.Is<DeviceEvent>(change => change.OwnerUserId == user && change.DeviceId == device && change.Kind == "updated"),
+            It.IsAny<CancellationToken>()))
+        .Returns(Task.CompletedTask);
+
+    await Service.UpdateAsync(user, device, request, default);
+
+    store.VerifyAll();
+    events.VerifyAll();
+}
+
+[Fact]
+public async Task RetireAsync_RetiresOwnDeviceAndPublishesRetired()
+{
+    var device = Guid.NewGuid();
+    store.Setup(s => s.RetireAsync(user, device, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+        .Returns(Task.CompletedTask);
+    events.Setup(e => e.PublishAsync(
+            It.Is<DeviceEvent>(change => change.Kind == "retired" && change.DeviceId == device),
+            It.IsAny<CancellationToken>()))
+        .Returns(Task.CompletedTask);
+
+    await Service.RetireAsync(user, device, default);
+
+    store.VerifyAll();
+    events.VerifyAll();
+}
+
+[Fact]
+public async Task HistoryAsync_ReturnsPageForAValidRange()
+{
+    var device = Guid.NewGuid();
+    var from = DateTimeOffset.UtcNow.AddDays(-2);
+    var to = DateTimeOffset.UtcNow;
+    store.Setup(s => s.HistoryAsync(
+            user, device, null, null, from, to, null, 200, It.IsAny<CancellationToken>()))
+        .ReturnsAsync(new ReadingPage([], null));
+
+    var page = await Service.HistoryAsync(user, device, null, null, from, to, null, 200, default);
+
+    Assert.Empty(page.Items);
+    store.VerifyAll();
+}
+
+[Fact]
+public async Task HistoryAsync_QueriesByPlantWhenDeviceIsOmitted()
+{
+    var plantId = Guid.NewGuid();
+    var from = DateTimeOffset.UtcNow.AddDays(-1);
+    var to = DateTimeOffset.UtcNow;
+    store.Setup(s => s.HistoryAsync(
+            user, null, plantId, null, from, to, null, 50, It.IsAny<CancellationToken>()))
+        .ReturnsAsync(new ReadingPage([], null));
+
+    await Service.HistoryAsync(user, null, plantId, null, from, to, null, 50, default);
+
+    store.VerifyAll();
+}
 }
