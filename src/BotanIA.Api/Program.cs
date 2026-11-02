@@ -21,138 +21,167 @@ using BotanIA.Api.Hubs;
 using BotanIA.Infrastructure.Devices;
 using Microsoft.AspNetCore.SignalR;
 using BotanIA.Api.Controllers;
+using Serilog;
 
-var builder = WebApplication.CreateBuilder(args);
+// Keep startup logging local so concurrent test hosts do not share a global logger.
+using var startupLogger = new LoggerConfiguration()
+    .WriteTo.Console()
+    .CreateLogger();
 
-var connectionString = builder.Configuration.GetConnectionString("BotanIA")
-    ?? throw new InvalidOperationException("Missing BotanIA ConnectionString.");
-
-var openWeatherOptions = builder.Configuration
-    .GetSection(OpenWeatherOptions.SectionName)
-    .Get<OpenWeatherOptions>() ?? new OpenWeatherOptions();
-
-builder.Services.AddControllers();
-builder.Services.AddSignalR();
-builder.Services.AddSingleton<IUserIdProvider, DeviceUserIdProvider>();
-builder.Services.AddSingleton<IDeviceEventPublisher, DeviceEventPublisher>();
-builder.Services.AddOptions<MqttOptions>().Bind(builder.Configuration.GetSection(MqttOptions.SectionName))
-    .Validate(o => o.OfflineAfterSeconds is >= 30 and <= 3600, "Mqtt:OfflineAfterSeconds debe estar entre 30 y 3600.")
-    .Validate(o => !o.Enabled || (!string.IsNullOrWhiteSpace(o.Host) && o.Port is >= 1 and <= 65535
-        && !string.IsNullOrWhiteSpace(o.Username) && !string.IsNullOrWhiteSpace(o.Password)
-        && !string.IsNullOrWhiteSpace(o.ClientId) && System.Text.RegularExpressions.Regex.IsMatch(o.TopicPrefix, "^[A-Za-z0-9_-]{1,32}$")),
-        "Configuracion MQTT incompleta o invalida.").ValidateOnStart();
-builder.Services.AddRateLimiter(options =>
+try
 {
-    options.RejectionStatusCode = 429;
-    options.AddPolicy("device-registration", context => RateLimitPartition.GetFixedWindowLimiter(
-        context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
-});
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen(options =>
-{
-    options.SwaggerDoc("v1", new OpenApiInfo
+    var builder = WebApplication.CreateBuilder(args);
+
+    builder.Services.AddSerilog((services, logger) => logger
+        .ReadFrom.Configuration(builder.Configuration)
+        .ReadFrom.Services(services), preserveStaticLogger: true);
+
+    var connectionString = builder.Configuration.GetConnectionString("BotanIA")
+        ?? throw new InvalidOperationException("Missing BotanIA ConnectionString.");
+
+    var openWeatherOptions = builder.Configuration
+        .GetSection(OpenWeatherOptions.SectionName)
+        .Get<OpenWeatherOptions>() ?? new OpenWeatherOptions();
+
+    builder.Services.AddControllers();
+    builder.Services.AddSignalR();
+    builder.Services.AddSingleton<IUserIdProvider, DeviceUserIdProvider>();
+    builder.Services.AddSingleton<IDeviceEventPublisher, DeviceEventPublisher>();
+    builder.Services.AddOptions<MqttOptions>().Bind(builder.Configuration.GetSection(MqttOptions.SectionName))
+        .Validate(o => o.OfflineAfterSeconds is >= 30 and <= 3600, "Mqtt:OfflineAfterSeconds debe estar entre 30 y 3600.")
+        .Validate(o => !o.Enabled || (!string.IsNullOrWhiteSpace(o.Host) && o.Port is >= 1 and <= 65535
+            && !string.IsNullOrWhiteSpace(o.Username) && !string.IsNullOrWhiteSpace(o.Password)
+            && !string.IsNullOrWhiteSpace(o.ClientId) && System.Text.RegularExpressions.Regex.IsMatch(o.TopicPrefix, "^[A-Za-z0-9_-]{1,32}$")),
+            "Configuracion MQTT incompleta o invalida.").ValidateOnStart();
+    builder.Services.AddRateLimiter(options =>
     {
-        Title = "BotanIA API",
-        Version = "v1",
-        Description = "API para autenticación, gestión de plantas y consulta de información climática."
+        options.RejectionStatusCode = 429;
+        options.AddPolicy("device-registration", context => RateLimitPartition.GetFixedWindowLimiter(
+            context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
     });
-    options.AddSecurityDefinition("botania.auth", new OpenApiSecurityScheme
+    builder.Services.AddEndpointsApiExplorer();
+    builder.Services.AddSwaggerGen(options =>
     {
-        Type = SecuritySchemeType.ApiKey,
-        In = ParameterLocation.Cookie,
-        Name = "botania.auth",
-        Description = "Cookie HttpOnly creada por POST /api/accounts/login. Swagger UI la envía automáticamente después de un login exitoso."
-    });
-
-    var xmlDocumentation = Path.Combine(AppContext.BaseDirectory, "BotanIA.Api.xml");
-    options.IncludeXmlComments(xmlDocumentation);
-});
-builder.Services.AddInfrastructure(
-    connectionString,
-    openWeatherOptions,
-    Path.Combine(builder.Environment.ContentRootPath, "uploads", "plants"));
-builder.Services.AddScoped<IWeatherService, WeatherService>();
-
-builder.Services.AddScoped<IAuthService, AuthService>();
-builder.Services.AddScoped<IUserService, UserService>();
-builder.Services.AddScoped<IPlantClimateImpactService, PlantClimateImpactService>();
-builder.Services.AddScoped<IPlantService, PlantService>();
-builder.Services.AddScoped<INotificationService, NotificationService>();
-builder.Services.AddScoped<ILocationService, LocationService>();
-builder.Services.AddScoped<IPlantCompatibilityService, PlantCompatibilityService>();
-builder.Services.AddScoped<INurseriesService, NurseriesService>();
-
-builder.Services.Configure<VapidOptions>(builder.Configuration.GetSection(VapidOptions.SectionName));
-builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
-builder.Services.Configure<PlantNetOptions>(builder.Configuration.GetSection(PlantNetOptions.SectionName));
-
-var jwtSettings = builder.Configuration.GetSection("JwtSettings");
-var secretKey = jwtSettings["SecretKey"] ?? throw new InvalidOperationException("Missing JWT SecretKey configuration.");
-
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
-    {
-        options.IncludeErrorDetails = true;
-        options.Events = new JwtBearerEvents
+        options.SwaggerDoc("v1", new OpenApiInfo
         {
-            OnMessageReceived = context =>
+            Title = "BotanIA API",
+            Version = "v1",
+            Description = "API para autenticación, gestión de plantas y consulta de información climática."
+        });
+        options.AddSecurityDefinition("botania.auth", new OpenApiSecurityScheme
+        {
+            Type = SecuritySchemeType.ApiKey,
+            In = ParameterLocation.Cookie,
+            Name = "botania.auth",
+            Description = "Cookie HttpOnly creada por POST /api/accounts/login. Swagger UI la envía automáticamente después de un login exitoso."
+        });
+
+        var xmlDocumentation = Path.Combine(AppContext.BaseDirectory, "BotanIA.Api.xml");
+        options.IncludeXmlComments(xmlDocumentation);
+    });
+    builder.Services.AddInfrastructure(
+        connectionString,
+        openWeatherOptions,
+        Path.Combine(builder.Environment.ContentRootPath, "uploads", "plants"));
+    builder.Services.AddScoped<IWeatherService, WeatherService>();
+
+    builder.Services.AddScoped<IAuthService, AuthService>();
+    builder.Services.AddScoped<IUserService, UserService>();
+    builder.Services.AddScoped<IPlantClimateImpactService, PlantClimateImpactService>();
+    builder.Services.AddScoped<IPlantService, PlantService>();
+    builder.Services.AddScoped<INotificationService, NotificationService>();
+    builder.Services.AddScoped<ILocationService, LocationService>();
+    builder.Services.AddScoped<IPlantCompatibilityService, PlantCompatibilityService>();
+    builder.Services.AddScoped<INurseriesService, NurseriesService>();
+
+    builder.Services.Configure<VapidOptions>(builder.Configuration.GetSection(VapidOptions.SectionName));
+    builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
+    builder.Services.Configure<PlantNetOptions>(builder.Configuration.GetSection(PlantNetOptions.SectionName));
+
+    var jwtSettings = builder.Configuration.GetSection("JwtSettings");
+    var secretKey = jwtSettings["SecretKey"] ?? throw new InvalidOperationException("Missing JWT SecretKey configuration.");
+
+    builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+        .AddJwtBearer(options =>
+        {
+            options.IncludeErrorDetails = true;
+            options.Events = new JwtBearerEvents
             {
-                if (context.Request.Cookies.TryGetValue("botania.auth", out var token))
+                OnMessageReceived = context =>
                 {
-                    context.Token = token;
+                    if (context.Request.Cookies.TryGetValue("botania.auth", out var token))
+                    {
+                        context.Token = token;
+                    }
+
+                    return Task.CompletedTask;
                 }
+            };
+            options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidateAudience = true,
+                ValidateLifetime = true,
+                ValidateIssuerSigningKey = true,
+                ValidIssuer = jwtSettings["Issuer"],
+                ValidAudience = jwtSettings["Audience"],
+                IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey))
+            };
+        });
 
-                return Task.CompletedTask;
-            }
-        };
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = true,
-            ValidIssuer = jwtSettings["Issuer"],
-            ValidAudience = jwtSettings["Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secretKey))
-        };
-    });
+    builder.Services.AddAuthorization();
 
-builder.Services.AddAuthorization();
-
-builder.Services.AddCors(options =>
-{
-    options.AddPolicy("Angular", policy =>
-        policy.WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [])
-            .AllowAnyHeader()
-            .AllowAnyMethod()
-            .AllowCredentials());
-});
-
-var app = builder.Build();
-
-if (app.Environment.IsDevelopment())
-{
-    app.UseSwagger();
-    app.UseSwaggerUI(options =>
+    builder.Services.AddCors(options =>
     {
-        options.SwaggerEndpoint("/swagger/v1/swagger.json", "BotanIA API v1");
-        options.DocumentTitle = "BotanIA API";
-        options.DisplayRequestDuration();
+        options.AddPolicy("Angular", policy =>
+            policy.WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [])
+                .AllowAnyHeader()
+                .AllowAnyMethod()
+                .AllowCredentials());
     });
-}
 
-if (!app.Environment.IsDevelopment())
+    await using var app = builder.Build();
+
+    app.UseSerilogRequestLogging(options =>
+    {
+        options.Logger = app.Services.GetRequiredService<Serilog.ILogger>();
+        options.IncludeQueryInRequestPath = false;
+        options.EnrichDiagnosticContext = (context, httpContext) =>
+        {
+            context.Set("RequestId", httpContext.TraceIdentifier);
+            context.Set("TraceId", System.Diagnostics.Activity.Current?.TraceId.ToString());
+        };
+    });
+
+    if (app.Environment.IsDevelopment())
+    {
+        app.UseSwagger();
+        app.UseSwaggerUI(options =>
+        {
+            options.SwaggerEndpoint("/swagger/v1/swagger.json", "BotanIA API v1");
+            options.DocumentTitle = "BotanIA API";
+            options.DisplayRequestDuration();
+        });
+    }
+
+    if (!app.Environment.IsDevelopment())
+    {
+        app.UseHttpsRedirection();
+    }
+    app.UseCors("Angular");
+    app.UseAuthentication();
+    app.UseAuthorization();
+    app.UseRateLimiter();
+    app.MapControllers();
+    app.MapHub<DeviceHub>("/hubs/devices", options => options.CloseOnAuthenticationExpiration = true);
+
+    await app.RunAsync();
+}
+catch (Exception exception) when (exception is not HostAbortedException)
 {
-    app.UseHttpsRedirection();
+    startupLogger.Fatal(exception, "BotanIA.Api termino inesperadamente.");
+    throw;
 }
-app.UseCors("Angular");
-app.UseAuthentication();
-app.UseAuthorization();
-app.UseRateLimiter();
-app.MapControllers();
-app.MapHub<DeviceHub>("/hubs/devices", options => options.CloseOnAuthenticationExpiration = true);
-
-app.Run();
 
 public partial class Program;
