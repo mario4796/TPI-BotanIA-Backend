@@ -38,7 +38,7 @@ public sealed class PlantServiceSeedWateringTests
     }
 
     [Fact]
-    public async Task Given_PlantaValida_When_ConfirmSeedWateringAsync_Then_RetornaTrueYGuardaEvento()
+    public async Task queAlConfirmarLaHumedadDeUnaSemillaValidaGuardeElCuidadoYCompleteLaTarea()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -82,7 +82,7 @@ public sealed class PlantServiceSeedWateringTests
     }
 
     [Fact]
-    public async Task Given_PlantaArchivadaOAjena_When_ConfirmSeedWateringAsync_Then_RetornaFalseYNoGuardaEvento()
+    public async Task queAlConfirmarLaHumedadDeUnaPlantaAjenaRetorneFalseYNoGuardeElCuidado()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -100,7 +100,7 @@ public sealed class PlantServiceSeedWateringTests
     }
 
     [Fact]
-    public async Task Given_SeedlingSinLosTresHitos_When_RegisterTransplantAsync_Then_RechazaElTrasplante()
+    public async Task queAlTrasplantarUnPlantinSinLosTresHitosLanceExcepcion()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();
@@ -125,7 +125,7 @@ public sealed class PlantServiceSeedWateringTests
     }
 
     [Fact]
-    public async Task Given_SeedlingConLosTresHitos_When_RegisterTransplantAsync_Then_AvanzalaEtapa()
+    public async Task queAlTrasplantarUnPlantinConLosTresHitosAvanceALaEtapaJuvenil()
     {
         var plantId = Guid.NewGuid();
         var userId = Guid.NewGuid();

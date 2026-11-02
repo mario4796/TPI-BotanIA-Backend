@@ -21,7 +21,7 @@ public class PlantRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_TareasEnDiferentesFechas_When_GetSeedSheetByIdAsync_Then_RetornaSoloTareasDeLosProximos7Dias()
+    public async Task queAlConsultarLaFichaDeUnaSemillaIncluyaSoloLasTareasDeLosProximosSieteDias()
     {
         // Given
         var userId = Guid.NewGuid();
@@ -86,7 +86,7 @@ public class PlantRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_SeedlingConRiegoDiagnosticoYClima_When_GetSeedlingSheetByIdAsync_Then_SoloMuestraRiego()
+    public async Task queAlConsultarLaFichaDeUnPlantinIncluyaSoloRiegosYCalculeLosDiasDeAclimatacion()
     {
         var userId = Guid.NewGuid();
         var plantId = Guid.NewGuid();
@@ -142,7 +142,7 @@ public class PlantRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task Given_PlantaConRiegoDiagnosticoYClima_When_GetPlantSheetByIdAsync_Then_MuestraRiegoYDiagnosticoSinAlertasClimaticas()
+    public async Task queAlConsultarLaFichaDeUnaPlantaIncluyaRiegosYDiagnosticosSinAlertasClimaticas()
     {
         var userId = Guid.NewGuid();
         var plantId = Guid.NewGuid();

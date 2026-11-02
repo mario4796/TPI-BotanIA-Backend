@@ -7,7 +7,7 @@ namespace BotanIA.Application.Tests;
 public sealed class WeatherServiceTests_ImplementAI
 {
     [Fact]
-    public async Task GetByLocationIdAsync_MapsLocationAndBuildsDailyForecast()
+    public async Task queAlConsultarUnaUbicacionMapeeElClimaYConstruyaElPronosticoDiario()
     {
         var location = new Location
         {
@@ -42,7 +42,7 @@ public sealed class WeatherServiceTests_ImplementAI
     }
 
     [Fact]
-    public async Task GetByLocationIdAsync_ThrowsWhenLocationDoesNotExist()
+    public async Task queAlConsultarUnaUbicacionInexistenteLanceExcepcion()
     {
         var service = new WeatherService(
             new FakeLocationRepository(null),
@@ -53,7 +53,7 @@ public sealed class WeatherServiceTests_ImplementAI
     }
 
     [Fact]
-    public async Task GetByLocationIdAsync_ThrowsWhenCoordinatesAreMissing()
+    public async Task queAlConsultarUnaUbicacionSinCoordenadasLanceExcepcion()
     {
         var location = new Location
         {

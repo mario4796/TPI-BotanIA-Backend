@@ -22,7 +22,7 @@ public class PushSubscriptionRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task AddAsync_Y_GetByEndpointAsync_RetornaSuscripcionCorrecta()
+    public async Task queAlGuardarUnaSuscripcionPermitaRecuperarlaPorSuEndpoint()
     {
         // Given
         var userId = Guid.NewGuid();
@@ -52,7 +52,7 @@ public class PushSubscriptionRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task ListByUserIdAsync_RetornaSoloSuscripcionesDelUsuario()
+    public async Task queAlListarSuscripcionesRetorneSoloLasDelUsuario()
     {
         // Given
         var user1 = Guid.NewGuid();
@@ -100,7 +100,7 @@ public class PushSubscriptionRepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task DeleteByEndpointAsync_RemueveSuscripcionExistente()
+    public async Task queAlEliminarUnaSuscripcionPorSuEndpointLaQuiteDelRepositorio()
     {
         // Given
         var endpoint = "https://fcm.googleapis.com/fcm/send/to-delete";

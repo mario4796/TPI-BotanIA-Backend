@@ -53,7 +53,7 @@ namespace BotanIA.Application.Tests.Plants
         }
 
         [Fact]
-        public async Task EvaluateCompatibility_WithSinergia_ReturnsSinergiaRelationship()
+        public async Task queAlEvaluarEspeciesConSinergiaRetorneLaRelacionDeSinergia()
         {
             _compatibilityRepositoryMock.Setup(r => r.GetCompatibilitiesBySpeciesIdAsync(_tomateSpeciesId))
                 .ReturnsAsync(new List<PlantCompatibility>
@@ -81,7 +81,7 @@ namespace BotanIA.Application.Tests.Plants
         }
 
         [Fact]
-        public async Task EvaluateCompatibility_WithIncompatible_ReturnsIncompatibleRelationship()
+        public async Task queAlEvaluarEspeciesIncompatiblesRetorneLaRelacionDeIncompatibilidad()
         {
             _compatibilityRepositoryMock.Setup(r => r.GetCompatibilitiesBySpeciesIdAsync(_tomateSpeciesId))
                 .ReturnsAsync(new List<PlantCompatibility>
@@ -107,7 +107,7 @@ namespace BotanIA.Application.Tests.Plants
         }
 
         [Fact]
-        public async Task EvaluateCompatibility_WithoutRules_ReturnsEmptyDetailsForNeutral()
+        public async Task queAlEvaluarEspeciesSinReglasRetorneDetallesVacios()
         {
             _compatibilityRepositoryMock.Setup(r => r.GetCompatibilitiesBySpeciesIdAsync(_tomateSpeciesId))
                 .ReturnsAsync(new List<PlantCompatibility>());
@@ -123,7 +123,7 @@ namespace BotanIA.Application.Tests.Plants
         }
 
         [Fact]
-        public async Task EvaluateCompatibility_WithUnknownSpecies_ReturnsNull()
+        public async Task queAlEvaluarUnaEspecieDesconocidaRetorneNull()
         {
             _speciesRepositoryMock.Setup(r => r.GetByScientificNameAsync("Especie Falsa"))
                 .ReturnsAsync((Species)null);
@@ -134,7 +134,7 @@ namespace BotanIA.Application.Tests.Plants
         }
 
         [Fact]
-        public async Task EvaluateCompatibility_WithMultipleAreas_ReturnsCorrectAggregatedResults()
+        public async Task queAlEvaluarVariasAreasAgrupeLosResultadosPorArea()
         {
             var patioId = Guid.NewGuid();
             var balconId = Guid.NewGuid();
@@ -182,7 +182,7 @@ namespace BotanIA.Application.Tests.Plants
         }
 
         [Fact]
-        public async Task EvaluateCompatibility_WithMixedRulesInSingleArea_ReturnsMultipleDetails()
+        public async Task queAlEvaluarReglasMixtasEnUnaMismaAreaRetorneLosDetallesDeCadaRelacion()
         {
             var huertaId = Guid.NewGuid();
 

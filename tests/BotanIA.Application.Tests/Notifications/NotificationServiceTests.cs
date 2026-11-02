@@ -11,7 +11,7 @@ namespace BotanIA.Application.Tests.Notifications;
 public sealed class NotificationServiceTests
 {
     [Fact]
-    public async Task GetMineAsync_ReturnsActiveNotificationsWithPlantContextAndRoute()
+    public async Task queAlConsultarMisNotificacionesRetorneLasActivasConContextoDePlantaYRuta()
     {
         var userId = Guid.NewGuid();
         var plantId = Guid.NewGuid();
@@ -54,7 +54,7 @@ public sealed class NotificationServiceTests
     }
 
     [Fact]
-    public async Task ResolveAsync_MarksResolvedAndCompletesPendingTask()
+    public async Task queAlResolverUnaNotificacionLaMarqueResueltaYCompleteLaTareaPendiente()
     {
         var userId = Guid.NewGuid();
         var taskId = Guid.NewGuid();
@@ -104,7 +104,7 @@ public sealed class NotificationServiceTests
     }
 
     [Fact]
-    public async Task CreateAsync_SupportsWeatherSourceAndPriority()
+    public async Task queAlCrearUnaNotificacionConserveElOrigenClimaticoYLaPrioridad()
     {
         var userId = Guid.NewGuid();
         var plantId = Guid.NewGuid();

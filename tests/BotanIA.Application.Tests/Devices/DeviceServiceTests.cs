@@ -20,7 +20,7 @@ public sealed class DeviceServiceTests
     [Theory]
     [InlineData("freemium", true)]
     [InlineData("premium", true)]
-    public async Task NoAccess_DoesNotTouchDevices(string plan, bool disabled)
+    public async Task queAlNoTenerAccesoNoConsulteLosDispositivos(string plan, bool disabled)
     {
         users.Setup(r => r.GetByIdAsync(user, It.IsAny<CancellationToken>())).ReturnsAsync(new AppUser {
             Id = user, PlanTier = plan, DisabledAt = disabled ? DateTimeOffset.UtcNow : null });
@@ -32,7 +32,7 @@ public sealed class DeviceServiceTests
     [Theory]
     [InlineData("freemium")]
     [InlineData("premium")]
-    public async Task ActiveAccount_CanUseDevicesRegardlessOfPlan(string plan)
+    public async Task queAlTenerUnaCuentaActivaPermitaUsarDispositivosSinImportarElPlan(string plan)
     {
         users.Setup(r => r.GetByIdAsync(user, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AppUser { Id = user, PlanTier = plan });
@@ -42,7 +42,7 @@ public sealed class DeviceServiceTests
     }
 
     [Fact]
-    public async Task UnknownDevice_ReturnsNotFoundWithOwnerScopedLookup()
+    public async Task queAlConsultarUnDispositivoDesconocidoBusquePorPropietarioYRetorneNoEncontrado()
     {
         var device = Guid.NewGuid();
         store.Setup(s => s.GetAsync(user, device, It.IsAny<CancellationToken>())).ReturnsAsync((DeviceDto?)null);
@@ -53,7 +53,7 @@ public sealed class DeviceServiceTests
     [Theory]
     [InlineData("01")]
     [InlineData("02")]
-    public async Task Registration_NormalizesTheDeviceId(string number)
+    public async Task queAlRegistrarUnDispositivoNormaliceSuIdentificador(string number)
     {
         var expected = $"esp32-botania-{number}";
         var request = new RegisterDeviceRequest($" ESP32-BOTANIA-{number} ", "  Maceta  ", Guid.NewGuid(), null);
@@ -67,7 +67,7 @@ public sealed class DeviceServiceTests
     [InlineData(-1, 50)]
     [InlineData(0, 0)]
     [InlineData(0, 101)]
-    public async Task List_RejectsUnboundedRequests(int offset, int limit)
+    public async Task queAlListarDispositivosConPaginacionInvalidaRechaceLaSolicitud(int offset, int limit)
     {
         await Assert.ThrowsAsync<DeviceException>(() => Service.ListAsync(user, offset, limit, default));
         store.VerifyNoOtherCalls();
@@ -77,7 +77,7 @@ public sealed class DeviceServiceTests
     [InlineData(32, 200)]
     [InlineData(1, 501)]
     [InlineData(0, 200)]
-    public async Task History_RejectsInvalidRangeOrLimit(int days, int limit)
+    public async Task queAlConsultarHistorialConRangoOLimiteInvalidoRechaceLaSolicitud(int days, int limit)
     {
         var now = DateTimeOffset.UtcNow;
         await Assert.ThrowsAsync<DeviceException>(() => Service.HistoryAsync(user, Guid.NewGuid(), null, null,
@@ -86,7 +86,7 @@ public sealed class DeviceServiceTests
     }
 
     [Fact]
-    public async Task FailedAssignment_DoesNotPublishSignalR()
+    public async Task queAlFallarLaAsignacionNoPubliquePorSignalR()
     {
         var device = Guid.NewGuid(); var plant = Guid.NewGuid();
         store.Setup(s => s.AssignAsync(user, device, plant, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
@@ -96,7 +96,7 @@ public sealed class DeviceServiceTests
     }
 
     [Fact]
-    public async Task SuccessfulAssignment_PublishesAfterPersistence()
+    public async Task queAlAsignarUnDispositivoPubliqueDespuesDePersistir()
     {
         var device = Guid.NewGuid(); bool saved = false;
         store.Setup(s => s.AssignAsync(user, device, null, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
@@ -110,7 +110,7 @@ public sealed class DeviceServiceTests
     }
 
     [Fact]
-    public async Task Lookup_PassesOwnerToCheckRetiredDeviceReuse()
+    public async Task queAlBuscarUnDispositivoIncluyaAlPropietarioParaVerificarSuReactivacion()
     {
         store.Setup(s => s.LookupAsync(user, DeviceIdentity.PrototypeId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new DeviceLookupDto(DeviceIdentity.PrototypeId, DeviceIdentity.Model));

@@ -6,7 +6,7 @@ namespace BotanIA.Integration.Tests.PlantAnalysis;
 public sealed class PlantImageNormalizerTests
 {
     [Fact]
-    public async Task NormalizeAsync_ResizesLargeImagesAndEncodesJpeg()
+    public async Task queAlNormalizarUnaImagenGrandeReduzcaSuTamanoYLaCodifiqueComoJpeg()
     {
         using var bitmap = new SKBitmap(1600, 800);
         bitmap.Erase(SKColors.ForestGreen);
@@ -30,7 +30,7 @@ public sealed class PlantImageNormalizerTests
     }
 
     [Fact]
-    public async Task NormalizeAsync_AppliesExifRotationBeforeResizing()
+    public async Task queAlNormalizarUnaImagenApliqueLaRotacionExifAntesDeRedimensionar()
     {
         using var bitmap = new SKBitmap(80, 40);
         bitmap.Erase(SKColors.Red);

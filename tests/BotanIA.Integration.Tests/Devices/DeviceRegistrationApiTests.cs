@@ -8,7 +8,7 @@ namespace BotanIA.Integration.Tests.Devices;
 public sealed class DeviceRegistrationApiTests
 {
     [Fact]
-    public async Task Registration_StillReturnsConflictIfTheIdWasRegisteredAfterLookup()
+    public async Task queAlRegistrarUnIdOcupadoDespuesDeLaConsultaRetorneConflicto()
     {
         using var app = new DeviceApiFactory();
         var user = Guid.NewGuid();
@@ -23,7 +23,7 @@ public sealed class DeviceRegistrationApiTests
     }
 
     [Fact]
-    public async Task Lookup_ReturnsAlreadyRegisteredWithoutAnException()
+    public async Task queAlConsultarUnIdRegistradoInformeSuEstadoSinLanzarExcepcion()
     {
         using var app = new DeviceApiFactory();
         var user = Guid.NewGuid();
@@ -38,7 +38,7 @@ public sealed class DeviceRegistrationApiTests
     }
 
     [Fact]
-    public async Task Registration_UsesOnlyIdAndPlacement()
+    public async Task queAlRegistrarUnDispositivoUseSoloElIdentificadorYLaUbicacion()
     {
         using var app = new DeviceApiFactory(); var user = Guid.NewGuid(); var location = Guid.NewGuid(); var id = Guid.NewGuid();
         app.Devices.Setup(s => s.RegisterAsync(user, It.Is<RegisterDeviceRequest>(r => r.ExternalId == DeviceIdentity.PrototypeId &&
@@ -50,7 +50,7 @@ public sealed class DeviceRegistrationApiTests
     }
 
     [Fact]
-    public async Task Lookup_AcceptsTheTextFromQr()
+    public async Task queAlConsultarUnDispositivoAcepteElTextoDelQr()
     {
         using var app = new DeviceApiFactory(); var user = Guid.NewGuid();
         app.Devices.Setup(s => s.LookupAsync(user, It.Is<DeviceLookupRequest>(r => r.ExternalId == DeviceIdentity.PrototypeId), It.IsAny<CancellationToken>()))
@@ -61,7 +61,7 @@ public sealed class DeviceRegistrationApiTests
     }
 
     [Fact]
-    public async Task Registration_RequiresSession()
+    public async Task queAlRegistrarUnDispositivoExijaUnaSesion()
     {
         using var app = new DeviceApiFactory(); using var client = app.CreateClient();
         var response = await client.PostAsJsonAsync("/api/devices", new { externalId = DeviceIdentity.PrototypeId, name = "Maceta", locationId = Guid.NewGuid() });
