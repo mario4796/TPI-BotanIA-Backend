@@ -310,6 +310,42 @@ SET species_a_id = EXCLUDED.species_a_id,
 -- ============================================================================
 -- 3. IOT (Dispositivos, sensores, lecturas y comandos)
 -- ============================================================================
+CREATE TABLE garden.interest_item (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_user_id uuid NOT NULL
+        REFERENCES accounts.app_user(id)
+        ON DELETE CASCADE,
+    common_name text NOT NULL,
+    scientific_name text,
+    category text,
+    confidence text NOT NULL DEFAULT 'baja',
+    habit text,
+    visual_diagnosis text,
+    water_demand text NOT NULL DEFAULT 'desconocida',
+    recommended_light text,
+    recommended_substrate text,
+    watering_criteria text,
+    warnings text[] NOT NULL DEFAULT '{}',
+    photo_storage_key text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_interest_item_common_name_not_blank
+        CHECK (btrim(common_name) <> ''),
+    CONSTRAINT ck_interest_item_confidence
+        CHECK (confidence IN ('alta', 'media', 'baja')),
+    CONSTRAINT ck_interest_item_water_demand
+        CHECK (water_demand IN ('baja', 'media', 'alta', 'desconocida'))
+);
+
+CREATE INDEX ix_interest_item_owner_created
+    ON garden.interest_item(owner_user_id, created_at DESC);
+
+CREATE UNIQUE INDEX ux_interest_item_owner_plant
+    ON garden.interest_item(
+        owner_user_id,
+        lower(common_name),
+        lower(coalesce(scientific_name, ''))
+    );
+
 CREATE TABLE iot.device (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     owner_user_id uuid NOT NULL REFERENCES accounts.app_user(id),
