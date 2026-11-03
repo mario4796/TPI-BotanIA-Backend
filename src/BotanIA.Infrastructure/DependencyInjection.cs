@@ -96,6 +96,8 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(Math.Clamp(options.TimeoutSeconds, 1, 60));
         });
 
+        services.AddScoped<ISpeciesResolver, DatabaseSpeciesResolver>();
+
         services.AddScoped<IAiRunRepository, AiRunRepository>();
         services.AddScoped<IHealthAssessmentRepository, HealthAssessmentRepository>();
         services.AddScoped<IRecommendationRepository, RecommendationRepository>();
