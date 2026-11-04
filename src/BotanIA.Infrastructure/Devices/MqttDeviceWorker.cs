@@ -21,6 +21,13 @@ public sealed class MqttDeviceWorker(IServiceScopeFactory scopes, IOptions<MqttO
         var factory = new MqttClientFactory();
         using var client = factory.CreateMqttClient();
         int reconnectRequested = 0;
+        client.DisconnectedAsync += args =>
+        {
+            if (!stoppingToken.IsCancellationRequested)
+                logger.LogWarning("MQTT desconectado. Cliente {ClientId}; motivo {Reason}; error {ErrorType}.",
+                    settings.ClientId, args.Reason, args.Exception?.GetType().Name);
+            return Task.CompletedTask;
+        };
         var options = new MqttClientOptionsBuilder().WithClientId(settings.ClientId)
             .WithTcpServer(settings.Host, settings.Port).WithCredentials(settings.Username, settings.Password)
             .WithTlsOptions(tls => tls.UseTls()).WithCleanSession(false)
@@ -77,7 +84,7 @@ public sealed class MqttDeviceWorker(IServiceScopeFactory scopes, IOptions<MqttO
                     var result = await client.SubscribeAsync(subscription, stoppingToken);
                     if (result.Items.Any(i => (int)i.ResultCode >= 128))
                         throw new InvalidOperationException("El broker rechazo la suscripcion MQTT; revisar ACL.");
-                    logger.LogInformation("Suscripcion MQTT de dispositivos activa.");
+                    logger.LogInformation("Suscripcion MQTT de dispositivos activa. Cliente {ClientId}.", settings.ClientId);
                 }
                 await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
             }

@@ -28,7 +28,8 @@ Features en Application: `Users`, `Auth`, `Locations`, `Plants`, `Devices`, `Sen
 - PostgreSQL y Entity Framework Core persisten usuarios, plantas y datos relacionados ya implementados.
 - OpenWeather se consume desde Infrastructure y el backend aplica cache a las respuestas climaticas.
 - Plantas expone catalogo, alta, fichas, semillas, fotos e identificacion; algunos recorridos visuales del frontend siguen siendo demo.
-- MQTT, SignalR y el contrato definitivo del ESP32 siguen pendientes de integracion en el producto.
+- MQTT recibe telemetria del ESP32 y SignalR publica cada medicion al propietario. El ultimo valor se conserva en cache para consultas y actualizaciones en vivo.
+- El historial toma la primera muestra disponible y luego una cada `Mqtt:HistoryIntervalSeconds` (30 segundos por defecto), por dispositivo. El intervalo se calcula desde el ultimo guardado en la BDD y se conserva al reiniciar la API. No es un promedio ni modifica datos anteriores. La conectividad se actualiza con cada mensaje.
 - La recuperacion de contraseña todavia no tiene endpoint implementado.
 
 ## Control de luces del prototipo
