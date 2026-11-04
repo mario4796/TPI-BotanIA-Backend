@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace BotanIA.Infrastructure.Devices;
 
-public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> options) : IDeviceStore
+public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> options, DeviceLiveTelemetry live) : IDeviceStore
 {
     public async Task<DeviceLookupDto> LookupAsync(Guid owner, string externalId, CancellationToken ct)
     {
@@ -41,14 +41,15 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
         return devices.Select(d =>
         {
             var message = messages.FirstOrDefault(m => m.DeviceId == d.Id);
-            return new DeviceDto(d.Id, d.ExternalId, d.Name, d.Model, d.FirmwareVersion, d.LocationId, d.LocationAreaId,
+            var snapshot = new DeviceDto(d.Id, d.ExternalId, d.Name, d.Model, d.FirmwareVersion, d.LocationId, d.LocationAreaId,
                 assignments.FirstOrDefault(a => a.DeviceId == d.Id)?.PlantId, d.Status, d.LastSeenAt, message?.Rssi,
                 sensors.Where(s => s.DeviceId == d.Id).Select(s =>
                 {
                     var r = readings.FirstOrDefault(r => r.DeviceSensorId == s.Id);
                     return new SensorValueDto(s.Id, s.SensorKey, s.MeasurementType, s.Unit, s.Enabled,
-                        r?.Value, r?.ObservedAt, r?.Quality, s.Enabled && d.LastTelemetryObservedAt is not null && r is not null && r.TelemetryMessageId == message?.Id && r.Quality == "valid");
+                        r?.Value, r?.ObservedAt, r?.Quality, s.Enabled && d.LastTelemetryObservedAt == message?.ObservedAt && d.LastTelemetryObservedAt is not null && r is not null && r.TelemetryMessageId == message?.Id && r.Quality == "valid");
                 }).ToList(), ReadBrightness(readings.FirstOrDefault(r => r.TelemetryMessageId == message?.Id)?.RawPayload));
+            return live.Apply(snapshot, d.LastTelemetryObservedAt);
         }).ToList();
     }
 
@@ -198,21 +199,30 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
             .SingleOrDefaultAsync(ct);
         if (device is null) return null;
         var e = telemetry.Envelope;
+        if (live.IsDuplicate(device.Id, e)) return null;
         if (await db.DeviceTelemetryMessages.AnyAsync(m => m.DeviceId == device.Id && m.BootId == e.BootId && m.Sequence == e.Sequence, ct)) return null;
-        var message = new DeviceTelemetryMessage { DeviceId = device.Id, BootId = e.BootId, Sequence = e.Sequence,
-            ObservedAt = e.ObservedAt, ReceivedAt = now, Rssi = e.Rssi };
-        db.DeviceTelemetryMessages.Add(message);
-        await db.SaveChangesAsync(ct); // Obtener identity antes de insertar las lecturas.
-        var sensors = await db.DeviceSensors.Where(s => s.DeviceId == device.Id && s.Enabled).ToListAsync(ct);
-        foreach (var sample in telemetry.Samples)
+        var lastStoredAt = await db.DeviceTelemetryMessages.Where(m => m.DeviceId == device.Id)
+            .OrderByDescending(m => m.ReceivedAt).Select(m => (DateTimeOffset?)m.ReceivedAt).FirstOrDefaultAsync(ct);
+        // Se decide bajo el mismo bloqueo de fila. Sobrevive a reinicios de la API.
+        var storeHistory = device.LastTelemetryObservedAt is null
+            || DeviceLiveTelemetry.ShouldPersist(lastStoredAt, now, options.Value.HistoryIntervalSeconds);
+        if (storeHistory)
         {
-            var sensor = sensors.SingleOrDefault(s => s.SensorKey == sample.Key);
-            if (sensor is null) continue;
-            db.SensorReadings.Add(new SensorReading { DeviceSensorId = sensor.Id, TelemetryMessageId = message.Id,
-                ObservedAt = e.ObservedAt, ReceivedAt = now, Value = sample.Value, Quality = sample.Quality,
-                RawPayload = telemetry.RawPayload });
+            var message = new DeviceTelemetryMessage { DeviceId = device.Id, BootId = e.BootId, Sequence = e.Sequence,
+                ObservedAt = e.ObservedAt, ReceivedAt = now, Rssi = e.Rssi };
+            db.DeviceTelemetryMessages.Add(message);
+            await db.SaveChangesAsync(ct); // Obtener identity antes de insertar las lecturas.
+            var sensors = await db.DeviceSensors.Where(s => s.DeviceId == device.Id && s.Enabled).ToListAsync(ct);
+            foreach (var sample in telemetry.Samples)
+            {
+                var sensor = sensors.SingleOrDefault(s => s.SensorKey == sample.Key);
+                if (sensor is null) continue;
+                db.SensorReadings.Add(new SensorReading { DeviceSensorId = sensor.Id, TelemetryMessageId = message.Id,
+                    ObservedAt = e.ObservedAt, ReceivedAt = now, Value = sample.Value, Quality = sample.Quality,
+                    RawPayload = telemetry.RawPayload });
+            }
         }
-        // Un mensaje atrasado se historiza, pero no cambia la sesion ni revive una placa.
+        // La conectividad sigue cada mensaje, aunque no toque guardar historial.
         if (device.LastTelemetryObservedAt == null || e.ObservedAt > device.LastTelemetryObservedAt)
         {
             device.LastTelemetryObservedAt = e.ObservedAt;
@@ -224,6 +234,7 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
             device.UpdatedAt = now;
         }
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
+        live.Update(device.Id, telemetry);
         return new(device.OwnerUserId, device.Id, "telemetry", now);
     }
 

@@ -40,6 +40,7 @@ public static class DependencyInjection
                 .UseSnakeCaseNamingConvention());
         services.AddMemoryCache();
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<DeviceLiveTelemetry>();
         services.AddScoped<IDeviceStore, DeviceStore>();
         services.AddSingleton<IDeviceLighting, MqttDeviceLighting>();
         services.AddScoped<IDeviceService, DeviceService>();
