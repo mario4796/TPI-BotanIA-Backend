@@ -2,6 +2,7 @@ using Microsoft.Extensions.Hosting;
 using BotanIA.Application.Climate;
 using BotanIA.Application.Notifications.DTOs;
 using BotanIA.Application.Notifications.Interfaces;
+using BotanIA.Application.Plants;
 using BotanIA.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -60,13 +61,29 @@ public class NotificationWorker : BackgroundService
         // 1. Ahora traemos el Id y el LifecycleStage
         var activePlants = await db.Plants
             .Where(p => p.ArchivedAt == null)
-            .Select(p => new { p.Id, p.LifecycleStage })
             .ToListAsync(stoppingToken);
+        var speciesById = await db.Species
+            .ToDictionaryAsync(s => s.Id, stoppingToken);
 
         foreach (var plant in activePlants)
         {
-            var plantId = plant.Id;
-            var isSeed = plant.LifecycleStage == "seed";
+            var entity = plant;
+            var plantId = entity.Id;
+            var isSeed = entity.LifecycleStage == "seed";
+            speciesById.TryGetValue(entity.SpeciesId ?? Guid.Empty, out var species);
+            var wateringFrequency = WateringFrequencyCalculator.Calculate(
+                species?.BaseWateringIntervalHours,
+                species?.Category,
+                entity.LifecycleStage,
+                entity.Environment,
+                entity.PotType);
+            if (entity.CalculatedWateringIntervalHours != wateringFrequency.IntervalHours
+                || entity.WateringSource != wateringFrequency.Source)
+            {
+                entity.CalculatedWateringIntervalHours = wateringFrequency.IntervalHours;
+                entity.WateringSource = wateringFrequency.Source;
+                entity.UpdatedAt = now;
+            }
 
             var hasPendingTask = await db.PlantTasks
                 .AnyAsync(t => t.PlantId == plantId && t.ActionType == "water" && t.Status == "pending", stoppingToken);
@@ -78,8 +95,10 @@ public class NotificationWorker : BackgroundService
                     .OrderByDescending(t => t.CompletedAt)
                     .FirstOrDefaultAsync(stoppingToken);
 
-                var frequencyHours = 24;
-                var nextDueDate = lastCompleted?.CompletedAt?.AddHours(frequencyHours) ?? now.AddHours(2);
+                var frequencyHours = entity.CalculatedWateringIntervalHours
+                    ?? wateringFrequency.IntervalHours;
+                var nextDueDate = lastCompleted?.CompletedAt?.AddHours(frequencyHours)
+                    ?? now.AddHours(frequencyHours);
 
                 var newTask = new PlantTask
                 {
