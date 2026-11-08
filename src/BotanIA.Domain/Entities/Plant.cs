@@ -12,6 +12,8 @@ public class Plant
     public string? Environment { get; set; }
     public string? PotType { get; set; }
     public decimal? PotVolumeLiters { get; set; }
+    public int? CalculatedWateringIntervalHours { get; set; }
+    public string WateringSource { get; set; } = "catalog";
     public DateOnly? AcquiredAt { get; set; }
     public string? Notes { get; set; }
     public DateTimeOffset? SeedlingStartedAt { get; set; }

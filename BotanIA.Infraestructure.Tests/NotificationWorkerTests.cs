@@ -160,7 +160,7 @@ public class NotificationWorkerTests : IDisposable
     #region 1. Recurring tasks (GenerateRecurringTasksAsync)
 
     [Fact]
-    public async Task queAlEjecutarElWorkerConUnaPlantaActivaSinTareasGenereUnRiegoPendienteParaDentroDeDosHoras()
+    public async Task queAlEjecutarElWorkerConUnaPlantaActivaSinTareasGenereUnRiegoSegunElFallback()
     {
         // Given
         await using (var db = CreateDbContext())
@@ -183,12 +183,12 @@ public class NotificationWorkerTests : IDisposable
             Assert.Equal("pending", tareaGenerada.Status);
             Assert.Equal("Riego", tareaGenerada.Title);
             Assert.NotNull(tareaGenerada.DueAt);
-            Assert.True(tareaGenerada.DueAt > DateTimeOffset.UtcNow.AddMinutes(90));
+            Assert.True(tareaGenerada.DueAt > DateTimeOffset.UtcNow.AddHours(41));
         }
     }
 
     [Fact]
-    public async Task queAlEjecutarElWorkerConUnRiegoCompletadoGenereElSiguientePara24HorasDespues()
+    public async Task queAlEjecutarElWorkerConUnRiegoCompletadoGenereElSiguienteSegunElFallback()
     {
         // Given
         var plantId = Guid.NewGuid();
@@ -221,8 +221,60 @@ public class NotificationWorkerTests : IDisposable
             var nuevaTarea = tareas.FirstOrDefault(t => t.Status == "pending");
             Assert.NotNull(nuevaTarea);
             Assert.Equal("water", nuevaTarea.ActionType);
-            Assert.Equal(fechaCompletada.AddHours(24), nuevaTarea.DueAt);
+            Assert.Equal(fechaCompletada.AddHours(42), nuevaTarea.DueAt);
         }
+    }
+
+    [Fact]
+    public async Task queAlEjecutarElWorkerUseLaFrecuenciaBaseDeLaEspecie()
+    {
+            var plantId = Guid.NewGuid();
+            var speciesId = Guid.NewGuid();
+            var completedAt = DateTimeOffset.UtcNow.AddHours(-2);
+
+            await using (var db = CreateDbContext())
+            {
+                db.Species.Add(new Species
+                {
+                    Id = speciesId,
+                    ScientificName = "Solanum tuberosum",
+                    CommonName = "Papa",
+                    Category = "vegetable",
+                    BaseWateringIntervalHours = 48
+                });
+                db.Plants.Add(new Plant
+                {
+                    Id = plantId,
+                    SpeciesId = speciesId,
+                    Name = "Papa",
+                    LocationId = Guid.NewGuid(),
+                    Environment = "outdoor",
+                    PotType = "Tierra directa",
+                    LifecycleStage = "mature"
+                });
+                db.PlantTasks.Add(new PlantTask
+                {
+                    Id = Guid.NewGuid(),
+                    PlantId = plantId,
+                    ActionType = "water",
+                    Title = "Riego previo",
+                    Status = "completed",
+                    CompletedAt = completedAt
+                });
+                await db.SaveChangesAsync();
+            }
+
+            await RunWorkerCycleAsync();
+
+            await using (var db = CreateDbContext())
+            {
+                var plant = await db.Plants.SingleAsync(p => p.Id == plantId);
+                var task = await db.PlantTasks.SingleAsync(t => t.PlantId == plantId && t.Status == "pending");
+
+                Assert.Equal(54, plant.CalculatedWateringIntervalHours);
+                Assert.Equal("catalog", plant.WateringSource);
+                Assert.Equal(completedAt.AddHours(54), task.DueAt);
+            }
     }
 
     [Fact]
