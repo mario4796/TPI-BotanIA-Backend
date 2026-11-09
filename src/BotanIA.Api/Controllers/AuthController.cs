@@ -42,6 +42,7 @@ public class AuthController : ControllerBase
     [HttpPost("register")]
     [ProducesResponseType<AuthSessionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Register(RegisterRequestDto request, CancellationToken cancellationToken)
     {
         try
@@ -51,6 +52,11 @@ public class AuthController : ControllerBase
         }
         catch (InvalidOperationException ex)
         {
+            if (ex.Message.Contains("El correo electrónico ya está registrado"))
+            {
+                return Conflict(new { mensaje = ex.Message });
+            }
+
             return BadRequest(new { mensaje = ex.Message });
         }
     }
