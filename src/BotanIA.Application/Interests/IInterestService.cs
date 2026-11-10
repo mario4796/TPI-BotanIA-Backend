@@ -14,4 +14,9 @@ public interface IInterestService
     Task<InterestItemDto> CreateAsync(
         CreateInterestCommand command,
         CancellationToken cancellationToken = default);
+
+    Task<bool> DeleteAsync(
+        Guid id,
+        Guid userId,
+        CancellationToken cancellationToken = default);
 }

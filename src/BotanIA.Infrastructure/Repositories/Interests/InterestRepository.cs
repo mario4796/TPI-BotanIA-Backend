@@ -45,4 +45,6 @@ public sealed class InterestRepository(BotanIADbContext db) : IInterestRepositor
     {
         await db.Set<InterestItem>().AddAsync(item, cancellationToken);
     }
+
+    public void Remove(InterestItem item) => db.Set<InterestItem>().Remove(item);
 }

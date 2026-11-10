@@ -162,6 +162,27 @@ public sealed class InterestsController(
         }
     }
 
+    [HttpDelete("{id:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Delete(
+        Guid id,
+        CancellationToken cancellationToken)
+    {
+        var deleted = await interestService.DeleteAsync(
+            id,
+            GetCurrentUserId(),
+            cancellationToken);
+
+        return deleted
+            ? NoContent()
+            : NotFound(new ProblemDetails
+            {
+                Title = "Interés no encontrado",
+                Detail = "No se encontró esa planta en tu lista de interés."
+            });
+    }
+
     private Guid GetCurrentUserId()
     {
         var value = User.FindFirstValue(ClaimTypes.NameIdentifier)

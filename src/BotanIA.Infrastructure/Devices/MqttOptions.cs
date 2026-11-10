@@ -11,4 +11,5 @@ public sealed class MqttOptions
     public string ClientId { get; set; } = "botania-backend";
     public string TopicPrefix { get; set; } = "botania";
     public int OfflineAfterSeconds { get; set; } = 90;
+    public int HistoryIntervalSeconds { get; set; } = 30;
 }

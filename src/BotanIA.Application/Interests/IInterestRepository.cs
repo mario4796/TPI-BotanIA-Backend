@@ -22,4 +22,6 @@ public interface IInterestRepository
     Task AddAsync(
         InterestItem item,
         CancellationToken cancellationToken = default);
+
+    void Remove(InterestItem item);
 }

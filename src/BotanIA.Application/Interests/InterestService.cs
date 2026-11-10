@@ -86,6 +86,27 @@ public sealed class InterestService(
         }
     }
 
+    public async Task<bool> DeleteAsync(
+        Guid id,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        var item = await interestRepository.GetByIdAsync(id, userId, cancellationToken);
+        if (item is null)
+        {
+            return false;
+        }
+
+        interestRepository.Remove(item);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (item.PhotoStorageKey is not null)
+        {
+            await photoStorage.DeleteAsync(item.PhotoStorageKey, cancellationToken);
+        }
+
+        return true;
+    }
     private static InterestItemDto ToDto(InterestItem item) =>
         new(
             item.Id,

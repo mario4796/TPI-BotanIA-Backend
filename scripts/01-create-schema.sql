@@ -126,9 +126,18 @@ CREATE TABLE garden.species (
     common_name text NOT NULL,
     category text,
     description text,
+    base_watering_interval_hours integer,
+    watering_demand text,
+    watering_criterion text,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
-    CONSTRAINT ck_species_common_name_not_blank CHECK (btrim(common_name) <> '')
+    CONSTRAINT ck_species_common_name_not_blank CHECK (btrim(common_name) <> ''),
+    CONSTRAINT ck_species_base_watering_interval CHECK (
+        base_watering_interval_hours IS NULL OR base_watering_interval_hours > 0
+    ),
+    CONSTRAINT ck_species_watering_demand CHECK (
+        watering_demand IS NULL OR watering_demand IN ('low', 'medium', 'high', 'unknown')
+    )
 );
 
 CREATE UNIQUE INDEX ux_species_scientific_name
@@ -162,6 +171,8 @@ CREATE TABLE garden.plant (
     environment text,
     pot_type text,
     pot_volume_liters numeric(8,2),
+    calculated_watering_interval_hours integer,
+    watering_source text NOT NULL DEFAULT 'catalog',
     acquired_at date,
     notes text,
     seedling_started_at timestamptz,
@@ -181,6 +192,12 @@ CREATE TABLE garden.plant (
     ),
     CONSTRAINT ck_plant_pot_volume CHECK (
         pot_volume_liters IS NULL OR pot_volume_liters > 0
+    ),
+    CONSTRAINT ck_plant_watering_interval CHECK (
+        calculated_watering_interval_hours IS NULL OR calculated_watering_interval_hours > 0
+    ),
+    CONSTRAINT ck_plant_watering_source CHECK (
+        watering_source IN ('catalog', 'fallback', 'sensor', 'user')
     ),
     CONSTRAINT fk_plant_owned_location
         FOREIGN KEY (location_id, owner_user_id)
