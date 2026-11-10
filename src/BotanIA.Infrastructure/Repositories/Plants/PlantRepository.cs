@@ -177,7 +177,7 @@ public sealed class PlantRepository : IPlantRepository
             Status: MapHealthStatus(item.Health),
             Moisture: item.MoistureReading,
             NextWatering: item.NextWateringDate.HasValue
-                ? item.NextWateringDate.Value.ToString("O") 
+                ? item.NextWateringDate.Value.ToString("O")
                 : "En 2 días",
             Category: MapCategory(item.Species?.Category),
             Image: item.Photo?.StorageKey ?? "demo/plants/default.jpg",

@@ -37,7 +37,7 @@ public sealed class InterestService(
                 command.ScientificName,
                 cancellationToken))
         {
-            throw new InvalidOperationException("Esta planta ya est? en tu lista de inter?s.");
+            throw new InvalidOperationException("Esta planta ya está en tu lista de interés.");
         }
 
         string? photoStorageKey = null;
@@ -107,7 +107,6 @@ public sealed class InterestService(
 
         return true;
     }
-
     private static InterestItemDto ToDto(InterestItem item) =>
         new(
             item.Id,
