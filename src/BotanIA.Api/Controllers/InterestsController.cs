@@ -45,8 +45,8 @@ public sealed class InterestsController(
         return item is null
             ? NotFound(new ProblemDetails
             {
-                Title = "Inter?s no encontrado",
-                Detail = "No se encontr? esa planta en tu lista de inter?s."
+                Title = "Interés no encontrado",
+                Detail = "No se encontró esa planta en tu lista de interés."
             })
             : Ok(item);
     }
@@ -68,7 +68,7 @@ public sealed class InterestsController(
             return BadRequest(new ProblemDetails
             {
                 Title = "Falta el nombre de la planta.",
-                Detail = "El diagn?stico debe incluir un nombre com?n o cient?fico."
+                Detail = "El diagnóstico debe incluir un nombre común o científico."
             });
         }
 
@@ -91,8 +91,8 @@ public sealed class InterestsController(
         {
             return BadRequest(new ProblemDetails
             {
-                Title = "La imagen no es v?lida.",
-                Detail = "Seleccion? una imagen JPG, PNG o WEBP de hasta 12 MB."
+                Title = "La imagen no es válida.",
+                Detail = "Seleccioná una imagen JPG, PNG o WEBP de hasta 12 MB."
             });
         }
 
@@ -104,7 +104,7 @@ public sealed class InterestsController(
         }
         catch (JsonException exception)
         {
-            logger.LogWarning(exception, "Se recibi? un diagn?stico de inter?s con JSON inv?lido.");
+            logger.LogWarning(exception, "Se recibió un diagnóstico de interés con JSON inválido.");
             result = null;
         }
 
@@ -112,8 +112,8 @@ public sealed class InterestsController(
         {
             return BadRequest(new ProblemDetails
             {
-                Title = "El diagn?stico no es v?lido.",
-                Detail = "Volv? a analizar la planta antes de agregarla a tu lista de inter?s."
+                Title = "El diagnóstico no es válido.",
+                Detail = "Volvé a analizar la planta antes de agregarla a tu lista de interés."
             });
         }
 
@@ -148,7 +148,7 @@ public sealed class InterestsController(
         {
             return Conflict(new ProblemDetails
             {
-                Title = "La planta ya est? en tu lista de inter?s.",
+                Title = "La planta ya está en tu lista de interés.",
                 Detail = exception.Message
             });
         }
@@ -178,8 +178,8 @@ public sealed class InterestsController(
             ? NoContent()
             : NotFound(new ProblemDetails
             {
-                Title = "Inter?s no encontrado",
-                Detail = "No se encontr? esa planta en tu lista de inter?s."
+                Title = "Interés no encontrado",
+                Detail = "No se encontró esa planta en tu lista de interés."
             });
     }
 
@@ -195,7 +195,7 @@ public sealed class InterestsController(
         }
 
         throw new UnauthorizedAccessException(
-            "El token no contiene un identificador de usuario v?lido.");
+            "El token no contiene un identificador de usuario válido.");
     }
 
     public sealed class CreateInterestRequest
