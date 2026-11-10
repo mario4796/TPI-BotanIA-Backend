@@ -102,3 +102,37 @@ VALUES
     ('Gardenia jasminoides', 'Gardenia', 'flower', 'Arbusto ornamental de flores perfumadas.'),
     ('Azalea japonica', 'Azalea', 'flower', 'Arbusto ornamental de floración abundante.')
 ON CONFLICT DO NOTHING;
+
+UPDATE garden.species
+SET base_watering_interval_hours = COALESCE(
+        base_watering_interval_hours,
+        CASE category
+            WHEN 'vegetable' THEN 48
+            WHEN 'aromatic' THEN 36
+            WHEN 'fruit' THEN 72
+            WHEN 'flower' THEN 72
+            WHEN 'indoor' THEN 120
+            WHEN 'succulent' THEN 240
+            ELSE 48
+        END
+    ),
+    watering_demand = COALESCE(
+        watering_demand,
+        CASE category
+            WHEN 'aromatic' THEN 'medium'
+            WHEN 'vegetable' THEN 'medium'
+            WHEN 'fruit' THEN 'medium'
+            WHEN 'flower' THEN 'medium'
+            WHEN 'indoor' THEN 'medium'
+            WHEN 'succulent' THEN 'low'
+            ELSE 'unknown'
+        END
+    ),
+    watering_criterion = COALESCE(
+        NULLIF(btrim(watering_criterion), ''),
+        'Comprobar la humedad del sustrato antes de regar.'
+    )
+WHERE base_watering_interval_hours IS NULL
+   OR watering_demand IS NULL
+   OR watering_criterion IS NULL
+   OR btrim(watering_criterion) = '';
