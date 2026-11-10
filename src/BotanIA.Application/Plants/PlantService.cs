@@ -386,11 +386,17 @@ public sealed class PlantService : IPlantService
 
         if (species is null)
         {
+            var careSheet = command.IdentificationResult?.FichaPlanta;
             species = new Species
             {
                 ScientificName = scientificName,
                 CommonName = command.CommonName.Trim(),
                 Category = command.Category?.Trim(),
+                BaseWateringIntervalHours = NormalizeWateringInterval(careSheet?.IntervaloRiegoBaseHoras),
+                WateringDemand = NormalizeWateringDemand(careSheet?.DemandaAgua),
+                WateringCriterion = string.IsNullOrWhiteSpace(careSheet?.CriterioRiego)
+                    ? null
+                    : careSheet.CriterioRiego.Trim(),
                 UpdatedAt = DateTimeOffset.UtcNow
             };
             await _speciesRepository.AddAsync(species, cancellationToken);
@@ -431,6 +437,9 @@ public sealed class PlantService : IPlantService
             Notes = command.Notes?.Trim(),
             UpdatedAt = DateTimeOffset.UtcNow,
         };
+        var wateringFrequency = WateringFrequencyCalculator.Calculate(species, plant);
+        plant.CalculatedWateringIntervalHours = wateringFrequency.IntervalHours;
+        plant.WateringSource = wateringFrequency.Source;
 
         string? storageKey = null;
         try
@@ -605,6 +614,9 @@ public sealed class PlantService : IPlantService
             UpdatedAt = DateTimeOffset.UtcNow
             // pendiente de update bd: command.Quantity -> plant.seed_quantity
         };
+        var wateringFrequency = WateringFrequencyCalculator.Calculate(species, plant);
+        plant.CalculatedWateringIntervalHours = wateringFrequency.IntervalHours;
+        plant.WateringSource = wateringFrequency.Source;
 
         await _plantRepository.AddAsync(plant, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -704,6 +716,19 @@ public sealed class PlantService : IPlantService
 
         return value;
     }
+
+    private static int? NormalizeWateringInterval(int? intervalHours) =>
+        intervalHours is >= 6 and <= 720 ? intervalHours : null;
+
+    private static string? NormalizeWateringDemand(string? demand) =>
+        demand?.Trim().ToLowerInvariant() switch
+        {
+            "baja" or "low" => "low",
+            "media" or "medium" => "medium",
+            "alta" or "high" => "high",
+            "desconocida" or "unknown" => "unknown",
+            _ => null
+        };
 
     private static SeedSheetDataDto ToSeedSheet(
          Plant plant,

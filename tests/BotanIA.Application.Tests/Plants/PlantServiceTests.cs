@@ -617,7 +617,8 @@ public sealed class PlantServiceTests
                 DemandaAgua = "media",
                 LuzRecomendada = "Sol parcial",
                 SustratoRecomendado = "Drenado",
-                CriterioRiego = "Comprobar la humedad"
+                CriterioRiego = "Comprobar la humedad",
+                IntervaloRiegoBaseHoras = 48
             }
         };
 
@@ -644,6 +645,11 @@ public sealed class PlantServiceTests
         Assert.NotNull(savedSpecies);
         Assert.Equal("Violeta", savedSpecies.CommonName);
         Assert.Null(savedSpecies.ScientificName);
+        Assert.Equal(48, savedSpecies.BaseWateringIntervalHours);
+        Assert.Equal("medium", savedSpecies.WateringDemand);
+        Assert.Equal("Comprobar la humedad", savedSpecies.WateringCriterion);
+        Assert.Equal(48, savedPlant.CalculatedWateringIntervalHours);
+        Assert.Equal("catalog", savedPlant.WateringSource);
         Assert.Equal(savedSpecies.Id, savedPlant.SpeciesId);
         Assert.NotNull(savedAiRun);
         Assert.Equal(savedPlant.Id, savedAiRun.PlantId);
