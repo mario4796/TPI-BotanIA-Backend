@@ -105,12 +105,13 @@ public sealed class PlantsControllerRecreationalFallbackTests
         StubImageAnalyzer imageAnalyzer,
         StubSpeciesIdentifier speciesIdentifier) =>
         new(
-            null!,
-            imageAnalyzer,
-            speciesIdentifier,
-            null!,
-            new StubImageNormalizer(),
-            NullLogger<PlantsController>.Instance);
+            plantService: null!,
+            plantImageAnalyzer: imageAnalyzer,
+            plantSpeciesIdentifier: speciesIdentifier,
+            speciesResolver: null!,
+            plantPhotoStorage: null!,
+            imageNormalizer: new StubImageNormalizer(),
+            logger: NullLogger<PlantsController>.Instance);
 
     private static Task<IActionResult> Analyze(PlantsController controller, string? suggestedName = null)
     {

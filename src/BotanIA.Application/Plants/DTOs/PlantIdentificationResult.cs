@@ -42,4 +42,7 @@ public sealed record PlantCareSheet
 
     [JsonPropertyName("criterioRiego")]
     public string? CriterioRiego { get; init; }
+
+    [JsonPropertyName("intervaloRiegoBaseHoras")]
+    public int? IntervaloRiegoBaseHoras { get; init; }
 }

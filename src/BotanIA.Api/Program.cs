@@ -49,6 +49,7 @@ try
     builder.Services.AddSingleton<IDeviceEventPublisher, DeviceEventPublisher>();
     builder.Services.AddOptions<MqttOptions>().Bind(builder.Configuration.GetSection(MqttOptions.SectionName))
         .Validate(o => o.OfflineAfterSeconds is >= 30 and <= 3600, "Mqtt:OfflineAfterSeconds debe estar entre 30 y 3600.")
+        .Validate(o => o.HistoryIntervalSeconds is >= 1 and <= 86400, "Mqtt:HistoryIntervalSeconds debe estar entre 1 y 86400.")
         .Validate(o => !o.Enabled || (!string.IsNullOrWhiteSpace(o.Host) && o.Port is >= 1 and <= 65535
             && !string.IsNullOrWhiteSpace(o.Username) && !string.IsNullOrWhiteSpace(o.Password)
             && !string.IsNullOrWhiteSpace(o.ClientId) && System.Text.RegularExpressions.Regex.IsMatch(o.TopicPrefix, "^[A-Za-z0-9_-]{1,32}$")),

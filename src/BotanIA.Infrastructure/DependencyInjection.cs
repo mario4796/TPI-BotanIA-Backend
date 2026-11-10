@@ -42,6 +42,7 @@ public static class DependencyInjection
                 .UseSnakeCaseNamingConvention());
         services.AddMemoryCache();
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<DeviceLiveTelemetry>();
         services.AddScoped<IDeviceStore, DeviceStore>();
         services.AddSingleton<IDeviceLighting, MqttDeviceLighting>();
         services.AddScoped<IDeviceService, DeviceService>();
@@ -99,6 +100,8 @@ public static class DependencyInjection
             client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
             client.Timeout = TimeSpan.FromSeconds(Math.Clamp(options.TimeoutSeconds, 1, 60));
         });
+
+        services.AddScoped<ISpeciesResolver, DatabaseSpeciesResolver>();
 
         services.AddScoped<IAiRunRepository, AiRunRepository>();
         services.AddScoped<IHealthAssessmentRepository, HealthAssessmentRepository>();

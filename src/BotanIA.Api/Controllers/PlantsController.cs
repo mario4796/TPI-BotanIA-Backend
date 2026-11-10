@@ -3,6 +3,7 @@ using System.Security.Claims;
 using System.Text.Json;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Plants.DTOs;
+using BotanIA.Application.Plants.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -16,6 +17,7 @@ public class PlantsController(
     IPlantService plantService,
     IPlantImageAnalyzer plantImageAnalyzer,
     IPlantSpeciesIdentifier plantSpeciesIdentifier,
+    ISpeciesResolver speciesResolver,
     IPlantPhotoStorage plantPhotoStorage,
     IPlantImageNormalizer imageNormalizer,
     ILogger<PlantsController> logger) : ControllerBase
@@ -49,6 +51,32 @@ public class PlantsController(
         var userId = GetCurrentUserId();
         var plants = await plantService.GetCatalogAsync(userId, cancellationToken, locationId);
         return Ok(plants);
+    }
+
+    [HttpGet("species/search")]
+    [ProducesResponseType<IReadOnlyList<SpeciesSuggestionDto>>(StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<SpeciesSuggestionDto>>> SearchSpecies(
+        [FromQuery] string? q,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(q))
+        {
+            return Ok(Array.Empty<SpeciesSuggestionDto>());
+        }
+
+        try
+        {
+            var suggestions = await speciesResolver.SearchAsync(q, cancellationToken);
+            return Ok(suggestions);
+        }
+        catch (HttpRequestException exception)
+        {
+            logger.LogWarning(exception, "No se pudo consultar el catálogo externo de especies.");
+            return Problem(
+                statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "No se pudo consultar el catálogo de especies.",
+                detail: "Revisá el nombre ingresado o intentá nuevamente en unos segundos.");
+        }
     }
 
     /// <summary>Quita una planta del catálogo conservando su historial archivado.</summary>
