@@ -12,6 +12,7 @@ public sealed class UserProfileDto
     public string? AvatarUrl { get; init; }
     public string TemperatureUnit { get; init; } = "celsius";
     public string PlanTier { get; init; } = "freemium";
+    public string Role { get; init; } = "user";
     public string TimeZone { get; init; } = "America/Argentina/Buenos_Aires";
     public bool TelegramLinked { get; init; }
     public string? LocationName { get; init; }

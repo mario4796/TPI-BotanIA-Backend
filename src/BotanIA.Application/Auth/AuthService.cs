@@ -28,7 +28,7 @@ public class AuthService : IAuthService
     {
         var user = await _userRepository.GetByEmailAsync(request.Email, cancellationToken);
 
-        if (user == null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        if (user == null || user.DisabledAt is not null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
         {
             return null;
         }
@@ -107,6 +107,7 @@ public class AuthService : IAuthService
         AvatarUrl = user.AvatarUrl,
         TemperatureUnit = user.TemperatureUnit,
         PlanTier = user.PlanTier,
+        Role = user.Role,
         TimeZone = user.TimeZone
     };
 }

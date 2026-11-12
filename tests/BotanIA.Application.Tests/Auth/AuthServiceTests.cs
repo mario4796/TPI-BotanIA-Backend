@@ -63,10 +63,34 @@ public sealed class AuthServiceTests
     }
 
     [Fact]
+    public async Task queAlHacerLoginConCuentaSuspendidaRetorneNull()
+    {
+        var request = new LoginRequestDto { Email = "suspendido@botania.com", Password = "PasswordCorrecta123" };
+        var user = CrearUsuarioDePrueba(request.Email, request.Password);
+        user.DisabledAt = DateTimeOffset.UtcNow;
+
+        var userRepositoryMock = new Mock<IAppUserRepository>(MockBehavior.Strict);
+        userRepositoryMock
+            .Setup(repository => repository.GetByEmailAsync(
+                request.Email,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(user);
+
+        var jwtGeneratorMock = new Mock<IJwtGenerator>(MockBehavior.Strict);
+        var service = new AuthService(userRepositoryMock.Object, jwtGeneratorMock.Object);
+
+        var result = await service.LoginAsync(request);
+
+        Assert.Null(result);
+        jwtGeneratorMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task queAlHacerLoginConCredencialesCorrectasRetorneElTokenYUsuario()
     {
         var request = new LoginRequestDto { Email = "test@botania.com", Password = "PasswordCorrecta123" };
         var user = CrearUsuarioDePrueba(request.Email, request.Password);
+        user.Role = "Admin";
         var tokenEsperado = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.SuperTokenFalso";
 
         var userRepositoryMock = new Mock<IAppUserRepository>(MockBehavior.Strict);
@@ -95,6 +119,7 @@ public sealed class AuthServiceTests
         Assert.Equal(tokenEsperado, result.Token);
         Assert.Equal(user.Id, result.User.Id);
         Assert.Equal(user.Email, result.User.Email);
+        Assert.Equal("Admin", result.User.Role);
 
         userRepositoryMock.Verify(repository => repository.GetByEmailAsync(
             request.Email,

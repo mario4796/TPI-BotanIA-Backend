@@ -140,6 +140,7 @@ public class UserService : IUserService
             AvatarUrl = user.AvatarUrl,
             TemperatureUnit = string.IsNullOrWhiteSpace(user.TemperatureUnit) ? "celsius" : user.TemperatureUnit,
             PlanTier = user.PlanTier,
+            Role = user.Role,
             TimeZone = user.TimeZone,
             TelegramLinked = user.TelegramChatId.HasValue,
             LocationName = location?.Name,
