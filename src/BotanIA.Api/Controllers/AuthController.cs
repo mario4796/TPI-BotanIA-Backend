@@ -2,6 +2,7 @@ using BotanIA.Application.Auth;
 using BotanIA.Application.Auth.DTOs;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 using System;
 
 namespace BotanIA.Api.Controllers;
@@ -21,10 +22,12 @@ public class AuthController : ControllerBase
     }
 
     /// <summary>Inicia sesión y guarda el JWT en una cookie HttpOnly.</summary>
+    [EnableRateLimiting("login")]
     [HttpPost("login")]
     [ProducesResponseType<AuthSessionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Login(LoginRequestDto request, CancellationToken cancellationToken)
     {
         var response = await _authService.LoginAsync(request, cancellationToken);
