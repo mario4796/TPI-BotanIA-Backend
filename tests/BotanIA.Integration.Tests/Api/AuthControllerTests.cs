@@ -62,7 +62,8 @@ public sealed class AuthControllerTests
         var response = await client.PostAsJsonAsync("/api/accounts/register", new RegisterRequestDto
         {
             Email = "nueva@botania.test",
-            Password = "secreta",
+            Password = "N7!vR2#kL9@p",
+            ConfirmPassword = "N7!vR2#kL9@p",
             DisplayName = "Nueva",
             ProvinceId = "02",
             LocalityId = "1"

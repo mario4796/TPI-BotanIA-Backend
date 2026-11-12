@@ -37,9 +37,45 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
     public DbSet<ApiUsageDaily> ApiUsageDailies { get; set; } = null!;
 
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductImage> ProductImages => Set<ProductImage>();
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(BotanIADbContext).Assembly);
+
+        modelBuilder.Entity<Product>(entity =>
+        {
+            entity.ToTable("products", "store");
+            entity.Property(p => p.Price).HasPrecision(10, 2);
+            entity.HasMany(p => p.Images)
+                  .WithOne()
+                  .HasForeignKey(i => i.ProductId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ProductImage>(entity =>
+        {
+            entity.ToTable("product_images", "store");
+        });
+
+        modelBuilder.Entity<Order>(entity =>
+        {
+            entity.ToTable("orders", "store");
+            entity.Property(o => o.TotalAmount).HasPrecision(10, 2);
+            entity.HasMany(o => o.Items)
+                  .WithOne()
+                  .HasForeignKey(i => i.OrderId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<OrderItem>(entity =>
+        {
+            entity.ToTable("order_items", "store");
+            entity.Property(i => i.UnitPrice).HasPrecision(10, 2);
+        });
 
         if (Database.ProviderName == "Microsoft.EntityFrameworkCore.InMemory")
         {

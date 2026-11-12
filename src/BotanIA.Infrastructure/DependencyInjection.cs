@@ -10,6 +10,8 @@ using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Nurseries;
 using BotanIA.Application.Plants;
 using BotanIA.Application.SensorReadings;
+using BotanIA.Application.Store;
+using BotanIA.Application.Store.Interfaces;
 using BotanIA.Application.Users;
 using BotanIA.Infrastructure.Authentication;
 using BotanIA.Infrastructure.Climate;
@@ -17,13 +19,15 @@ using BotanIA.Infrastructure.Devices;
 using BotanIA.Infrastructure.Geography;
 using BotanIA.Infrastructure.Notifications;
 using BotanIA.Infrastructure.Persistence;
-using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Infrastructure.Repositories;
+using BotanIA.Infrastructure.PlantAnalysis;
+using BotanIA.Infrastructure.Repositories.Store;
 using BotanIA.Infrastructure.Repositories.ApiUsage;
 using BotanIA.Infrastructure.Repositories.Interests;
 using BotanIA.Infrastructure.Repositories.Notifications;
 using BotanIA.Infrastructure.Repositories.Nurseries;
 using BotanIA.Infrastructure.Storage;
+using BotanIA.Infrastructure.Store;
 using BotanIA.Infrastructure.Workers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -50,6 +54,7 @@ public static class DependencyInjection
         services.AddScoped<IDeviceService, DeviceService>();
         services.AddHostedService<MqttDeviceWorker>();
         services.AddHostedService<DeviceConnectivityWorker>();
+        services.AddScoped<ICheckoutService, CheckoutService>();
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<BotanIADbContext>());
         services.AddScoped<IAppUserRepository, AppUserRepository>();
@@ -79,6 +84,9 @@ public static class DependencyInjection
         services.AddScoped<INurseryRepository, NurseryRepository>();
         services.AddHostedService<NotificationWorker>();
         services.AddScoped<IApiUsageRepository, ApiUsageRepository>();
+        services.AddScoped<IMercadoPagoGateway, MercadoPagoGateway>();
+        services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IOrderRepository, OrderRepository>();
 
         services.AddScoped<IJwtGenerator, JwtGenerator>();
 

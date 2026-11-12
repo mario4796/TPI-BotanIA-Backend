@@ -1,6 +1,8 @@
 using BotanIA.Application.Climate;
 using BotanIA.Application.Locations;
+using BotanIA.Application.ApiUsage;
 using BotanIA.Domain.Entities;
+using Moq;
 
 namespace BotanIA.Application.Tests;
 
@@ -27,7 +29,10 @@ public sealed class WeatherServiceTests_ImplementAI
             Period("2026-10-09T12:00:00Z", 19, 10, "Clear")
         };
         var provider = new FakeWeatherProvider(Snapshot(forecast));
-        var service = new WeatherService(new FakeLocationRepository(location), provider);
+        var service = new WeatherService(
+            new FakeLocationRepository(location),
+            provider,
+            UsageTracker());
 
         var result = await service.GetByLocationIdAsync(location.Id);
 
@@ -46,7 +51,8 @@ public sealed class WeatherServiceTests_ImplementAI
     {
         var service = new WeatherService(
             new FakeLocationRepository(null),
-            new FakeWeatherProvider(Snapshot([])));
+            new FakeWeatherProvider(Snapshot([])),
+            UsageTracker());
 
         await Assert.ThrowsAsync<WeatherLocationNotFoundException>(
             () => service.GetByLocationIdAsync(Guid.NewGuid()));
@@ -63,7 +69,8 @@ public sealed class WeatherServiceTests_ImplementAI
         };
         var service = new WeatherService(
             new FakeLocationRepository(location),
-            new FakeWeatherProvider(Snapshot([])));
+            new FakeWeatherProvider(Snapshot([])),
+            UsageTracker());
 
         await Assert.ThrowsAsync<WeatherLocationCoordinatesMissingException>(
             () => service.GetByLocationIdAsync(location.Id));
@@ -88,6 +95,17 @@ public sealed class WeatherServiceTests_ImplementAI
             condition,
             condition,
             "01d");
+
+    private static IApiUsageTracker UsageTracker()
+    {
+        var tracker = new Mock<IApiUsageTracker>(MockBehavior.Strict);
+        tracker
+            .Setup(item => item.RegisterUsageAsync(
+                "OpenWeather",
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        return tracker.Object;
+    }
 
     private static WeatherProviderSnapshot Snapshot(IReadOnlyList<ForecastPeriodDto> forecast) =>
         new(
