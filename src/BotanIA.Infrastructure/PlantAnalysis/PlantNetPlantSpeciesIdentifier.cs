@@ -1,16 +1,18 @@
-using System.Net;
-using System.Text.Json;
+using BotanIA.Application.ApiUsage;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Plants.DTOs;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using System.Net;
+using System.Text.Json;
 
 namespace BotanIA.Infrastructure.PlantAnalysis;
 
 public sealed class PlantNetPlantSpeciesIdentifier(
     HttpClient httpClient,
     IOptions<PlantNetOptions> options,
-    ILogger<PlantNetPlantSpeciesIdentifier> logger) : IPlantSpeciesIdentifier
+    ILogger<PlantNetPlantSpeciesIdentifier> logger,
+    IApiUsageTracker usageTracker) : IPlantSpeciesIdentifier
 {
     private readonly PlantNetOptions _options = options.Value;
 
@@ -52,6 +54,8 @@ public sealed class PlantNetPlantSpeciesIdentifier(
 
             throw new HttpRequestException(message, null, response.StatusCode);
         }
+
+        await usageTracker.RegisterUsageAsync("PlantNet", cancellationToken);
 
         using var responseJson = await JsonDocument.ParseAsync(
             await response.Content.ReadAsStreamAsync(cancellationToken),

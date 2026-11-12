@@ -1,27 +1,28 @@
+using BotanIA.Api.Controllers;
+using BotanIA.Api.Hubs;
+using BotanIA.Application.ApiUsage;
 using BotanIA.Application.Auth;
 using BotanIA.Application.Climate;
+using BotanIA.Application.Devices;
+using BotanIA.Application.Locations;
+using BotanIA.Application.Notifications;
+using BotanIA.Application.Notifications.Interfaces;
+using BotanIA.Application.Nurseries;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Users;
 using BotanIA.Infrastructure;
 using BotanIA.Infrastructure.Climate;
+using BotanIA.Infrastructure.Devices;
 using BotanIA.Infrastructure.Notifications;
 using BotanIA.Infrastructure.PlantAnalysis;
-using BotanIA.Application.Notifications;
-using BotanIA.Application.Notifications.Interfaces;
-using BotanIA.Application.Locations;
-using BotanIA.Application.Nurseries;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
-using System.Text;
-using System.Security.Claims;
-using System.Threading.RateLimiting;
-using BotanIA.Application.Devices;
-using BotanIA.Api.Hubs;
-using BotanIA.Infrastructure.Devices;
-using Microsoft.AspNetCore.SignalR;
-using BotanIA.Api.Controllers;
 using Serilog;
+using System.Security.Claims;
+using System.Text;
+using System.Threading.RateLimiting;
 
 // Keep startup logging local so concurrent test hosts do not share a global logger.
 using var startupLogger = new LoggerConfiguration()
@@ -95,10 +96,12 @@ try
     builder.Services.AddScoped<ILocationService, LocationService>();
     builder.Services.AddScoped<IPlantCompatibilityService, PlantCompatibilityService>();
     builder.Services.AddScoped<INurseriesService, NurseriesService>();
+    builder.Services.AddScoped<IApiUsageTracker, ApiUsageTracker>();
 
     builder.Services.Configure<VapidOptions>(builder.Configuration.GetSection(VapidOptions.SectionName));
     builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
     builder.Services.Configure<PlantNetOptions>(builder.Configuration.GetSection(PlantNetOptions.SectionName));
+    builder.Services.Configure<ApiLimitsOptions>(builder.Configuration.GetSection(ApiLimitsOptions.SectionName));
 
     var jwtSettings = builder.Configuration.GetSection("JwtSettings");
     var secretKey = jwtSettings["SecretKey"] ?? throw new InvalidOperationException("Missing JWT SecretKey configuration.");
