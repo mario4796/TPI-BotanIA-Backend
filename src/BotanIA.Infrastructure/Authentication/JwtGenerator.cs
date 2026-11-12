@@ -1,4 +1,4 @@
-﻿using BotanIA.Application.Auth;
+using BotanIA.Application.Auth;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using System;
@@ -17,7 +17,7 @@ namespace BotanIA.Infrastructure.Authentication
             _configuration = configuration;
         }
 
-        public string GenerateToken(Guid userId, string email, string planTier)
+        public string GenerateToken(Guid userId, string email, string planTier, string role = "user")
         {
             var jwtSettings = _configuration.GetSection("JwtSettings");
             var secretKey = jwtSettings["SecretKey"] ?? throw new InvalidOperationException("Missing JWT SecretKey configuration.");
@@ -26,6 +26,7 @@ namespace BotanIA.Infrastructure.Authentication
             {
                 new Claim(JwtRegisteredClaimNames.Sub, userId.ToString()),
                 new Claim(JwtRegisteredClaimNames.Email, email),
+                new Claim(ClaimTypes.Role, role),
                 new Claim("plan_tier", planTier), // <-- El claim que pidieron tus compañeros
                 new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
             };

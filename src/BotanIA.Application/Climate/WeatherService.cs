@@ -1,3 +1,4 @@
+using BotanIA.Application.ApiUsage;
 using BotanIA.Application.Locations;
 
 namespace BotanIA.Application.Climate;
@@ -6,11 +7,13 @@ public sealed class WeatherService : IWeatherService
 {
     private readonly ILocationRepository _locations;
     private readonly IWeatherProvider _weatherProvider;
+    private readonly IApiUsageTracker _apiUsageTracker;
 
-    public WeatherService(ILocationRepository locations, IWeatherProvider weatherProvider)
+    public WeatherService(ILocationRepository locations, IWeatherProvider weatherProvider, IApiUsageTracker apiUsageTracker)
     {
         _locations = locations;
         _weatherProvider = weatherProvider;
+        _apiUsageTracker = apiUsageTracker;
     }
 
     public async Task<WeatherDto> GetByLocationIdAsync(
@@ -35,6 +38,8 @@ public sealed class WeatherService : IWeatherService
             location.Latitude,
             location.Longitude,
             cancellationToken);
+
+        await _apiUsageTracker.RegisterUsageAsync("OpenWeather", cancellationToken);
 
         var daily = BuildDailyForecast(snapshot.Forecast, location.TimeZone);
 
