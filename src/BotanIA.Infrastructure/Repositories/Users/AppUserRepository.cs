@@ -1,7 +1,10 @@
+using BotanIA.Application.Admin;
 using BotanIA.Application.Users;
 using BotanIA.Domain.Entities;
 using BotanIA.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using System.Data;
 
 namespace BotanIA.Infrastructure.Repositories.Users;
 
@@ -19,6 +22,58 @@ public sealed class AppUserRepository : IAppUserRepository
 
     public Task<bool> ExistsByEmailAsync(string email, CancellationToken cancellationToken = default)
         => _db.Users.AnyAsync(x => x.Email == email, cancellationToken);
+
+    public async Task<IReadOnlyList<AppUser>> GetAllAsync(CancellationToken cancellationToken = default)
+        => await _db.Users
+            .AsNoTracking()
+            .OrderByDescending(x => x.CreatedAt)
+            .ToListAsync(cancellationToken);
+
+    public async Task<AdminAccountStatusResult> SetEnabledAsync(
+        Guid userId,
+        bool enabled,
+        CancellationToken cancellationToken = default)
+    {
+        await using var transaction = await _db.Database.BeginTransactionAsync(
+            IsolationLevel.Serializable,
+            cancellationToken);
+
+        try
+        {
+            var user = await _db.Users.SingleOrDefaultAsync(x => x.Id == userId, cancellationToken);
+            if (user is null)
+            {
+                return AdminAccountStatusResult.NotFound;
+            }
+
+            if (enabled == (user.DisabledAt is null))
+            {
+                await transaction.CommitAsync(cancellationToken);
+                return AdminAccountStatusResult.Updated;
+            }
+
+            if (!enabled && string.Equals(user.Role, "Admin", StringComparison.OrdinalIgnoreCase))
+            {
+                var enabledAdminCount = await _db.Users.CountAsync(
+                    x => x.Role.ToLower() == "admin" && x.DisabledAt == null,
+                    cancellationToken);
+                if (enabledAdminCount <= 1)
+                {
+                    return AdminAccountStatusResult.CannotDisableLastAdmin;
+                }
+            }
+
+            user.DisabledAt = enabled ? null : DateTimeOffset.UtcNow;
+            user.UpdatedAt = DateTimeOffset.UtcNow;
+            await _db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return AdminAccountStatusResult.Updated;
+        }
+        catch (PostgresException exception) when (exception.SqlState == PostgresErrorCodes.SerializationFailure)
+        {
+            return AdminAccountStatusResult.ConcurrentUpdate;
+        }
+    }
 
     public async Task AddAsync(AppUser user, CancellationToken cancellationToken = default)
         => await _db.Users.AddAsync(user, cancellationToken);

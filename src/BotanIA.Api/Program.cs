@@ -1,5 +1,7 @@
 using BotanIA.Api.Controllers;
 using BotanIA.Api.Hubs;
+using BotanIA.Application.Admin;
+using BotanIA.Application.Admin.Interfaces;
 using BotanIA.Application.ApiUsage;
 using BotanIA.Application.Auth;
 using BotanIA.Application.Climate;
@@ -14,12 +16,15 @@ using BotanIA.Infrastructure;
 using BotanIA.Infrastructure.Climate;
 using BotanIA.Infrastructure.Devices;
 using BotanIA.Infrastructure.Notifications;
+using BotanIA.Infrastructure.Persistence;
 using BotanIA.Infrastructure.PlantAnalysis;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using Serilog;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -89,6 +94,7 @@ try
     builder.Services.AddScoped<IWeatherService, WeatherService>();
 
     builder.Services.AddScoped<IAuthService, AuthService>();
+    builder.Services.AddScoped<IAdminService, AdminService>();
     builder.Services.AddScoped<IUserService, UserService>();
     builder.Services.AddScoped<IPlantClimateImpactService, PlantClimateImpactService>();
     builder.Services.AddScoped<IPlantService, PlantService>();
@@ -120,6 +126,27 @@ try
                     }
 
                     return Task.CompletedTask;
+                },
+                OnTokenValidated = async context =>
+                {
+                    var userIdValue = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier)
+                                      ?? context.Principal?.FindFirstValue(JwtRegisteredClaimNames.Sub)
+                                      ?? context.Principal?.FindFirstValue("sub");
+                    if (!Guid.TryParse(userIdValue, out var userId))
+                    {
+                        context.Fail("El token no contiene un identificador de usuario válido.");
+                        return;
+                    }
+
+                    var db = context.HttpContext.RequestServices.GetRequiredService<BotanIADbContext>();
+                    var accountIsEnabled = await db.Users
+                        .AsNoTracking()
+                        .AnyAsync(user => user.Id == userId && user.DisabledAt == null,
+                            context.HttpContext.RequestAborted);
+                    if (!accountIsEnabled)
+                    {
+                        context.Fail("La cuenta está suspendida o ya no existe.");
+                    }
                 }
             };
             options.TokenValidationParameters = new TokenValidationParameters
