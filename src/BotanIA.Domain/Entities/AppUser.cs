@@ -6,6 +6,7 @@ public class AppUser
     public string Email { get; set; } = null!;
     public string PasswordHash { get; set; } = null!;
     public string DisplayName { get; set; } = null!;
+    public string Role { get; set; } = "user";
     public string? Phone { get; set; }
     public DateOnly? BirthDate { get; set; }
     public string? AvatarUrl { get; set; }

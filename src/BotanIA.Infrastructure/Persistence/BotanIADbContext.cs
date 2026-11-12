@@ -35,6 +35,7 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     public DbSet<Nursery> Nurseries => Set<Nursery>();
     public DbSet<NurseryReview> NurseryReviews => Set<NurseryReview>();
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
+    public DbSet<ApiUsageDaily> ApiUsageDailies { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

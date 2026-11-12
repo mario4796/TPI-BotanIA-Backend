@@ -1,4 +1,4 @@
-﻿using BotanIA.Application.Auth;
+using BotanIA.Application.Auth;
 using BotanIA.Application.Auth.DTOs;
 using BotanIA.Application.Users;
 using BotanIA.Application.Locations;
@@ -81,7 +81,8 @@ public sealed class AuthServiceTests
             .Setup(generator => generator.GenerateToken(
                 user.Id,
                 user.Email,
-                user.PlanTier))
+                user.PlanTier,
+                user.Role))
             .Returns(tokenEsperado);
 
         var service = new AuthService(
@@ -101,7 +102,8 @@ public sealed class AuthServiceTests
         jwtGeneratorMock.Verify(generator => generator.GenerateToken(
             user.Id,
             user.Email,
-            user.PlanTier), Times.Once);
+            user.PlanTier,
+            user.Role), Times.Once);
     }
 
     [Fact]
@@ -175,7 +177,8 @@ public sealed class AuthServiceTests
             .Setup(generator => generator.GenerateToken(
                 It.IsAny<Guid>(),
                 request.Email,
-                "freemium"))
+                "freemium",
+                "user"))
             .Returns(tokenEsperado);
 
         var locationRepositoryMock = new Mock<ILocationRepository>(MockBehavior.Strict);
@@ -225,7 +228,8 @@ public sealed class AuthServiceTests
         jwtGeneratorMock.Verify(generator => generator.GenerateToken(
             It.IsAny<Guid>(),
             request.Email,
-            "freemium"), Times.Once);
+            "freemium",
+            "user"), Times.Once);
     }
 
     private static AppUser CrearUsuarioDePrueba(string email, string passwordPlana) =>

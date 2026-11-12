@@ -1,3 +1,4 @@
+using BotanIA.Application.ApiUsage.Interfaces;
 using BotanIA.Application.Auth;
 using BotanIA.Application.Climate;
 using BotanIA.Application.Devices;
@@ -6,23 +7,24 @@ using BotanIA.Application.Interests;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
 using BotanIA.Application.Notifications.Interfaces;
+using BotanIA.Application.Nurseries;
 using BotanIA.Application.Plants;
 using BotanIA.Application.SensorReadings;
 using BotanIA.Application.Users;
-using BotanIA.Application.Nurseries;
 using BotanIA.Infrastructure.Authentication;
 using BotanIA.Infrastructure.Climate;
+using BotanIA.Infrastructure.Devices;
 using BotanIA.Infrastructure.Geography;
 using BotanIA.Infrastructure.Notifications;
 using BotanIA.Infrastructure.Persistence;
 using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Infrastructure.Repositories;
+using BotanIA.Infrastructure.Repositories.ApiUsage;
+using BotanIA.Infrastructure.Repositories.Interests;
 using BotanIA.Infrastructure.Repositories.Notifications;
+using BotanIA.Infrastructure.Repositories.Nurseries;
 using BotanIA.Infrastructure.Storage;
 using BotanIA.Infrastructure.Workers;
-using BotanIA.Infrastructure.Repositories.Nurseries;
-using BotanIA.Infrastructure.Devices;
-using BotanIA.Infrastructure.Repositories.Interests;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -76,6 +78,7 @@ public static class DependencyInjection
         services.AddScoped<IPushNotificationService, WebPushNotificationService>();
         services.AddScoped<INurseryRepository, NurseryRepository>();
         services.AddHostedService<NotificationWorker>();
+        services.AddScoped<IApiUsageRepository, ApiUsageRepository>();
 
         services.AddScoped<IJwtGenerator, JwtGenerator>();
 
