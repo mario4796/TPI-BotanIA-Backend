@@ -9,6 +9,7 @@ using BotanIA.Application.Locations;
 using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Nurseries;
 using BotanIA.Application.Plants;
+using BotanIA.Application.Products;
 using BotanIA.Application.SensorReadings;
 using BotanIA.Application.Store;
 using BotanIA.Application.Store.Interfaces;
@@ -86,6 +87,7 @@ public static class DependencyInjection
         services.AddScoped<IApiUsageRepository, ApiUsageRepository>();
         services.AddScoped<IMercadoPagoGateway, MercadoPagoGateway>();
         services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IProductService, ProductService>();
         services.AddScoped<IOrderRepository, OrderRepository>();
 
         services.AddScoped<IJwtGenerator, JwtGenerator>();
