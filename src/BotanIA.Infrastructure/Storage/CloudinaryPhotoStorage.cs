@@ -2,25 +2,34 @@
 using CloudinaryDotNet;
 using CloudinaryDotNet.Actions;
 using Microsoft.Extensions.Configuration;
-using Npgsql.BackendMessages;
-using System.Security.Principal;
 using System.Text.RegularExpressions;
 
 namespace BotanIA.Infrastructure.Storage;
 
-public class CloudinaryPhotoStorage : IPlantPhotoStorage
+public sealed class CloudinaryPhotoStorage : IPlantPhotoStorage
 {
     private readonly Cloudinary _cloudinary;
 
     // HttpClient estático para evitar agotar los sockets (Best practice en .NET)
-    private static readonly HttpClient _httpClient = new HttpClient();
+    private static readonly HttpClient HttpClient = new();
 
     public CloudinaryPhotoStorage(IConfiguration config)
     {
+        var cloudName = config["Cloudinary:CloudName"];
+        var apiKey = config["Cloudinary:ApiKey"];
+        var apiSecret = config["Cloudinary:ApiSecret"];
+        if (string.IsNullOrWhiteSpace(cloudName)
+            || string.IsNullOrWhiteSpace(apiKey)
+            || string.IsNullOrWhiteSpace(apiSecret))
+        {
+            throw new InvalidOperationException(
+                "Falta configurar Cloudinary:CloudName, Cloudinary:ApiKey o Cloudinary:ApiSecret.");
+        }
+
         var account = new Account(
-            config["Cloudinary:CloudName"],
-            config["Cloudinary:ApiKey"],
-            config["Cloudinary:ApiSecret"]
+            cloudName,
+            apiKey,
+            apiSecret
         );
         _cloudinary = new Cloudinary(account);
     }
@@ -49,24 +58,18 @@ public class CloudinaryPhotoStorage : IPlantPhotoStorage
 
     public async Task<Stream> OpenReadAsync(string storageKey, CancellationToken cancellationToken = default)
     {
-
-        // este if es provisorio, por si tenemos plantas cargadas con imagenes en el backend , sin este if tira excepcion xq no esta en cloudinary la imagen 
-        if (!storageKey.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+        var normalizedStorageKey = storageKey?.Trim();
+        if (!Uri.TryCreate(normalizedStorageKey, UriKind.Absolute, out var imageUri)
+            || imageUri.Scheme is not ("http" or "https"))
         {
-            // ACÁ HAY DOS OPCIONES:
-
-            // Opción A: Si todos tienen en su compu una imagen por defecto, podemos devolver un MemoryStream vacío
-            // para que no pinche, o intentar leer un archivo de los assets de la API.
-             return new MemoryStream(); 
-
-            // Opción B (Mejor): Tiramos un FileNotFoundException controlado para que tu Controlador 
-            // (el catch de GetPhoto) lo ataje elegantemente y devuelva un 404, 
-            // haciendo que Angular cargue la imagen por defecto del frontend.
-            //throw new FileNotFoundException($"La imagen vieja no está en Cloudinary: {storageKey}");
+            throw new FileNotFoundException(
+                $"La imagen '{storageKey}' no tiene una URL absoluta válida de Cloudinary.");
         }
-        // En nuestra arquitectura, storageKey es la URL de Cloudinary.
-        // Descargamos la imagen a la memoria RAM.
-        var response = await _httpClient.GetAsync(storageKey, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+
+        using var response = await HttpClient.GetAsync(
+            imageUri,
+            HttpCompletionOption.ResponseHeadersRead,
+            cancellationToken);
 
         if (!response.IsSuccessStatusCode)
         {
@@ -83,7 +86,6 @@ public class CloudinaryPhotoStorage : IPlantPhotoStorage
     public async Task DeleteAsync(string storageKey, CancellationToken cancellationToken = default)
     {
 
-        // Si no es una URL de internet, ignoramos el borrado en Cloudinary PROVISORIO EL IF
         if (!storageKey.StartsWith("http", StringComparison.OrdinalIgnoreCase))
         {
             return;
