@@ -33,7 +33,7 @@ public class AuthService : IAuthService
             return null;
         }
 
-        string tokenReal = _jwtGenerator.GenerateToken(user.Id, user.Email, user.PlanTier);
+        string tokenReal = _jwtGenerator.GenerateToken(user.Id, user.Email, user.PlanTier, user.Role);
 
         return new AuthResponseDto
         {
@@ -88,7 +88,7 @@ public class AuthService : IAuthService
             cancellationToken);
         await _userRepository.SaveChangesAsync(cancellationToken);
 
-        string tokenReal = _jwtGenerator.GenerateToken(newUser.Id, newUser.Email, newUser.PlanTier);
+        string tokenReal = _jwtGenerator.GenerateToken(newUser.Id, newUser.Email, newUser.PlanTier, newUser.Role);
 
         return new AuthResponseDto
         {

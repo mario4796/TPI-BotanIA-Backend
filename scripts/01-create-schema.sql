@@ -1,4 +1,4 @@
-﻿-- BotanIA MVP2 - Creación del esquema PostgreSQL unificado y completo
+-- BotanIA MVP2 - Creación del esquema PostgreSQL unificado y completo
 -- Ejecutar sobre una base vacía.
 
 BEGIN;
@@ -22,6 +22,7 @@ CREATE TABLE accounts.app_user (
     avatar_url text,
     temperature_unit text NOT NULL DEFAULT 'celsius',
     plan_tier text NOT NULL DEFAULT 'freemium',
+    role text NOT NULL DEFAULT 'user',
     time_zone text NOT NULL DEFAULT 'America/Argentina/Buenos_Aires',
     telegram_chat_id bigint,
     telegram_link_code text,
@@ -703,6 +704,14 @@ CREATE UNIQUE INDEX ux_notification_active_weather_forecast
     WHERE source_type = 'weather'
       AND expected_at IS NOT NULL
       AND resolved_at IS NULL;
+
+CREATE TABLE guidance.api_usage_dailies (
+    id UUID PRIMARY KEY,
+    api_name VARCHAR(100) NOT NULL,
+    date DATE NOT NULL,
+    request_count INTEGER NOT NULL DEFAULT 0,
+    CONSTRAINT uq_api_usage_dailies_api_name_date UNIQUE (api_name, date)
+);
 
 -- ============================================================================
 -- COMENTARIOS DE DOMINIO Y REGLAS DE NEGOCIO
