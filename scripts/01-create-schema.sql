@@ -8,6 +8,7 @@ CREATE SCHEMA IF NOT EXISTS garden;
 CREATE SCHEMA IF NOT EXISTS iot;
 CREATE SCHEMA IF NOT EXISTS guidance;
 CREATE SCHEMA IF NOT EXISTS inbox;
+CREATE SCHEMA IF NOT EXISTS store;
 
 -- ============================================================================
 -- 1. ACCOUNTS (Usuarios y autenticación)
@@ -326,7 +327,7 @@ SET species_a_id = EXCLUDED.species_a_id,
     reason = EXCLUDED.reason;
 
 -- ============================================================================
--- 3. IOT (Dispositivos, sensores, lecturas y comandos)
+-- 3. INTERESTS (Lista de intereses)
 -- ============================================================================
 CREATE TABLE garden.interest_item (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -364,6 +365,72 @@ CREATE UNIQUE INDEX ux_interest_item_owner_plant
         lower(coalesce(scientific_name, ''))
     );
 
+-- ============================================================================
+-- 4. STORE (Productos, pedidos y pagos)
+-- ============================================================================
+CREATE TABLE store.products (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    title varchar(255) NOT NULL,
+    description text,
+    stock integer NOT NULL DEFAULT 0 CHECK (stock >= 0),
+    price decimal(10, 2) NOT NULL CHECK (price >= 0),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE store.product_images (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    product_id uuid NOT NULL
+        REFERENCES store.products(id)
+        ON DELETE CASCADE,
+    image_url varchar(500) NOT NULL,
+    is_main boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX ux_product_images_main
+    ON store.product_images(product_id)
+    WHERE is_main = true;
+
+CREATE TABLE store.orders (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL
+        REFERENCES accounts.app_user(id)
+        ON DELETE RESTRICT,
+    total_amount decimal(10, 2) NOT NULL CHECK (total_amount >= 0),
+    status varchar(50) NOT NULL DEFAULT 'pending',
+    mp_payment_id varchar(100),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_order_status
+        CHECK (status IN ('pending', 'approved', 'rejected', 'shipped'))
+);
+
+CREATE INDEX ix_orders_user_created
+    ON store.orders(user_id, created_at DESC);
+
+CREATE INDEX ix_orders_status
+    ON store.orders(status);
+
+CREATE TABLE store.order_items (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    order_id uuid NOT NULL
+        REFERENCES store.orders(id)
+        ON DELETE CASCADE,
+    product_id uuid NOT NULL
+        REFERENCES store.products(id)
+        ON DELETE RESTRICT,
+    quantity integer NOT NULL CHECK (quantity > 0),
+    unit_price decimal(10, 2) NOT NULL CHECK (unit_price >= 0)
+);
+
+CREATE INDEX ix_order_items_order
+    ON store.order_items(order_id);
+
+CREATE INDEX ix_order_items_product
+    ON store.order_items(product_id);
+
+-- ============================================================================
+-- 5. IOT (Dispositivos, sensores, lecturas y comandos)
+-- ============================================================================
 CREATE TABLE iot.device (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     owner_user_id uuid NOT NULL REFERENCES accounts.app_user(id),
@@ -553,7 +620,7 @@ CREATE INDEX ix_task_plant_status_due
     ON garden.task(plant_id, status, due_at);
 
 -- ============================================================================
--- 4. GUIDANCE (IA, evaluaciones de salud y recomendaciones)
+-- 6. GUIDANCE (IA, evaluaciones de salud y recomendaciones)
 -- ============================================================================
 CREATE TABLE guidance.ai_run (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -632,7 +699,7 @@ CREATE INDEX ix_recommendation_plant_status_time
     ON guidance.recommendation(plant_id, status, created_at DESC);
 
 -- ============================================================================
--- 5. INBOX (Centro de notificaciones, Web Push y entrega Telegram/Push)
+-- 7. INBOX (Centro de notificaciones, Web Push y entrega Telegram/Push)
 -- ============================================================================
 CREATE TABLE inbox.push_subscription (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

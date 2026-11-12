@@ -1,5 +1,6 @@
 using BotanIA.Application.Climate;
 using BotanIA.Application.Locations;
+using BotanIA.Application.ApiUsage;
 using BotanIA.Domain.Entities;
 using Moq;
 
@@ -44,7 +45,8 @@ public sealed class WeatherServiceTests
             .ReturnsAsync(snapshot);
         var service = new WeatherService(
             locationRepositoryMock.Object,
-            weatherProviderMock.Object);
+            weatherProviderMock.Object,
+            UsageTracker());
 
         // When
         var result = await service.GetByLocationIdAsync(location.Id);
@@ -80,7 +82,8 @@ public sealed class WeatherServiceTests
         var weatherProviderMock = new Mock<IWeatherProvider>(MockBehavior.Strict);
         var service = new WeatherService(
             locationRepositoryMock.Object,
-            weatherProviderMock.Object);
+            weatherProviderMock.Object,
+            UsageTracker());
 
         // When
         var exception = await Record.ExceptionAsync(
@@ -113,7 +116,8 @@ public sealed class WeatherServiceTests
         var weatherProviderMock = new Mock<IWeatherProvider>(MockBehavior.Strict);
         var service = new WeatherService(
             locationRepositoryMock.Object,
-            weatherProviderMock.Object);
+            weatherProviderMock.Object,
+            UsageTracker());
 
         // When
         var exception = await Record.ExceptionAsync(
@@ -167,5 +171,16 @@ public sealed class WeatherServiceTests
             forecast,
             DateTimeOffset.Parse("2026-10-08T12:00:00Z"),
             "OpenWeather");
+
+    private static IApiUsageTracker UsageTracker()
+    {
+        var tracker = new Mock<IApiUsageTracker>(MockBehavior.Strict);
+        tracker
+            .Setup(item => item.RegisterUsageAsync(
+                "OpenWeather",
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        return tracker.Object;
+    }
 
 }
