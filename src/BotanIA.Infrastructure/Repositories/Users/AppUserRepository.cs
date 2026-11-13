@@ -23,6 +23,11 @@ public sealed class AppUserRepository : IAppUserRepository
     public Task<bool> ExistsByEmailAsync(string email, CancellationToken cancellationToken = default)
         => _db.Users.AnyAsync(x => x.Email == email, cancellationToken);
 
+    public Task<bool> IsEnabledAsync(Guid id, CancellationToken cancellationToken = default)
+        => _db.Users
+            .AsNoTracking()
+            .AnyAsync(x => x.Id == id && x.DisabledAt == null, cancellationToken);
+
     public async Task<IReadOnlyList<AppUser>> GetAllAsync(CancellationToken cancellationToken = default)
         => await _db.Users
             .AsNoTracking()

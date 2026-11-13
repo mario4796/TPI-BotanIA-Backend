@@ -17,10 +17,8 @@ using BotanIA.Infrastructure;
 using BotanIA.Infrastructure.Climate;
 using BotanIA.Infrastructure.Devices;
 using BotanIA.Infrastructure.Notifications;
-using BotanIA.Infrastructure.Persistence;
 using BotanIA.Infrastructure.PlantAnalysis;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -142,17 +140,16 @@ try
                     var userIdValue = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier)
                                       ?? context.Principal?.FindFirstValue(JwtRegisteredClaimNames.Sub)
                                       ?? context.Principal?.FindFirstValue("sub");
-                    if (!Guid.TryParse(userIdValue, out var userId))
+                    if (!Guid.TryParse(userIdValue, out var userId) || userId == Guid.Empty)
                     {
                         context.Fail("El token no contiene un identificador de usuario válido.");
                         return;
                     }
 
-                    var db = context.HttpContext.RequestServices.GetRequiredService<BotanIADbContext>();
-                    var accountIsEnabled = await db.Users
-                        .AsNoTracking()
-                        .AnyAsync(user => user.Id == userId && user.DisabledAt == null,
-                            context.HttpContext.RequestAborted);
+                    var users = context.HttpContext.RequestServices.GetRequiredService<IAppUserRepository>();
+                    var accountIsEnabled = await users.IsEnabledAsync(
+                        userId,
+                        context.HttpContext.RequestAborted);
                     if (!accountIsEnabled)
                     {
                         context.Fail("La cuenta está suspendida o ya no existe.");
