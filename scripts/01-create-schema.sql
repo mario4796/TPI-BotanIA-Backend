@@ -25,8 +25,10 @@ CREATE TABLE accounts.app_user (
     role text NOT NULL DEFAULT 'user',
     time_zone text NOT NULL DEFAULT 'America/Argentina/Buenos_Aires',
     telegram_chat_id bigint,
+    telegram_username text,
     telegram_link_code text,
     telegram_link_expires_at timestamptz,
+    telegram_linked_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     disabled_at timestamptz,
@@ -325,9 +327,6 @@ SET species_a_id = EXCLUDED.species_a_id,
     relationship_type = EXCLUDED.relationship_type,
     reason = EXCLUDED.reason;
 
--- ============================================================================
--- 3. IOT (Dispositivos, sensores, lecturas y comandos)
--- ============================================================================
 CREATE TABLE garden.interest_item (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     owner_user_id uuid NOT NULL
@@ -364,6 +363,9 @@ CREATE UNIQUE INDEX ux_interest_item_owner_plant
         lower(coalesce(scientific_name, ''))
     );
 
+-- ============================================================================
+-- 3. IOT (Dispositivos, sensores, lecturas y comandos)
+-- ============================================================================
 CREATE TABLE iot.device (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     owner_user_id uuid NOT NULL REFERENCES accounts.app_user(id),
@@ -375,6 +377,8 @@ CREATE TABLE iot.device (
     firmware_version text,
     status text NOT NULL DEFAULT 'provisioning',
     last_seen_at timestamptz,
+    current_boot_id uuid,
+    last_telemetry_observed_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     retired_at timestamptz,
@@ -397,6 +401,30 @@ CREATE UNIQUE INDEX ux_device_external_id ON iot.device(external_id);
 CREATE INDEX ix_device_owner ON iot.device(owner_user_id);
 CREATE INDEX ix_device_location ON iot.device(location_id);
 CREATE INDEX ix_device_location_area ON iot.device(location_area_id);
+CREATE INDEX ix_device_online_last_seen ON iot.device(last_seen_at)
+    WHERE retired_at IS NULL AND status = 'online';
+
+CREATE TABLE iot.device_pairing (
+    id uuid CONSTRAINT pk_device_pairing PRIMARY KEY,
+    external_id text NOT NULL,
+    code_hash text NOT NULL,
+    created_at timestamptz NOT NULL,
+    expires_at timestamptz,
+    revoked_at timestamptz,
+    consumed_at timestamptz,
+    CONSTRAINT ck_pairing_dates CHECK (
+        (expires_at IS NULL OR expires_at > created_at)
+        AND (consumed_at IS NULL OR consumed_at >= created_at)
+        AND (revoked_at IS NULL OR revoked_at >= created_at)
+    ),
+    CONSTRAINT ck_pairing_hash CHECK (code_hash ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT ck_pairing_external_id CHECK (external_id ~ '^[A-Za-z0-9_-]{1,64}$')
+);
+
+CREATE UNIQUE INDEX ux_pairing_hash ON iot.device_pairing(code_hash);
+CREATE INDEX ix_pairing_expiration ON iot.device_pairing(expires_at);
+CREATE UNIQUE INDEX ux_device_activation_pending ON iot.device_pairing(external_id)
+    WHERE consumed_at IS NULL AND revoked_at IS NULL;
 
 CREATE TABLE iot.device_plant_assignment (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -431,9 +459,25 @@ CREATE TABLE iot.device_sensor (
     CONSTRAINT ux_device_sensor_key UNIQUE (device_id, sensor_key)
 );
 
+CREATE TABLE iot.device_telemetry_message (
+    id bigint GENERATED ALWAYS AS IDENTITY CONSTRAINT pk_device_telemetry_message PRIMARY KEY,
+    device_id uuid NOT NULL CONSTRAINT fk_device_telemetry_message_device_device_id REFERENCES iot.device(id) ON DELETE RESTRICT,
+    boot_id uuid NOT NULL,
+    sequence bigint NOT NULL,
+    observed_at timestamptz NOT NULL,
+    received_at timestamptz NOT NULL,
+    rssi integer,
+    CONSTRAINT ck_telemetry_sequence CHECK (sequence >= 0),
+    CONSTRAINT ck_telemetry_rssi CHECK (rssi IS NULL OR rssi BETWEEN -127 AND 0)
+);
+
+CREATE UNIQUE INDEX ux_telemetry_message_identity ON iot.device_telemetry_message(device_id, boot_id, sequence);
+CREATE INDEX ix_telemetry_latest ON iot.device_telemetry_message(device_id, observed_at DESC, id DESC);
+
 CREATE TABLE iot.sensor_reading (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     device_sensor_id uuid NOT NULL REFERENCES iot.device_sensor(id),
+    telemetry_message_id bigint CONSTRAINT fk_sensor_reading_telemetry_message REFERENCES iot.device_telemetry_message(id) ON DELETE RESTRICT,
     observed_at timestamptz NOT NULL,
     received_at timestamptz NOT NULL DEFAULT now(),
     value numeric(14,4) NOT NULL,
@@ -449,6 +493,12 @@ CREATE INDEX ix_sensor_reading_sensor_observed
 
 CREATE INDEX ix_sensor_reading_observed_brin
     ON iot.sensor_reading USING brin(observed_at);
+
+CREATE INDEX ix_sensor_reading_message
+    ON iot.sensor_reading(telemetry_message_id);
+
+CREATE INDEX ix_sensor_reading_latest
+    ON iot.sensor_reading(device_sensor_id, observed_at DESC, id DESC);
 
 CREATE TABLE iot.device_command (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -631,8 +681,16 @@ CREATE TABLE guidance.recommendation (
 CREATE INDEX ix_recommendation_plant_status_time
     ON guidance.recommendation(plant_id, status, created_at DESC);
 
+CREATE TABLE guidance.api_usage_dailies (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    api_name varchar(100) NOT NULL,
+    date date NOT NULL,
+    request_count integer NOT NULL DEFAULT 0,
+    CONSTRAINT uq_api_usage_dailies_api_name_date UNIQUE (api_name, date)
+);
+
 -- ============================================================================
--- 5. INBOX (Centro de notificaciones, Web Push y entrega Telegram/Push)
+-- 5. INBOX (Centro de notificaciones, Web Push, preferencias y Telegram)
 -- ============================================================================
 CREATE TABLE inbox.push_subscription (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -646,8 +704,44 @@ CREATE TABLE inbox.push_subscription (
     CONSTRAINT ux_push_subscription_endpoint UNIQUE (endpoint)
 );
 
-CREATE INDEX ix_push_subscription_user 
+CREATE INDEX ix_push_subscription_user
     ON inbox.push_subscription(user_id);
+
+CREATE TABLE inbox.notification_preferences (
+    user_id uuid PRIMARY KEY REFERENCES accounts.app_user(id) ON DELETE CASCADE,
+    telegram_enabled boolean NOT NULL DEFAULT false,
+    email_enabled boolean NOT NULL DEFAULT true,
+    quiet_hours_enabled boolean NOT NULL DEFAULT true,
+    quiet_from time NOT NULL DEFAULT '22:00:00',
+    quiet_to time NOT NULL DEFAULT '08:00:00',
+    urgent_override boolean NOT NULL DEFAULT true,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE inbox.notification_category_preference (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES inbox.notification_preferences(user_id) ON DELETE CASCADE,
+    category text NOT NULL,
+    push_enabled boolean NOT NULL DEFAULT true,
+    email_enabled boolean NOT NULL DEFAULT false,
+    telegram_enabled boolean NOT NULL DEFAULT false,
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_notification_category_preference_category CHECK (
+        category IN (
+            'weather',
+            'plant_risks',
+            'watering',
+            'maintenance',
+            'sensors',
+            'weekly_summary'
+        )
+    ),
+    CONSTRAINT ux_notification_category_preference_user_category UNIQUE (user_id, category)
+);
+
+CREATE INDEX ix_notification_category_preference_user
+    ON inbox.notification_category_preference(user_id);
 
 -- TABLA EN PLURAL: inbox.notifications
 CREATE TABLE inbox.notifications (
@@ -664,6 +758,9 @@ CREATE TABLE inbox.notifications (
     priority text NOT NULL DEFAULT 'normal',
     sent_via_push boolean NOT NULL DEFAULT false,
     sent_via_telegram boolean NOT NULL DEFAULT false,
+    telegram_sent_at timestamptz,
+    telegram_attempts integer NOT NULL DEFAULT 0,
+    telegram_last_error text,
     read_at timestamptz,
     resolved_at timestamptz,
     expected_at timestamptz,
@@ -685,7 +782,8 @@ CREATE TABLE inbox.notifications (
     ),
     CONSTRAINT ck_notification_action_label CHECK (
         action_label IS NULL OR btrim(action_label) <> ''
-    )
+    ),
+    CONSTRAINT ck_notification_telegram_attempts CHECK (telegram_attempts >= 0)
 );
 
 CREATE INDEX ix_notification_user_created
@@ -694,6 +792,12 @@ CREATE INDEX ix_notification_user_created
 CREATE INDEX ix_notification_user_unread
     ON inbox.notifications (user_id)
     WHERE read_at IS NULL;
+
+CREATE INDEX ix_notification_telegram_pending
+    ON inbox.notifications (user_id, created_at DESC)
+    WHERE resolved_at IS NULL
+      AND sent_via_telegram = false
+      AND telegram_attempts < 3;
 
 CREATE UNIQUE INDEX ux_notification_user_source
     ON inbox.notifications (user_id, source_type, source_id)
@@ -705,14 +809,6 @@ CREATE UNIQUE INDEX ux_notification_active_weather_forecast
       AND expected_at IS NOT NULL
       AND resolved_at IS NULL;
 
-CREATE TABLE guidance.api_usage_dailies (
-    id UUID PRIMARY KEY,
-    api_name VARCHAR(100) NOT NULL,
-    date DATE NOT NULL,
-    request_count INTEGER NOT NULL DEFAULT 0,
-    CONSTRAINT uq_api_usage_dailies_api_name_date UNIQUE (api_name, date)
-);
-
 -- ============================================================================
 -- COMENTARIOS DE DOMINIO Y REGLAS DE NEGOCIO
 -- ============================================================================
@@ -720,6 +816,10 @@ COMMENT ON COLUMN accounts.app_user.password_hash IS
     'Hash de contraseña. Nunca debe contener la contraseña en texto plano.';
 COMMENT ON COLUMN accounts.app_user.plan_tier IS
     'Campo reservado para planes. En esta etapa dispositivos no restringe el acceso por premium/freemium.';
+COMMENT ON COLUMN accounts.app_user.telegram_chat_id IS
+    'Identificador del chat privado de Telegram vinculado a la cuenta.';
+COMMENT ON COLUMN accounts.app_user.telegram_link_code IS
+    'Código temporal de un solo uso para vincular el bot mediante /start <código>.';
 COMMENT ON TABLE garden.location IS
     'Domicilios del usuario. Provincia, localidad y coordenadas se normalizan con Georef antes de persistir.';
 COMMENT ON COLUMN garden.location.province_georef_id IS
@@ -740,83 +840,9 @@ COMMENT ON TABLE inbox.notifications IS
     'Bandeja de entrada unificada de notificaciones (Web Push, Telegram y centro de alertas in-app).';
 COMMENT ON TABLE inbox.push_subscription IS
     'Suscripciones Web Push (VAPID) por dispositivo/navegador.';
-
--- Incremental sobre 01-create-schema.sql vigente (2026-10-27).
--- Este bloque tambien se conserva en la migracion DeviceMonitoring.
--- No modifica __EFMigrationsHistory. No ejecutar la cadena historica sobre una base creada por SQL.
-DO $$
-BEGIN
-    IF to_regclass('iot.device_sensor') IS NULL
-       OR to_regclass('iot.device_plant_assignment') IS NULL
-       OR to_regclass('iot.device_command') IS NULL
-       OR to_regclass('iot.device_command_event') IS NULL
-       OR NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema='iot' AND table_name='device' AND column_name='location_id') THEN
-        RAISE EXCEPTION 'Se requiere el esquema SQL vigente de BotanIA; las migraciones historicas no son una base compatible. No se aplicaron cambios.';
-    END IF;
-END $$;
-
-ALTER TABLE iot.device ADD COLUMN IF NOT EXISTS current_boot_id uuid;
-ALTER TABLE iot.device ADD COLUMN IF NOT EXISTS last_telemetry_observed_at timestamptz;
-
-CREATE TABLE IF NOT EXISTS iot.device_pairing (
-    id uuid CONSTRAINT pk_device_pairing PRIMARY KEY,
-    external_id text NOT NULL,
-    code_hash text NOT NULL,
-    created_at timestamptz NOT NULL,
-    expires_at timestamptz NOT NULL,
-    consumed_at timestamptz,
-    CONSTRAINT ck_pairing_dates CHECK (expires_at > created_at AND (consumed_at IS NULL OR consumed_at >= created_at)),
-    CONSTRAINT ck_pairing_hash CHECK (code_hash ~ '^[0-9a-f]{64}$'),
-    CONSTRAINT ck_pairing_external_id CHECK (external_id ~ '^[A-Za-z0-9_-]{1,64}$')
-);
-CREATE UNIQUE INDEX IF NOT EXISTS ux_pairing_hash ON iot.device_pairing(code_hash);
-CREATE INDEX IF NOT EXISTS ix_pairing_expiration ON iot.device_pairing(expires_at);
-
-CREATE TABLE IF NOT EXISTS iot.device_telemetry_message (
-    id bigint GENERATED ALWAYS AS IDENTITY CONSTRAINT pk_device_telemetry_message PRIMARY KEY,
-    device_id uuid NOT NULL CONSTRAINT fk_device_telemetry_message_device_device_id REFERENCES iot.device(id) ON DELETE RESTRICT,
-    boot_id uuid NOT NULL,
-    sequence bigint NOT NULL,
-    observed_at timestamptz NOT NULL,
-    received_at timestamptz NOT NULL,
-    rssi integer,
-    CONSTRAINT ck_telemetry_sequence CHECK (sequence >= 0),
-    CONSTRAINT ck_telemetry_rssi CHECK (rssi IS NULL OR rssi BETWEEN -127 AND 0)
-);
-CREATE UNIQUE INDEX IF NOT EXISTS ux_telemetry_message_identity ON iot.device_telemetry_message(device_id, boot_id, sequence);
-CREATE INDEX IF NOT EXISTS ix_telemetry_latest ON iot.device_telemetry_message(device_id, observed_at DESC, id DESC);
-
-ALTER TABLE iot.sensor_reading ADD COLUMN IF NOT EXISTS telemetry_message_id bigint;
-DO $$
-BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='fk_sensor_reading_telemetry_message' AND conrelid='iot.sensor_reading'::regclass) THEN
-        ALTER TABLE iot.sensor_reading ADD CONSTRAINT fk_sensor_reading_telemetry_message
-            FOREIGN KEY (telemetry_message_id) REFERENCES iot.device_telemetry_message(id) ON DELETE RESTRICT;
-    END IF;
-END $$;
-CREATE INDEX IF NOT EXISTS ix_sensor_reading_message ON iot.sensor_reading(telemetry_message_id);
-CREATE INDEX IF NOT EXISTS ix_sensor_reading_latest ON iot.sensor_reading(device_sensor_id, observed_at DESC, id DESC);
-CREATE INDEX IF NOT EXISTS ix_device_online_last_seen ON iot.device(last_seen_at)
-    WHERE retired_at IS NULL AND status = 'online';
-
--- Actualiza una base con 01 anterior o 02 aplicado. No borra lecturas/dispositivos.
--- Este bloque tambien se conserva en la migracion DeviceActivation.
-ALTER TABLE iot.device_pairing ADD COLUMN IF NOT EXISTS revoked_at timestamptz;
-ALTER TABLE iot.device_pairing ALTER COLUMN expires_at DROP NOT NULL;
-ALTER TABLE iot.device_pairing DROP CONSTRAINT IF EXISTS ck_pairing_dates;
-ALTER TABLE iot.device_pairing ADD CONSTRAINT ck_pairing_dates CHECK (
-    (expires_at IS NULL OR expires_at > created_at)
-    AND (consumed_at IS NULL OR consumed_at >= created_at)
-    AND (revoked_at IS NULL OR revoked_at >= created_at)
-);
--- Si el script antiguo emitio varios codigos pendientes, conservar solo el mas reciente.
-WITH ranked AS (
-    SELECT id, row_number() OVER (PARTITION BY external_id ORDER BY created_at DESC, id DESC) AS position
-    FROM iot.device_pairing WHERE consumed_at IS NULL AND revoked_at IS NULL
-)
-UPDATE iot.device_pairing p SET revoked_at = greatest(now(), p.created_at)
-FROM ranked r WHERE p.id = r.id AND r.position > 1;
-CREATE UNIQUE INDEX IF NOT EXISTS ux_device_activation_pending ON iot.device_pairing(external_id)
-    WHERE consumed_at IS NULL AND revoked_at IS NULL;
+COMMENT ON TABLE inbox.notification_preferences IS
+    'Preferencias generales de canales y horario tranquilo por usuario para Web Push, Email y Bot de Telegram.';
+COMMENT ON TABLE inbox.notification_category_preference IS
+    'Matriz de canales habilitados por categoría de alerta para cada usuario.';
 
 COMMIT;
