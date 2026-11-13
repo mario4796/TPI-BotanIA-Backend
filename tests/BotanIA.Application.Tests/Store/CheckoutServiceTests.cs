@@ -9,6 +9,40 @@ namespace BotanIA.Application.Tests;
 public sealed class CheckoutServiceTests
 {
     [Fact]
+    public async Task GivenAUser_WhenRequestingOrderHistory_ThenItReturnsOnlyTheRepositoryHistory()
+    {
+        // Given
+        var userId = Guid.NewGuid();
+        var orders = new List<Order>
+        {
+            new() { Id = Guid.NewGuid(), UserId = userId, Status = "approved", TotalAmount = 25000m }
+        };
+        var productRepository = new Mock<IProductRepository>(MockBehavior.Strict);
+        var orderRepository = new Mock<IOrderRepository>(MockBehavior.Strict);
+        orderRepository
+            .Setup(repository => repository.GetByUserIdAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(orders);
+        var gateway = new Mock<IMercadoPagoGateway>(MockBehavior.Strict);
+        var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
+        var service = new CheckoutService(
+            productRepository.Object,
+            orderRepository.Object,
+            gateway.Object,
+            unitOfWork.Object);
+
+        // When
+        var result = await service.GetUserOrdersAsync(userId);
+
+        // Then
+        Assert.Single(result);
+        Assert.Equal(orders[0].Id, result[0].Id);
+        Assert.Equal("approved", result[0].Status);
+        orderRepository.Verify(
+            repository => repository.GetByUserIdAsync(userId, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
     public async Task GivenAValidCart_WhenCreatingCheckout_ThenItCreatesPendingOrderAndMercadoPagoPreference()
     {
         // Given
