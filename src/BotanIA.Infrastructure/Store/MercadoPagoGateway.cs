@@ -43,9 +43,9 @@ public sealed class MercadoPagoGateway : IMercadoPagoGateway
             ExternalReference = orderId.ToString(),
             BackUrls = new PreferenceBackUrlsRequest
             {
-                Success = $"{frontendUrl}/store/checkout/success",
-                Failure = $"{frontendUrl}/store/checkout/failure",
-                Pending = $"{frontendUrl}/store/checkout/pending"
+                Success = $"{frontendUrl}/tienda/checkout/success",
+                Failure = $"{frontendUrl}/tienda/checkout/failure",
+                Pending = $"{frontendUrl}/tienda/checkout/pending"
             },
             AutoReturn = frontendUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
                 ? "approved"
