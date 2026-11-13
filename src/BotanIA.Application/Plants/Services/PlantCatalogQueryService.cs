@@ -5,9 +5,9 @@ namespace BotanIA.Application.Plants.Services;
 
 public sealed class PlantCatalogQueryService : IPlantCatalogQueryService
 {
-    private readonly IPlantRepository _plantRepository;
+    private readonly IPlantReadRepository _plantRepository;
 
-    public PlantCatalogQueryService(IPlantRepository plantRepository)
+    public PlantCatalogQueryService(IPlantReadRepository plantRepository)
     {
         _plantRepository = plantRepository;
     }

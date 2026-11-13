@@ -1,4 +1,3 @@
-using BotanIA.Application.Guidance.Interfaces;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
 using BotanIA.Application.Notifications.Interfaces;
@@ -6,6 +5,7 @@ using BotanIA.Application.Plants;
 using BotanIA.Application.Plants.Commands;
 using BotanIA.Application.Plants.DTOs;
 using BotanIA.Application.Plants.Interfaces;
+using BotanIA.Application.Plants.Services;
 using BotanIA.Domain.Entities;
 using Moq;
 
@@ -15,6 +15,7 @@ public sealed class PlantServiceCoverageTests
 {
     private readonly Guid _userId = Guid.NewGuid();
     private readonly Mock<IPlantRepository> _plants = new();
+    private readonly Mock<IPlantReadRepository> _plantReads = new();
     private readonly Mock<ISpeciesRepository> _species = new();
     private readonly Mock<ILocationRepository> _locations = new();
     private readonly Mock<ILocationAreaRepository> _areas = new();
@@ -25,30 +26,36 @@ public sealed class PlantServiceCoverageTests
     private readonly Mock<ICareEventRepository> _careEvents = new();
     private readonly Mock<INotificationRepository> _notifications = new();
 
-    private PlantService Service => new(
+    private PlantCatalogQueryService CatalogService => new(_plantReads.Object);
+
+    private SeedlingLifecycleService SeedlingService => new(
         _plants.Object,
+        _plantReads.Object,
         _species.Object,
         _locations.Object,
         _areas.Object,
         _photos.Object,
         _storage.Object,
-        Mock.Of<IDevicePlantAssignmentRepository>(),
         _tasks.Object,
-        Mock.Of<IAiRunRepository>(),
-        Mock.Of<IHealthAssessmentRepository>(),
-        Mock.Of<IPlantImageAnalyzer>(),
-        _unitOfWork.Object,
+        _notifications.Object,
+        _unitOfWork.Object);
+
+    private PlantCareTaskService CareTaskService => new(
+        _plants.Object,
+        _plantReads.Object,
+        _tasks.Object,
         _careEvents.Object,
-        _notifications.Object);
+        _notifications.Object,
+        _unitOfWork.Object);
 
     [Fact]
     public async Task queAlConsultarUnCatalogoVacioParaUnaUbicacionRetorneUnaListaVacia()
     {
         var locationId = Guid.NewGuid();
-        _plants.Setup(r => r.GetCatalogByUserIdAsync(_userId, It.IsAny<CancellationToken>(), locationId))
+        _plantReads.Setup(r => r.GetCatalogByUserIdAsync(_userId, It.IsAny<CancellationToken>(), locationId))
             .ReturnsAsync([]);
 
-        var result = await Service.GetCatalogAsync(_userId, default, locationId);
+        var result = await CatalogService.GetCatalogAsync(_userId, default, locationId);
 
         Assert.Empty(result);
     }
@@ -56,20 +63,20 @@ public sealed class PlantServiceCoverageTests
     [Fact]
     public async Task queAlConsultarMisPlantasSinResumenesRetorneUnaListaVacia()
     {
-        _plants.Setup(r => r.GetSummariesByUserIdAsync(_userId, It.IsAny<CancellationToken>()))
+        _plantReads.Setup(r => r.GetSummariesByUserIdAsync(_userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
 
-        Assert.Empty(await Service.GetMyPlantsAsync(_userId));
+        Assert.Empty(await CatalogService.GetMyPlantsAsync(_userId));
     }
 
     [Fact]
     public async Task queAlNoEncontrarElDetalleDeUnaPlantaRetorneNull()
     {
         var plantId = Guid.NewGuid();
-        _plants.Setup(r => r.GetDetailByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()))
+        _plantReads.Setup(r => r.GetDetailByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((PlantDetailDto?)null);
 
-        Assert.Null(await Service.GetPlantDetailAsync(plantId, _userId));
+        Assert.Null(await CatalogService.GetPlantDetailAsync(plantId, _userId));
     }
 
     [Theory]
@@ -79,22 +86,22 @@ public sealed class PlantServiceCoverageTests
     public async Task queAlConsultarLaFichaSeleccioneElRepositorioSegunLaEtapaDeVida(string stage)
     {
         var plantId = Guid.NewGuid();
-        _plants.Setup(r => r.GetLifecycleStageAsync(plantId, _userId, It.IsAny<CancellationToken>()))
+        _plantReads.Setup(r => r.GetLifecycleStageAsync(plantId, _userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(stage);
-        _plants.Setup(r => r.GetSeedSheetByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()))
+        _plantReads.Setup(r => r.GetSeedSheetByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((SeedSheetDataDto?)null);
-        _plants.Setup(r => r.GetSeedlingSheetByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()))
+        _plantReads.Setup(r => r.GetSeedlingSheetByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((SeedlingSheetDataDto?)null);
-        _plants.Setup(r => r.GetPlantSheetByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()))
+        _plantReads.Setup(r => r.GetPlantSheetByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((PlantSheetDataDto?)null);
 
-        Assert.Null(await Service.GetSheetByIdAsync(plantId, _userId));
+        Assert.Null(await CatalogService.GetSheetByIdAsync(plantId, _userId));
 
-        _plants.Verify(r => r.GetSeedSheetByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()),
+        _plantReads.Verify(r => r.GetSeedSheetByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()),
             stage == "seed" ? Times.Once : Times.Never);
-        _plants.Verify(r => r.GetSeedlingSheetByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()),
+        _plantReads.Verify(r => r.GetSeedlingSheetByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()),
             stage == "seedling" ? Times.Once : Times.Never);
-        _plants.Verify(r => r.GetPlantSheetByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()),
+        _plantReads.Verify(r => r.GetPlantSheetByIdAsync(plantId, _userId, It.IsAny<CancellationToken>()),
             stage == "mature" ? Times.Once : Times.Never);
     }
 
@@ -102,11 +109,11 @@ public sealed class PlantServiceCoverageTests
     public async Task queAlConsultarLaFichaSinEtapaDeVidaRetorneNull()
     {
         var plantId = Guid.NewGuid();
-        _plants.Setup(r => r.GetLifecycleStageAsync(plantId, _userId, It.IsAny<CancellationToken>()))
+        _plantReads.Setup(r => r.GetLifecycleStageAsync(plantId, _userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((string?)null);
 
-        Assert.Null(await Service.GetSheetByIdAsync(plantId, _userId));
-        _plants.Verify(r => r.GetSeedSheetByIdAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.Null(await CatalogService.GetSheetByIdAsync(plantId, _userId));
+        _plantReads.Verify(r => r.GetSeedSheetByIdAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -116,7 +123,7 @@ public sealed class PlantServiceCoverageTests
             .ReturnsAsync((Location?)null);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Service.CreateSeedAsync(SeedCommand(Guid.NewGuid(), null)));
+            SeedlingService.CreateSeedAsync(SeedCommand(Guid.NewGuid(), null)));
 
         Assert.Equal("El domicilio seleccionado no existe o no pertenece al usuario.", exception.Message);
         _plants.Verify(r => r.AddAsync(It.IsAny<Plant>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -132,7 +139,7 @@ public sealed class PlantServiceCoverageTests
             .ReturnsAsync([]);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Service.CreateSeedAsync(SeedCommand(location.Id, Guid.NewGuid())));
+            SeedlingService.CreateSeedAsync(SeedCommand(location.Id, Guid.NewGuid())));
 
         Assert.Equal("El ambiente seleccionado no pertenece al domicilio.", exception.Message);
     }
@@ -153,7 +160,7 @@ public sealed class PlantServiceCoverageTests
             .Returns(Task.CompletedTask);
         _unitOfWork.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var sheet = await Service.CreateSeedAsync(SeedCommand(location.Id, null));
+        var sheet = await SeedlingService.CreateSeedAsync(SeedCommand(location.Id, null));
 
         Assert.NotNull(saved);
         Assert.Equal("seed", saved.LifecycleStage);
@@ -172,7 +179,7 @@ public sealed class PlantServiceCoverageTests
         _plants.Setup(r => r.GetByIdAsync(plantId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Plant { Id = plantId, OwnerUserId = Guid.NewGuid(), LifecycleStage = "seed" });
 
-        Assert.Null(await Service.ConvertSeedToPlantAsync(plantId, _userId));
+        Assert.Null(await SeedlingService.ConvertSeedToPlantAsync(plantId, _userId));
         _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -181,11 +188,11 @@ public sealed class PlantServiceCoverageTests
     {
         var plant = new Plant { Id = Guid.NewGuid(), OwnerUserId = _userId, Name = "Tomate", LifecycleStage = "seed" };
         _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
-        _plants.Setup(r => r.GetCatalogItemByIdAsync(plant.Id, _userId, It.IsAny<CancellationToken>()))
+        _plantReads.Setup(r => r.GetCatalogItemByIdAsync(plant.Id, _userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(CatalogItem(plant.Id, "seedling"));
         _unitOfWork.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        var result = await Service.ConvertSeedToPlantAsync(plant.Id, _userId);
+        var result = await SeedlingService.ConvertSeedToPlantAsync(plant.Id, _userId);
 
         Assert.Equal("seedling", plant.LifecycleStage);
         Assert.NotNull(plant.SeedlingStartedAt);
@@ -197,10 +204,10 @@ public sealed class PlantServiceCoverageTests
     {
         var plant = new Plant { Id = Guid.NewGuid(), OwnerUserId = _userId, Name = "Tomate", LifecycleStage = "juvenile" };
         _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
-        _plants.Setup(r => r.GetCatalogItemByIdAsync(plant.Id, _userId, It.IsAny<CancellationToken>()))
+        _plantReads.Setup(r => r.GetCatalogItemByIdAsync(plant.Id, _userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(CatalogItem(plant.Id, "juvenile"));
 
-        await Service.ConvertSeedToPlantAsync(plant.Id, _userId);
+        await SeedlingService.ConvertSeedToPlantAsync(plant.Id, _userId);
 
         Assert.Equal("juvenile", plant.LifecycleStage);
         _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
@@ -213,7 +220,7 @@ public sealed class PlantServiceCoverageTests
         _plants.Setup(r => r.GetByIdAsync(plantId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Plant?)null);
 
-        Assert.Null(await Service.UploadSeedlingPhotoAsync(plantId, _userId, new MemoryStream([1]), "image/jpeg"));
+        Assert.Null(await SeedlingService.UploadSeedlingPhotoAsync(plantId, _userId, new MemoryStream([1]), "image/jpeg"));
         _storage.Verify(s => s.SaveAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -227,10 +234,10 @@ public sealed class PlantServiceCoverageTests
         _photos.Setup(r => r.AddAsync(It.Is<PlantPhoto>(p => p.Kind == "profile" && p.StorageKey == "photos/tomate.jpg"), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
         _unitOfWork.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
-        _plants.Setup(r => r.GetSeedlingSheetByIdAsync(plant.Id, _userId, It.IsAny<CancellationToken>()))
+        _plantReads.Setup(r => r.GetSeedlingSheetByIdAsync(plant.Id, _userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((SeedlingSheetDataDto?)null);
 
-        Assert.Null(await Service.UploadSeedlingPhotoAsync(plant.Id, _userId, new MemoryStream([1]), "image/jpeg"));
+        Assert.Null(await SeedlingService.UploadSeedlingPhotoAsync(plant.Id, _userId, new MemoryStream([1]), "image/jpeg"));
         _photos.VerifyAll();
     }
 
@@ -240,7 +247,7 @@ public sealed class PlantServiceCoverageTests
         _plants.Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((Plant?)null);
 
-        Assert.False(await Service.SetSeedlingMilestoneAsync(Guid.NewGuid(), _userId, "cotyledons", true));
+        Assert.False(await SeedlingService.SetSeedlingMilestoneAsync(Guid.NewGuid(), _userId, "cotyledons", true));
     }
 
     [Fact]
@@ -250,7 +257,7 @@ public sealed class PlantServiceCoverageTests
         _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Service.SetSeedlingMilestoneAsync(plant.Id, _userId, "flor", true));
+            SeedlingService.SetSeedlingMilestoneAsync(plant.Id, _userId, "flor", true));
 
         Assert.Equal("El hito de desarrollo no es válido.", exception.Message);
         _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
@@ -263,7 +270,7 @@ public sealed class PlantServiceCoverageTests
         _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
         _unitOfWork.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
 
-        Assert.True(await Service.SetSeedlingMilestoneAsync(plant.Id, _userId, "cotyledons", true));
+        Assert.True(await SeedlingService.SetSeedlingMilestoneAsync(plant.Id, _userId, "cotyledons", true));
         Assert.NotNull(plant.CotyledonsUnfoldedAt);
     }
 
@@ -275,7 +282,7 @@ public sealed class PlantServiceCoverageTests
         _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
         _tasks.Setup(r => r.GetByIdAsync(task.Id, It.IsAny<CancellationToken>())).ReturnsAsync(task);
 
-        Assert.Null(await Service.CompleteDiagnosisTaskAsync(plant.Id, task.Id, _userId));
+        Assert.Null(await CareTaskService.CompleteDiagnosisTaskAsync(plant.Id, task.Id, _userId));
     }
 
     [Fact]
@@ -287,7 +294,7 @@ public sealed class PlantServiceCoverageTests
         _tasks.Setup(r => r.GetByIdAsync(task.Id, It.IsAny<CancellationToken>())).ReturnsAsync(task);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Service.CompleteDiagnosisTaskAsync(plant.Id, task.Id, _userId));
+            CareTaskService.CompleteDiagnosisTaskAsync(plant.Id, task.Id, _userId));
 
         Assert.Equal("Solo se pueden completar tareas de diagnóstico pendientes.", exception.Message);
     }
@@ -301,7 +308,7 @@ public sealed class PlantServiceCoverageTests
         _tasks.Setup(r => r.GetByIdAsync(task.Id, It.IsAny<CancellationToken>())).ReturnsAsync(task);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Service.CompleteDiagnosisTaskAsync(plant.Id, task.Id, _userId));
+            CareTaskService.CompleteDiagnosisTaskAsync(plant.Id, task.Id, _userId));
 
         Assert.Equal("Las tareas de diagnóstico solo están disponibles para plantas.", exception.Message);
     }
@@ -317,7 +324,7 @@ public sealed class PlantServiceCoverageTests
         _notifications.Setup(r => r.ResolveTaskNotificationAsync(task.Id, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        var result = await Service.CompleteDiagnosisTaskAsync(plant.Id, task.Id, _userId);
+        var result = await CareTaskService.CompleteDiagnosisTaskAsync(plant.Id, task.Id, _userId);
 
         Assert.Equal("completed", task.Status);
         Assert.Equal("completed", result!.Status);
@@ -331,7 +338,7 @@ public sealed class PlantServiceCoverageTests
         plant.ArchivedAt = DateTimeOffset.UtcNow;
         _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
 
-        Assert.Null(await Service.RecordWateringAsync(plant.Id, _userId, null, true, null, null, null));
+        Assert.Null(await CareTaskService.RecordWateringAsync(plant.Id, _userId, null, true, null, null, null));
     }
 
     [Fact]
@@ -343,7 +350,7 @@ public sealed class PlantServiceCoverageTests
         _tasks.Setup(r => r.GetByIdAsync(taskId, It.IsAny<CancellationToken>())).ReturnsAsync((PlantTask?)null);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Service.RecordWateringAsync(plant.Id, _userId, taskId, true, null, null, null));
+            CareTaskService.RecordWateringAsync(plant.Id, _userId, taskId, true, null, null, null));
 
         Assert.Equal("La tarea de riego no existe.", exception.Message);
     }
@@ -357,7 +364,7 @@ public sealed class PlantServiceCoverageTests
             .ReturnsAsync((PlantTask?)null);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Service.RecordWateringAsync(plant.Id, _userId, null, true, 250m, null, null));
+            CareTaskService.RecordWateringAsync(plant.Id, _userId, null, true, 250m, null, null));
 
         Assert.Equal("La cantidad y la unidad deben informarse juntas.", exception.Message);
     }
@@ -377,7 +384,7 @@ public sealed class PlantServiceCoverageTests
         _notifications.Setup(r => r.ResolveTaskNotificationAsync(task.Id, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        var result = await Service.RecordWateringAsync(plant.Id, _userId, null, true, 250m, "ml", "maceta");
+        var result = await CareTaskService.RecordWateringAsync(plant.Id, _userId, null, true, 250m, "ml", "maceta");
 
         Assert.NotNull(saved);
         Assert.Equal("watering", saved.CareType);
@@ -393,7 +400,7 @@ public sealed class PlantServiceCoverageTests
     {
         var from = DateTimeOffset.UtcNow;
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Service.GetTasksAsync(_userId, from, from.AddDays(32)));
+            CareTaskService.GetTasksAsync(_userId, from, from.AddDays(32)));
 
         Assert.Equal("El período consultado no puede superar los 31 días.", exception.Message);
     }
@@ -403,11 +410,11 @@ public sealed class PlantServiceCoverageTests
     {
         var from = DateTimeOffset.UtcNow;
         var to = from.AddDays(7);
-        _plants.Setup(r => r.GetTasksByUserIdAsync(_userId, from, to, It.IsAny<CancellationToken>()))
+        _plantReads.Setup(r => r.GetTasksByUserIdAsync(_userId, from, to, It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
 
-        Assert.Empty(await Service.GetTasksAsync(_userId, from, to));
-        _plants.VerifyAll();
+        Assert.Empty(await CareTaskService.GetTasksAsync(_userId, from, to));
+        _plantReads.VerifyAll();
     }
 
     private CreateSeedCommand SeedCommand(Guid locationId, Guid? areaId) =>

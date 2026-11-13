@@ -14,7 +14,7 @@ public sealed class PlantsControllerTests
     {
         using var app = new ApiTestFactory();
         Assert.Equal(HttpStatusCode.Unauthorized, (await app.Client().GetAsync("/api/plants")).StatusCode);
-        app.Plants.VerifyNoOtherCalls();
+        app.PlantCatalog.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -22,8 +22,8 @@ public sealed class PlantsControllerTests
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
-        app.Plants.Setup(s => s.GetCatalogAsync(user, It.IsAny<CancellationToken>(), null)).ReturnsAsync([]);
-        app.Plants.Setup(s => s.GetMyPlantsAsync(user, It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        app.PlantCatalog.Setup(s => s.GetCatalogAsync(user, It.IsAny<CancellationToken>(), null)).ReturnsAsync([]);
+        app.PlantCatalog.Setup(s => s.GetMyPlantsAsync(user, It.IsAny<CancellationToken>())).ReturnsAsync([]);
         using var client = app.AuthenticatedClient(user);
 
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/plants")).StatusCode);
@@ -37,8 +37,8 @@ public sealed class PlantsControllerTests
         var user = Guid.NewGuid();
         var found = Guid.NewGuid();
         var missing = Guid.NewGuid();
-        app.Plants.Setup(s => s.GetSheetByIdAsync(found, user, It.IsAny<CancellationToken>())).ReturnsAsync(new { nombre = "Tomate" });
-        app.Plants.Setup(s => s.GetSheetByIdAsync(missing, user, It.IsAny<CancellationToken>())).ReturnsAsync((object?)null);
+        app.PlantCatalog.Setup(s => s.GetSheetByIdAsync(found, user, It.IsAny<CancellationToken>())).ReturnsAsync(new { nombre = "Tomate" });
+        app.PlantCatalog.Setup(s => s.GetSheetByIdAsync(missing, user, It.IsAny<CancellationToken>())).ReturnsAsync((object?)null);
         using var client = app.AuthenticatedClient(user);
 
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/plants/{found}")).StatusCode);
@@ -51,8 +51,8 @@ public sealed class PlantsControllerTests
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
         var id = Guid.NewGuid();
-        app.Plants.Setup(s => s.GetSeedSheetByIdAsync(id, user, It.IsAny<CancellationToken>())).ReturnsAsync((SeedSheetDataDto?)null);
-        app.Plants.Setup(s => s.GetPlantDetailAsync(id, user, It.IsAny<CancellationToken>())).ReturnsAsync((PlantDetailDto?)null);
+        app.PlantCatalog.Setup(s => s.GetSeedSheetByIdAsync(id, user, It.IsAny<CancellationToken>())).ReturnsAsync((SeedSheetDataDto?)null);
+        app.PlantCatalog.Setup(s => s.GetPlantDetailAsync(id, user, It.IsAny<CancellationToken>())).ReturnsAsync((PlantDetailDto?)null);
         using var client = app.AuthenticatedClient(user);
 
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/plants/{id}/seed")).StatusCode);
@@ -65,7 +65,7 @@ public sealed class PlantsControllerTests
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
         var plantId = Guid.NewGuid();
-        app.Plants.Setup(s => s.CreatePlantAsync(It.Is<BotanIA.Application.Plants.Commands.CreatePlantCommand>(c => c.OwnerUserId == user && c.Name == "Mi planta"), It.IsAny<CancellationToken>()))
+        app.PlantLifecycle.Setup(s => s.CreatePlantAsync(It.Is<BotanIA.Application.Plants.Commands.CreatePlantCommand>(c => c.OwnerUserId == user && c.Name == "Mi planta"), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Detail(plantId, user));
         using var client = app.AuthenticatedClient(user);
 
@@ -89,7 +89,7 @@ public sealed class PlantsControllerTests
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
         var seedId = Guid.NewGuid();
-        app.Plants.Setup(s => s.CreateSeedAsync(It.Is<BotanIA.Application.Plants.Commands.CreateSeedCommand>(c => c.OwnerUserId == user), It.IsAny<CancellationToken>()))
+        app.Seedlings.Setup(s => s.CreateSeedAsync(It.Is<BotanIA.Application.Plants.Commands.CreateSeedCommand>(c => c.OwnerUserId == user), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Seed(seedId));
         using var client = app.AuthenticatedClient(user);
 
@@ -110,7 +110,7 @@ public sealed class PlantsControllerTests
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
-        app.Plants.Setup(s => s.CreateSeedAsync(It.IsAny<BotanIA.Application.Plants.Commands.CreateSeedCommand>(), It.IsAny<CancellationToken>()))
+        app.Seedlings.Setup(s => s.CreateSeedAsync(It.IsAny<BotanIA.Application.Plants.Commands.CreateSeedCommand>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("El domicilio seleccionado no existe o no pertenece al usuario."));
         using var client = app.AuthenticatedClient(user);
 
@@ -132,10 +132,10 @@ public sealed class PlantsControllerTests
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
         var id = Guid.NewGuid();
-        app.Plants.Setup(s => s.ConvertSeedToPlantAsync(id, user, It.IsAny<CancellationToken>())).ReturnsAsync((PlantCatalogItemDto?)null);
-        app.Plants.Setup(s => s.ArchivePlantAsync(id, user, It.IsAny<CancellationToken>())).ReturnsAsync(ArchivePlantResult.Success);
-        app.Plants.Setup(s => s.UnarchivePlantAsync(id, user, It.IsAny<CancellationToken>())).ReturnsAsync(UnarchivePlantResult.NotArchived);
-        app.Plants.Setup(s => s.TransplantPlantAsync(id, user, It.IsAny<CancellationToken>()))
+        app.Seedlings.Setup(s => s.ConvertSeedToPlantAsync(id, user, It.IsAny<CancellationToken>())).ReturnsAsync((PlantCatalogItemDto?)null);
+        app.PlantLifecycle.Setup(s => s.ArchivePlantAsync(id, user, It.IsAny<CancellationToken>())).ReturnsAsync(ArchivePlantResult.Success);
+        app.PlantLifecycle.Setup(s => s.UnarchivePlantAsync(id, user, It.IsAny<CancellationToken>())).ReturnsAsync(UnarchivePlantResult.NotArchived);
+        app.Seedlings.Setup(s => s.TransplantPlantAsync(id, user, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Para registrar el trasplante, primero debés marcar los tres hitos de desarrollo de la planta."));
         using var client = app.AuthenticatedClient(user);
 
@@ -153,8 +153,8 @@ public sealed class PlantsControllerTests
         var user = Guid.NewGuid();
         var plantId = Guid.NewGuid();
         var photoId = Guid.NewGuid();
-        app.Plants.Setup(s => s.ArchivePhotoAsync(plantId, photoId, user, It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        app.Plants.Setup(s => s.DeletePhotoAsync(plantId, photoId, user, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        app.PlantPhotos.Setup(s => s.ArchivePhotoAsync(plantId, photoId, user, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        app.PlantPhotos.Setup(s => s.DeletePhotoAsync(plantId, photoId, user, It.IsAny<CancellationToken>())).ReturnsAsync(false);
         using var client = app.AuthenticatedClient(user);
 
         Assert.Equal(HttpStatusCode.NoContent, (await client.PatchAsync($"/api/plants/{plantId}/photos/{photoId}/archive", null)).StatusCode);
@@ -169,7 +169,7 @@ public sealed class PlantsControllerTests
         var id = Guid.NewGuid();
         app.ImageNormalizer.Setup(n => n.NormalizeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MemoryStream([1, 2, 3]));
-        app.Plants.Setup(s => s.DiagnoseByPhotoComparisonAsync(id, user, It.IsAny<Stream>(), "image/jpeg", It.IsAny<CancellationToken>()))
+        app.PlantDiagnosis.Setup(s => s.DiagnoseByPhotoComparisonAsync(id, user, It.IsAny<Stream>(), "image/jpeg", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PlantComparisonDiagnosisDto("healthy", 0.9m, "Sin cambios", [], [], [], DateTimeOffset.UtcNow, "original.jpg", "profile", DateTimeOffset.UtcNow, "actual.jpg"));
         using var client = app.AuthenticatedClient(user);
 
@@ -200,7 +200,7 @@ public sealed class PlantsControllerTests
         var id = Guid.NewGuid();
         app.ImageNormalizer.Setup(n => n.NormalizeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MemoryStream([1]));
-        app.Plants.Setup(s => s.UploadSeedlingPhotoAsync(id, user, It.IsAny<Stream>(), "image/jpeg", It.IsAny<CancellationToken>()))
+        app.Seedlings.Setup(s => s.UploadSeedlingPhotoAsync(id, user, It.IsAny<Stream>(), "image/jpeg", It.IsAny<CancellationToken>()))
             .ReturnsAsync((SeedlingSheetDataDto?)null);
         using var client = app.AuthenticatedClient(user);
 
@@ -235,11 +235,11 @@ public sealed class PlantsControllerTests
         var plantId = Guid.NewGuid();
         var taskId = Guid.NewGuid();
         var missing = Guid.NewGuid();
-        app.Plants.Setup(s => s.CompleteDiagnosisTaskAsync(plantId, taskId, user, It.IsAny<CancellationToken>()))
+        app.PlantCare.Setup(s => s.CompleteDiagnosisTaskAsync(plantId, taskId, user, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PlantTaskDto(taskId, plantId, "diagnosis", "Revisar", null, "completed", null));
-        app.Plants.Setup(s => s.CompleteDiagnosisTaskAsync(plantId, missing, user, It.IsAny<CancellationToken>()))
+        app.PlantCare.Setup(s => s.CompleteDiagnosisTaskAsync(plantId, missing, user, It.IsAny<CancellationToken>()))
             .ReturnsAsync((PlantTaskDto?)null);
-        app.Plants.Setup(s => s.CompleteDiagnosisTaskAsync(missing, taskId, user, It.IsAny<CancellationToken>()))
+        app.PlantCare.Setup(s => s.CompleteDiagnosisTaskAsync(missing, taskId, user, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Solo se pueden completar tareas de diagnóstico pendientes."));
         using var client = app.AuthenticatedClient(user);
 
@@ -255,9 +255,9 @@ public sealed class PlantsControllerTests
         var user = Guid.NewGuid();
         var plantId = Guid.NewGuid();
         var seedId = Guid.NewGuid();
-        app.Plants.Setup(s => s.RecordWateringAsync(plantId, user, null, true, null, null, null, It.IsAny<CancellationToken>()))
+        app.PlantCare.Setup(s => s.RecordWateringAsync(plantId, user, null, true, null, null, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new WateringResultDto(true, null, null, DateTimeOffset.UtcNow));
-        app.Plants.Setup(s => s.ConfirmSeedWateringAsync(seedId, user, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        app.Seedlings.Setup(s => s.ConfirmSeedWateringAsync(seedId, user, It.IsAny<CancellationToken>())).ReturnsAsync(false);
         using var client = app.AuthenticatedClient(user);
 
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync($"/api/plants/{plantId}/watering", new { watered = true })).StatusCode);
@@ -271,9 +271,9 @@ public sealed class PlantsControllerTests
         var user = Guid.NewGuid();
         var id = Guid.NewGuid();
         var missing = Guid.NewGuid();
-        app.Plants.Setup(s => s.SetSeedlingMilestoneAsync(id, user, "cotyledons", true, It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        app.Plants.Setup(s => s.SetSeedlingMilestoneAsync(missing, user, "cotyledons", true, It.IsAny<CancellationToken>())).ReturnsAsync(false);
-        app.Plants.Setup(s => s.SetSeedlingMilestoneAsync(id, user, "flor", true, It.IsAny<CancellationToken>()))
+        app.Seedlings.Setup(s => s.SetSeedlingMilestoneAsync(id, user, "cotyledons", true, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        app.Seedlings.Setup(s => s.SetSeedlingMilestoneAsync(missing, user, "cotyledons", true, It.IsAny<CancellationToken>())).ReturnsAsync(false);
+        app.Seedlings.Setup(s => s.SetSeedlingMilestoneAsync(id, user, "flor", true, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("El hito de desarrollo no es válido."));
         using var client = app.AuthenticatedClient(user);
 

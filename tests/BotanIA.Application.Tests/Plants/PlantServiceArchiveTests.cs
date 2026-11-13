@@ -27,6 +27,7 @@ public sealed class PlantServiceArchiveTests
     {
         return new PlantLifecycleService(
             _plantRepositoryMock.Object,
+            Mock.Of<IPlantReadRepository>(),
             _speciesRepositoryMock.Object,
             _locationRepositoryMock.Object,
             Mock.Of<ILocationAreaRepository>(),

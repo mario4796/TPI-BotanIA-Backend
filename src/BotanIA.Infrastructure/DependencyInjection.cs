@@ -58,7 +58,7 @@ public static class DependencyInjection
         services.AddScoped<ILocationAreaService, LocationAreaService>();
         services.AddScoped<ISpeciesRepository, SpeciesRepository>();
         services.AddScoped<IPlantRepository, PlantRepository>();
-        services.AddScoped<IPlantReadRepository>(sp => sp.GetRequiredService<IPlantRepository>());
+        services.AddScoped<IPlantReadRepository, PlantReadRepository>();
         services.AddScoped<IInterestRepository, InterestRepository>();
         services.AddScoped<IInterestService, InterestService>();
         services.AddScoped<IPlantPhotoRepository, PlantPhotoRepository>();

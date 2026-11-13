@@ -2,6 +2,7 @@ using BotanIA.Api.Controllers;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Plants.DTOs;
 using BotanIA.Application.Plants.Interfaces;
+using BotanIA.Application.Plants.Services;
 using BotanIA.Infrastructure.PlantAnalysis;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -101,19 +102,18 @@ public sealed class PlantsControllerRecreationalFallbackTests
         Assert.Equal(0, imageAnalyzer.CareCompletionCalls);
     }
 
-    private static PlantsController CreateController(
+    private static PlantAnalysisController CreateController(
         StubImageAnalyzer imageAnalyzer,
         StubSpeciesIdentifier speciesIdentifier) =>
         new(
-            plantService: null!,
-            plantImageAnalyzer: imageAnalyzer,
-            plantSpeciesIdentifier: speciesIdentifier,
-            speciesResolver: null!,
-            plantPhotoStorage: null!,
-            imageNormalizer: new StubImageNormalizer(),
-            logger: NullLogger<PlantsController>.Instance);
+            new PlantIdentificationWorkflowService(
+                new StubImageNormalizer(),
+                imageAnalyzer,
+                speciesIdentifier,
+                NullLogger<PlantIdentificationWorkflowService>.Instance),
+            NullLogger<PlantAnalysisController>.Instance);
 
-    private static Task<IActionResult> Analyze(PlantsController controller, string? suggestedName = null)
+    private static Task<IActionResult> Analyze(PlantAnalysisController controller, string? suggestedName = null)
     {
         var photoStream = new MemoryStream([1, 2, 3]);
         var photo = new FormFile(photoStream, 0, photoStream.Length, "Photo", "plant.jpg")
@@ -123,11 +123,11 @@ public sealed class PlantsControllerRecreationalFallbackTests
         };
 
         return controller.Analyze(
-            new PlantsController.AnalyzePlantFormRequest { Photo = photo, SuggestedName = suggestedName },
+            new BotanIA.Api.Contracts.Plants.AnalyzePlantFormRequest { Photo = photo, SuggestedName = suggestedName },
             CancellationToken.None);
     }
 
-    private static Task<IActionResult> Reidentify(PlantsController controller)
+    private static Task<IActionResult> Reidentify(PlantAnalysisController controller)
     {
         var photoStream = new MemoryStream([1, 2, 3]);
         var photo = new FormFile(photoStream, 0, photoStream.Length, "Photo", "plant.png")
@@ -137,7 +137,7 @@ public sealed class PlantsControllerRecreationalFallbackTests
         };
 
         return controller.Reidentify(
-            new PlantsController.AnalyzePlantFormRequest { Photo = photo },
+            new BotanIA.Api.Contracts.Plants.AnalyzePlantFormRequest { Photo = photo },
             CancellationToken.None);
     }
 

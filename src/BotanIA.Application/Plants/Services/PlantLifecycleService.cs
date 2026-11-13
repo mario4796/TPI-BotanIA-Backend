@@ -13,6 +13,7 @@ namespace BotanIA.Application.Plants.Services;
 public sealed class PlantLifecycleService : IPlantLifecycleService
 {
     private readonly IPlantRepository _plantRepository;
+    private readonly IPlantReadRepository _plantReadRepository;
     private readonly ISpeciesRepository _speciesRepository;
     private readonly ILocationRepository _locationRepository;
     private readonly ILocationAreaRepository _locationAreaRepository;
@@ -25,6 +26,7 @@ public sealed class PlantLifecycleService : IPlantLifecycleService
 
     public PlantLifecycleService(
         IPlantRepository plantRepository,
+        IPlantReadRepository plantReadRepository,
         ISpeciesRepository speciesRepository,
         ILocationRepository locationRepository,
         ILocationAreaRepository locationAreaRepository,
@@ -36,6 +38,7 @@ public sealed class PlantLifecycleService : IPlantLifecycleService
         IUnitOfWork unitOfWork)
     {
         _plantRepository = plantRepository;
+        _plantReadRepository = plantReadRepository;
         _speciesRepository = speciesRepository;
         _locationRepository = locationRepository;
         _locationAreaRepository = locationAreaRepository;
@@ -151,7 +154,7 @@ public sealed class PlantLifecycleService : IPlantLifecycleService
             throw;
         }
 
-        return await _plantRepository.GetDetailByIdAsync(
+        return await _plantReadRepository.GetDetailByIdAsync(
                 plant.Id,
                 command.OwnerUserId,
                 cancellationToken)

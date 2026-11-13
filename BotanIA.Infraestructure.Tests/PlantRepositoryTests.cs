@@ -8,7 +8,7 @@ using PlantTask = BotanIA.Domain.Entities.PlantTask;
 public class PlantRepositoryTests : IDisposable
 {
     private readonly BotanIADbContext _context;
-    private readonly PlantRepository _repository;
+    private readonly PlantReadRepository _repository;
 
     public PlantRepositoryTests()
     {
@@ -17,7 +17,7 @@ public class PlantRepositoryTests : IDisposable
             .Options;
 
         _context = new BotanIADbContext(options);
-        _repository = new PlantRepository(_context);
+        _repository = new PlantReadRepository(_context);
     }
 
     [Fact]

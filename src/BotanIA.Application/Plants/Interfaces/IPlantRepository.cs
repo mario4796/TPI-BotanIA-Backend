@@ -4,7 +4,7 @@ using BotanIA.Domain.Entities;
 
 namespace BotanIA.Application.Plants.Interfaces;
 
-public interface IPlantRepository : IPlantReadRepository
+public interface IPlantRepository
 {
     Task<Plant?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task AddCareEventAsync(CareEvent careEvent, CancellationToken cancellationToken = default);

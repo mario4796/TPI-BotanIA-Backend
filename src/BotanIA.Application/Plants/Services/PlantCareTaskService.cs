@@ -9,6 +9,7 @@ namespace BotanIA.Application.Plants.Services;
 public sealed class PlantCareTaskService : IPlantCareTaskService
 {
     private readonly IPlantRepository _plantRepository;
+    private readonly IPlantReadRepository _plantReadRepository;
     private readonly IPlantTaskRepository _plantTaskRepository;
     private readonly ICareEventRepository _careEventRepository;
     private readonly INotificationRepository _notificationRepository;
@@ -16,12 +17,14 @@ public sealed class PlantCareTaskService : IPlantCareTaskService
 
     public PlantCareTaskService(
         IPlantRepository plantRepository,
+        IPlantReadRepository plantReadRepository,
         IPlantTaskRepository plantTaskRepository,
         ICareEventRepository careEventRepository,
         INotificationRepository notificationRepository,
         IUnitOfWork unitOfWork)
     {
         _plantRepository = plantRepository;
+        _plantReadRepository = plantReadRepository;
         _plantTaskRepository = plantTaskRepository;
         _careEventRepository = careEventRepository;
         _notificationRepository = notificationRepository;
@@ -42,7 +45,7 @@ public sealed class PlantCareTaskService : IPlantCareTaskService
         {
             throw new InvalidOperationException("El período consultado no puede superar los 31 días.");
         }
-        return _plantRepository.GetTasksByUserIdAsync(userId, from, to, cancellationToken);
+        return _plantReadRepository.GetTasksByUserIdAsync(userId, from, to, cancellationToken);
     }
 
     public async Task<PlantTaskDto?> CompleteDiagnosisTaskAsync(

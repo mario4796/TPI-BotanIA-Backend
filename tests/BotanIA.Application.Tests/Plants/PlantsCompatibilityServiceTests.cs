@@ -1,5 +1,6 @@
 ﻿using BotanIA.Application.Locations;
 using BotanIA.Application.Plants;
+using BotanIA.Application.Plants.Interfaces;
 using BotanIA.Domain.Entities;
 using Moq;
 
@@ -7,7 +8,7 @@ namespace BotanIA.Application.Tests.Plants
 {
     public class PlantsCompatibilityServiceTests
     {
-        private readonly Mock<IPlantRepository> _plantRepositoryMock;
+        private readonly Mock<IPlantReadRepository> _plantRepositoryMock;
         private readonly Mock<IPlantCompatibilityRepository> _compatibilityRepositoryMock;
         private readonly Mock<ILocationAreaRepository> _locationAreaRepositoryMock;
         private readonly Mock<ISpeciesRepository> _speciesRepositoryMock;
@@ -23,7 +24,7 @@ namespace BotanIA.Application.Tests.Plants
 
         public PlantsCompatibilityServiceTests()
         {
-            _plantRepositoryMock = new Mock<IPlantRepository>();
+            _plantRepositoryMock = new Mock<IPlantReadRepository>();
             _compatibilityRepositoryMock = new Mock<IPlantCompatibilityRepository>();
             _locationAreaRepositoryMock = new Mock<ILocationAreaRepository>();
             _speciesRepositoryMock = new Mock<ISpeciesRepository>();
