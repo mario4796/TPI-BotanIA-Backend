@@ -102,7 +102,6 @@ try
     builder.Services.AddScoped<IPlantDiagnosisService, PlantDiagnosisService>();
     builder.Services.AddScoped<IPlantPhotoService, PlantPhotoService>();
     builder.Services.AddScoped<IPlantIdentificationWorkflowService, PlantIdentificationWorkflowService>();
-    builder.Services.AddScoped<IPlantService, PlantService>();
     builder.Services.AddScoped<INotificationService, NotificationService>();
     builder.Services.AddScoped<ILocationService, LocationService>();
     builder.Services.AddScoped<IPlantCompatibilityService, PlantCompatibilityService>();
