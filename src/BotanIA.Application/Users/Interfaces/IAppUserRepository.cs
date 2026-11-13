@@ -8,6 +8,7 @@ public interface IAppUserRepository
     Task<AppUser?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<AppUser?> GetByEmailAsync(string email, CancellationToken cancellationToken = default);
     Task<bool> ExistsByEmailAsync(string email, CancellationToken cancellationToken = default);
+    Task<bool> IsEnabledAsync(Guid id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<AppUser>> GetAllAsync(CancellationToken cancellationToken = default);
     Task<AdminAccountStatusResult> SetEnabledAsync(
         Guid userId,

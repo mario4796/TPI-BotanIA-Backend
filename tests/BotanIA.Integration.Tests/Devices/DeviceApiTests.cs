@@ -5,6 +5,7 @@ using System.Security.Claims;
 using System.Text;
 using BotanIA.Application.Devices;
 using BotanIA.Application.Devices.Interfaces;
+using BotanIA.Application.Users.Interfaces;
 using BotanIA.Infrastructure.Devices;
 using BotanIA.Infrastructure.Workers;
 using Microsoft.AspNetCore.Hosting;
@@ -189,6 +190,7 @@ internal sealed class DeviceApiFactory : WebApplicationFactory<Program>
     private const string Key = "botania-tests-only-key-not-for-production-1234567890";
     public Mock<IDeviceLighting> Lighting { get; } = new(MockBehavior.Strict);
     public Mock<IDeviceService> Devices { get; } = new(MockBehavior.Strict);
+    public Mock<IAppUserRepository> AppUsers { get; } = new();
     protected override IHost CreateHost(IHostBuilder builder)
     {
         builder.ConfigureHostConfiguration(configuration => configuration.AddInMemoryCollection(new Dictionary<string, string?> {
@@ -209,6 +211,9 @@ internal sealed class DeviceApiFactory : WebApplicationFactory<Program>
             foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IHostedService) &&
                 (d.ImplementationType == typeof(MqttDeviceWorker) || d.ImplementationType == typeof(DeviceConnectivityWorker)
                     || d.ImplementationType == typeof(NotificationWorker))).ToList()) services.Remove(descriptor);
+            AppUsers.Setup(r => r.IsEnabledAsync(It.Is<Guid>(id => id != Guid.Empty), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true);
+            services.RemoveAll<IAppUserRepository>(); services.AddSingleton(AppUsers.Object);
             services.RemoveAll<IDeviceService>(); services.AddSingleton(Devices.Object);
             services.RemoveAll<IDeviceLighting>(); services.AddSingleton(Lighting.Object);
         });

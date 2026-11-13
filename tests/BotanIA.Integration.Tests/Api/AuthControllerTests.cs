@@ -122,4 +122,17 @@ public sealed class AuthControllerTests
         using var client = app.AuthenticatedClient(Guid.NewGuid());
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync("/api/accounts/logout", null)).StatusCode);
     }
+
+    [Fact]
+    public async Task queAlValidarCookieDeCuentaSuspendidaRechaceConNoAutorizado()
+    {
+        using var app = new ApiTestFactory();
+        var suspendedUser = Guid.NewGuid();
+        using var client = app.AuthenticatedClient(suspendedUser);
+        app.AppUsers
+            .Setup(r => r.IsEnabledAsync(suspendedUser, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync("/api/accounts/logout", null)).StatusCode);
+    }
 }

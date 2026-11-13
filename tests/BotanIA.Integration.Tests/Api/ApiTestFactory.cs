@@ -35,6 +35,7 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
 
     public string VapidPublicKey { get; }
     public Mock<IAuthService> Auth { get; } = new(MockBehavior.Strict);
+    public Mock<IAppUserRepository> AppUsers { get; } = new();
     public Mock<IUserService> Users { get; } = new(MockBehavior.Strict);
     public Mock<ILocationService> Locations { get; } = new(MockBehavior.Strict);
     public Mock<ILocationAreaService> Areas { get; } = new(MockBehavior.Strict);
@@ -99,7 +100,11 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
                 services.Remove(descriptor);
             }
 
+            AppUsers.Setup(r => r.IsEnabledAsync(It.Is<Guid>(id => id != Guid.Empty), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true);
+
             Replace(services, Auth);
+            Replace(services, AppUsers);
             Replace(services, Users);
             Replace(services, Locations);
             Replace(services, Areas);
