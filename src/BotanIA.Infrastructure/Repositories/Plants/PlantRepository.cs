@@ -1,4 +1,5 @@
 using BotanIA.Application.Plants;
+using BotanIA.Application.Plants.Interfaces;
 using BotanIA.Application.Climate;
 using BotanIA.Domain.Entities;
 using BotanIA.Infrastructure.Persistence;
@@ -6,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BotanIA.Infrastructure.Repositories.Plants;
 
-public sealed class PlantRepository : IPlantRepository
+public sealed class PlantRepository : IPlantRepository, IPlantReadRepository
 {
     private readonly BotanIADbContext _db;
 

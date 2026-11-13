@@ -1,11 +1,14 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text.Json;
+using BotanIA.Api.Contracts.Plants;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Plants.DTOs;
 using BotanIA.Application.Plants.Interfaces;
+using BotanIA.Application.Plants.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BotanIA.Api.Controllers;
 
@@ -13,15 +16,54 @@ namespace BotanIA.Api.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [ProducesResponseType(StatusCodes.Status401Unauthorized)]
-public class PlantsController(
-    IPlantService plantService,
-    IPlantImageAnalyzer plantImageAnalyzer,
-    IPlantSpeciesIdentifier plantSpeciesIdentifier,
-    ISpeciesResolver speciesResolver,
-    IPlantPhotoStorage plantPhotoStorage,
-    IPlantImageNormalizer imageNormalizer,
-    ILogger<PlantsController> logger) : ControllerBase
+public class PlantsController : ControllerBase
 {
+    private readonly IPlantService plantService;
+    private readonly IPlantIdentificationWorkflowService _workflowService;
+    private readonly ISpeciesResolver speciesResolver;
+    private readonly IPlantPhotoStorage plantPhotoStorage;
+    private readonly IPlantImageNormalizer imageNormalizer;
+    private readonly ILogger<PlantsController> logger;
+
+    [ActivatorUtilitiesConstructor]
+    public PlantsController(
+        IPlantService plantService,
+        IPlantIdentificationWorkflowService workflowService,
+        ISpeciesResolver speciesResolver,
+        IPlantPhotoStorage plantPhotoStorage,
+        IPlantImageNormalizer imageNormalizer,
+        ILogger<PlantsController> logger)
+    {
+        this.plantService = plantService;
+        _workflowService = workflowService;
+        this.speciesResolver = speciesResolver;
+        this.plantPhotoStorage = plantPhotoStorage;
+        this.imageNormalizer = imageNormalizer;
+        this.logger = logger;
+    }
+
+    public PlantsController(
+        IPlantService plantService,
+        IPlantImageAnalyzer plantImageAnalyzer,
+        IPlantSpeciesIdentifier plantSpeciesIdentifier,
+        ISpeciesResolver speciesResolver,
+        IPlantPhotoStorage plantPhotoStorage,
+        IPlantImageNormalizer imageNormalizer,
+        ILogger<PlantsController> logger)
+        : this(
+            plantService,
+            new PlantIdentificationWorkflowService(
+                imageNormalizer,
+                plantImageAnalyzer,
+                plantSpeciesIdentifier,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<PlantIdentificationWorkflowService>.Instance),
+            speciesResolver,
+            plantPhotoStorage,
+            imageNormalizer,
+            logger)
+    {
+    }
+
     private const long MaxImageSizeBytes = 12 * 1024 * 1024;
     private const int MaxSuggestedNameLength = 200;
     private static readonly HashSet<string> AllowedContentTypes =
@@ -765,46 +807,13 @@ public class PlantsController(
         var plantNetUsed = detailed;
         try
         {
-            var normalizedName = string.IsNullOrWhiteSpace(suggestedName) ? null : suggestedName;
-            PlantIdentificationResult result;
             await using var upload = photo.OpenReadStream();
-            await using var image = await imageNormalizer.NormalizeAsync(upload, cancellationToken);
-            if (detailed)
-            {
-                result = await plantSpeciesIdentifier.IdentifyAsync(
-                    image,
-                    "image/jpeg",
-                    cancellationToken);
-                if (HasPlantIdentification(result))
-                {
-                    result = await CompleteMissingCareDataAsync(result, cancellationToken);
-                }
-            }
-            else
-            {
-                result = await plantImageAnalyzer.AnalyzeAsync(
-                    image,
-                    "image/jpeg",
-                    normalizedName,
-                    cancellationToken);
-
-                if (!HasPlantIdentification(result)
-                    || string.Equals(result.Confianza, "baja", StringComparison.OrdinalIgnoreCase))
-                {
-                    logger.LogInformation(
-                        "LM Studio no identificó la planta con suficiente confianza; se intentará identificarla con Pl@ntNet.");
-                    plantNetUsed = true;
-                    image.Position = 0;
-                    result = await plantSpeciesIdentifier.IdentifyAsync(
-                        image,
-                        "image/jpeg",
-                        cancellationToken);
-                }
-                if (plantNetUsed && HasPlantIdentification(result))
-                {
-                    result = await CompleteMissingCareDataAsync(result, cancellationToken);
-                }
-            }
+            var result = await _workflowService.AnalyzeImageAsync(
+                upload,
+                photo.ContentType,
+                suggestedName,
+                detailed,
+                cancellationToken);
 
             return Ok(result);
         }
@@ -882,91 +891,6 @@ public class PlantsController(
                 title: "El análisis demoró demasiado.",
                 detail: "Volvé a intentar el análisis.");
         }
-    }
-
-    private static bool HasPlantIdentification(PlantIdentificationResult result)
-    {
-        return IsUsablePlantName(result.Planta)
-            || IsUsablePlantName(result.FichaPlanta?.NombreCientifico);
-    }
-
-    private static bool IsUsablePlantName(string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return false;
-        }
-
-        var normalizedName = name.Trim().ToLowerInvariant();
-        return !normalizedName.Contains("indetermin", StringComparison.Ordinal)
-            && !normalizedName.Contains("no identific", StringComparison.Ordinal)
-            && !normalizedName.Contains("no encontr", StringComparison.Ordinal)
-            && !normalizedName.Contains("no determin", StringComparison.Ordinal)
-            && !normalizedName.Contains("desconocid", StringComparison.Ordinal)
-            && !normalizedName.Contains("sin identificar", StringComparison.Ordinal);
-    }
-
-    private async Task<PlantIdentificationResult> CompleteMissingCareDataAsync(
-        PlantIdentificationResult result,
-        CancellationToken cancellationToken)
-    {
-        var sheet = result.FichaPlanta;
-        var commonName = result.Planta;
-        var scientificName = sheet?.NombreCientifico;
-        if (sheet is null
-            || (string.IsNullOrWhiteSpace(commonName) && string.IsNullOrWhiteSpace(scientificName)))
-        {
-            return result;
-        }
-
-        var missingCareData = string.IsNullOrWhiteSpace(sheet.TipoPlanta)
-            || sheet.DemandaAgua == "desconocida"
-            || string.IsNullOrWhiteSpace(sheet.LuzRecomendada)
-            || string.IsNullOrWhiteSpace(sheet.SustratoRecomendado)
-            || result.Advertencias.Length == 0;
-        if (!missingCareData)
-        {
-            return result;
-        }
-
-        try
-        {
-            var completedResult = await plantImageAnalyzer.CompleteCareSheetAsync(
-                result,
-                cancellationToken);
-
-            return completedResult with
-            {
-                Advertencias = completedResult.Advertencias
-                    .Append("Los cuidados sugeridos por LM Studio son orientativos. Verificá la especie y corregí los datos antes de guardarlos.")
-                    .Distinct(StringComparer.Ordinal)
-                    .ToArray()
-            };
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (HttpRequestException exception)
-        {
-            logger.LogWarning(exception, "LM Studio no pudo completar los cuidados de la especie identificada.");
-        }
-        catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning(exception, "LM Studio agotó el tiempo al completar los cuidados.");
-        }
-        catch (JsonException exception)
-        {
-            logger.LogWarning(exception, "LM Studio devolvió una ficha de cuidados inválida.");
-        }
-
-        return result with
-        {
-            Advertencias = result.Advertencias
-                .Append("LM Studio no pudo completar los cuidados; revisá la ficha y completá los campos manualmente.")
-                .Distinct(StringComparer.Ordinal)
-                .ToArray()
-        };
     }
 
     /// <summary>Registra una nueva semilla para el usuario autenticado.</summary>
@@ -1155,73 +1079,12 @@ public class PlantsController(
     }
 
 
-    public sealed class UploadSeedlingPhotoRequest
-    {
-        public IFormFile? Photo { get; set; }
-    }
-
-    public sealed class PlantDiagnosisPhotoRequest
-    {
-        public IFormFile? Photo { get; set; }
-    }
-
-    public sealed class CreatePlantFormRequest
-    {
-        public Guid? OwnerUserId { get; set; }
-        public string Name { get; set; } = string.Empty;
-        public string CommonName { get; set; } = string.Empty;
-        public string? ScientificName { get; set; }
-        public string? Category { get; set; }
-        public string LifecycleStage { get; set; } = "juvenile";
-        public string? Environment { get; set; }
-        public string? PotType { get; set; }
-        public decimal? PotVolumeLiters { get; set; }
-        public DateOnly? AcquiredAt { get; set; }
-        public string? Notes { get; set; }
-        public Guid LocationId { get; set; }
-        public Guid? LocationAreaId { get; set; }
-        public string? LocationName { get; set; }
-        public IFormFile? Photo { get; set; }
-        public string? IdentificationResult { get; set; }
-    }
-
-    public sealed class AnalyzePlantFormRequest
-    {
-        public IFormFile? Photo { get; set; }
-        public string? SuggestedName { get; set; }
-    }
-    public sealed class CreateSeedRequest
-    {
-        public string? CommonName { get; set; }
-        public string? ScientificName { get; set; }
-        public Guid LocationId { get; set; }
-        public Guid? LocationAreaId { get; set; }
-        public string? LocationName { get; set; }
-        public string? Environment { get; set; }
-        public string? PotType { get; set; }
-        public string? ImageUrl { get; set; }
-        public DateOnly? AcquiredAt { get; set; }
-        public string? Notes { get; set; }
-        public int Quantity { get; set; } = 1;
-    }
-
-    public sealed class CreateTaskRequest
-    {
-        public string? ActionType { get; set; }
-        public string? Title { get; set; }
-        public string? Instructions { get; set; }
-        public DateTimeOffset? DueAt { get; set; }
-    }
-    public sealed class WateringRequest
-    {
-        public Guid? TaskId { get; set; }
-        public bool Watered { get; set; }
-        public decimal? Amount { get; set; }
-        public string? Unit { get; set; }
-        public string? Notes { get; set; }
-    }
-    public sealed class SetMilestoneRequest
-    {
-        public bool Completed { get; set; }
-    }
+    public class UploadSeedlingPhotoRequest : BotanIA.Api.Contracts.Plants.UploadSeedlingPhotoRequest { }
+    public class PlantDiagnosisPhotoRequest : BotanIA.Api.Contracts.Plants.PlantDiagnosisPhotoRequest { }
+    public class CreatePlantFormRequest : BotanIA.Api.Contracts.Plants.CreatePlantFormRequest { }
+    public class AnalyzePlantFormRequest : BotanIA.Api.Contracts.Plants.AnalyzePlantFormRequest { }
+    public class CreateSeedRequest : BotanIA.Api.Contracts.Plants.CreateSeedRequest { }
+    public class CreateTaskRequest : BotanIA.Api.Contracts.Plants.CreateTaskRequest { }
+    public class WateringRequest : BotanIA.Api.Contracts.Plants.WateringRequest { }
+    public class SetMilestoneRequest : BotanIA.Api.Contracts.Plants.SetMilestoneRequest { }
 }
