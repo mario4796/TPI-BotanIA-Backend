@@ -27,10 +27,22 @@ public class AuthController : ControllerBase
     [ProducesResponseType<AuthSessionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Login(LoginRequestDto request, CancellationToken cancellationToken)
     {
-        var response = await _authService.LoginAsync(request, cancellationToken);
+        AuthResponseDto? response;
+        try
+        {
+            response = await _authService.LoginAsync(request, cancellationToken);
+        }
+        catch (AccountSuspendedException)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new ProblemDetails
+            {
+                Title = "Tu cuenta ha sido suspendida. Comunicate con nuestro equipo de soporte."
+            });
+        }
 
         if (response == null)
         {

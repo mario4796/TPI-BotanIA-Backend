@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using BotanIA.Application.Auth;
 using BotanIA.Application.Auth.DTOs;
 using Moq;
 
@@ -45,6 +46,26 @@ public sealed class AuthControllerTests
         });
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task queAlIniciarSesionConCuentaSuspendidaRetorneProhibidoConAviso()
+    {
+        using var app = new ApiTestFactory();
+        app.Auth.Setup(s => s.LoginAsync(It.IsAny<LoginRequestDto>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new AccountSuspendedException());
+        using var client = app.Client();
+
+        var response = await client.PostAsJsonAsync("/api/accounts/login", new LoginRequestDto
+        {
+            Email = "ana@botania.test",
+            Password = "secreta"
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Contains(
+            "Tu cuenta ha sido suspendida. Comunicate con nuestro equipo de soporte.",
+            await response.Content.ReadAsStringAsync());
     }
 
     [Fact]
