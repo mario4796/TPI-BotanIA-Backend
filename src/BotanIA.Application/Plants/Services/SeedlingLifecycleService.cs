@@ -11,6 +11,7 @@ namespace BotanIA.Application.Plants.Services;
 public sealed class SeedlingLifecycleService : ISeedlingLifecycleService
 {
     private readonly IPlantRepository _plantRepository;
+    private readonly IPlantReadRepository _plantReadRepository;
     private readonly ISpeciesRepository _speciesRepository;
     private readonly ILocationRepository _locationRepository;
     private readonly ILocationAreaRepository _locationAreaRepository;
@@ -22,6 +23,7 @@ public sealed class SeedlingLifecycleService : ISeedlingLifecycleService
 
     public SeedlingLifecycleService(
         IPlantRepository plantRepository,
+        IPlantReadRepository plantReadRepository,
         ISpeciesRepository speciesRepository,
         ILocationRepository locationRepository,
         ILocationAreaRepository locationAreaRepository,
@@ -32,6 +34,7 @@ public sealed class SeedlingLifecycleService : ISeedlingLifecycleService
         IUnitOfWork unitOfWork)
     {
         _plantRepository = plantRepository;
+        _plantReadRepository = plantReadRepository;
         _speciesRepository = speciesRepository;
         _locationRepository = locationRepository;
         _locationAreaRepository = locationAreaRepository;
@@ -118,7 +121,7 @@ public sealed class SeedlingLifecycleService : ISeedlingLifecycleService
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
-        return await _plantRepository.GetCatalogItemByIdAsync(seedId, userId, cancellationToken);
+        return await _plantReadRepository.GetCatalogItemByIdAsync(seedId, userId, cancellationToken);
     }
 
     public async Task<bool> ConfirmSeedWateringAsync(
@@ -190,7 +193,7 @@ public sealed class SeedlingLifecycleService : ISeedlingLifecycleService
         await _plantPhotoRepository.AddAsync(photoRecord, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return await _plantRepository.GetSeedlingSheetByIdAsync(plantId, userId, cancellationToken);
+        return await _plantReadRepository.GetSeedlingSheetByIdAsync(plantId, userId, cancellationToken);
     }
 
     public async Task<bool> SetSeedlingMilestoneAsync(

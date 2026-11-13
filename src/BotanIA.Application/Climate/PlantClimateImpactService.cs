@@ -1,10 +1,11 @@
 using BotanIA.Application.Plants;
+using BotanIA.Application.Plants.Interfaces;
 
 namespace BotanIA.Application.Climate;
 
 public sealed class PlantClimateImpactService : IPlantClimateImpactService
 {
-    private readonly IPlantRepository _plants;
+    private readonly IPlantReadRepository _plants;
     private readonly IWeatherService _weather;
 
     // MVP2: perfiles mínimos tipados para validar el flujo completo.
@@ -18,7 +19,7 @@ public sealed class PlantClimateImpactService : IPlantClimateImpactService
     private static readonly ClimateProfile DefaultProfile = new(5m, 35m);
 
     public PlantClimateImpactService(
-        IPlantRepository plants,
+        IPlantReadRepository plants,
         IWeatherService weather)
     {
         _plants = plants;

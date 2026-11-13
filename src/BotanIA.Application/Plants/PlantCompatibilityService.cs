@@ -11,12 +11,12 @@ namespace BotanIA.Application.Plants;
 public class PlantCompatibilityService : IPlantCompatibilityService
 {
     private readonly IPlantCompatibilityRepository _plantCompatibilityRepository;
-    private readonly IPlantRepository _plantRepository;
+    private readonly IPlantReadRepository _plantRepository;
     private readonly ILocationAreaRepository _locationAreaRepository;
     private readonly ISpeciesRepository _speciesRepository;
 
     public PlantCompatibilityService(
-        IPlantRepository plantRepository,
+        IPlantReadRepository plantRepository,
         IPlantCompatibilityRepository plantCompatibilityRepository,
         ILocationAreaRepository locationAreaRepository,
         ISpeciesRepository speciesRepository)

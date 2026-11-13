@@ -1,5 +1,6 @@
 using BotanIA.Application.Climate;
 using BotanIA.Application.Plants;
+using BotanIA.Application.Plants.Interfaces;
 using Moq;
 
 namespace BotanIA.Application.Tests;
@@ -14,7 +15,7 @@ public sealed class PlantClimateImpactServiceTests
         var userId = Guid.NewGuid();
         var outdoorPlant = Candidate("Albahaca exterior", "Ocimum basilicum", "outdoor");
         var indoorPlant = Candidate("Monstera interior", "Monstera deliciosa", "indoor");
-        var plantRepositoryMock = new Mock<IPlantRepository>(MockBehavior.Strict);
+        var plantRepositoryMock = new Mock<IPlantReadRepository>(MockBehavior.Strict);
         plantRepositoryMock
             .Setup(repository => repository.GetClimateCandidatesByLocationIdAsync(
                 locationId,
@@ -54,7 +55,7 @@ public sealed class PlantClimateImpactServiceTests
         var locationId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var basil = Candidate("Albahaca", "Ocimum basilicum", "covered");
-        var plantRepositoryMock = new Mock<IPlantRepository>(MockBehavior.Strict);
+        var plantRepositoryMock = new Mock<IPlantReadRepository>(MockBehavior.Strict);
         plantRepositoryMock
             .Setup(repository => repository.GetClimateCandidatesByLocationIdAsync(
                 locationId,
@@ -93,7 +94,7 @@ public sealed class PlantClimateImpactServiceTests
         var locationId = Guid.NewGuid();
         var userId = Guid.NewGuid();
         var seed = Candidate("Semilla", "Ocimum basilicum", "outdoor", "seed");
-        var plantRepositoryMock = new Mock<IPlantRepository>(MockBehavior.Strict);
+        var plantRepositoryMock = new Mock<IPlantReadRepository>(MockBehavior.Strict);
         plantRepositoryMock
             .Setup(repository => repository.GetClimateCandidatesByLocationIdAsync(
                 locationId,

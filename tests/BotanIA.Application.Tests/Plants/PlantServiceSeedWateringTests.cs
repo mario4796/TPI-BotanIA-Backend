@@ -23,6 +23,7 @@ public sealed class PlantServiceSeedWateringTests
     {
         _seedlingService = new SeedlingLifecycleService(
             _plantRepoMock.Object,
+            Mock.Of<IPlantReadRepository>(),
             Mock.Of<ISpeciesRepository>(),
             Mock.Of<ILocationRepository>(),
             Mock.Of<ILocationAreaRepository>(),
