@@ -63,7 +63,7 @@ public sealed class AuthServiceTests
     }
 
     [Fact]
-    public async Task queAlHacerLoginConCuentaSuspendidaRetorneNull()
+    public async Task queAlHacerLoginConCuentaSuspendidaLanceExcepcion()
     {
         var request = new LoginRequestDto { Email = "suspendido@botania.com", Password = "PasswordCorrecta123" };
         var user = CrearUsuarioDePrueba(request.Email, request.Password);
@@ -79,9 +79,10 @@ public sealed class AuthServiceTests
         var jwtGeneratorMock = new Mock<IJwtGenerator>(MockBehavior.Strict);
         var service = new AuthService(userRepositoryMock.Object, jwtGeneratorMock.Object);
 
-        var result = await service.LoginAsync(request);
+        var exception = await Assert.ThrowsAsync<AccountSuspendedException>(
+            () => service.LoginAsync(request));
 
-        Assert.Null(result);
+        Assert.Equal("La cuenta está suspendida.", exception.Message);
         jwtGeneratorMock.VerifyNoOtherCalls();
     }
 
