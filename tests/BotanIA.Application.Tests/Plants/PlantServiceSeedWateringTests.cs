@@ -5,6 +5,7 @@ using BotanIA.Application.Locations;
 using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Plants.Interfaces;
+using BotanIA.Application.Plants.Services;
 using BotanIA.Domain.Entities;
 using Moq;
 
@@ -16,25 +17,20 @@ public sealed class PlantServiceSeedWateringTests
     private readonly Mock<IPlantTaskRepository> _plantTaskRepoMock = new();
     private readonly Mock<INotificationRepository> _notificationRepoMock = new();
     private readonly Mock<IUnitOfWork> _uowMock = new();
-    private readonly PlantService _plantService;
+    private readonly SeedlingLifecycleService _seedlingService;
 
     public PlantServiceSeedWateringTests()
     {
-        _plantService = new PlantService(
+        _seedlingService = new SeedlingLifecycleService(
             _plantRepoMock.Object,
             Mock.Of<ISpeciesRepository>(),
             Mock.Of<ILocationRepository>(),
             Mock.Of<ILocationAreaRepository>(),
             Mock.Of<IPlantPhotoRepository>(),
             Mock.Of<IPlantPhotoStorage>(),
-            Mock.Of<IDevicePlantAssignmentRepository>(),
             _plantTaskRepoMock.Object,
-            Mock.Of<IAiRunRepository>(),
-            Mock.Of<IHealthAssessmentRepository>(),
-            Mock.Of<IPlantImageAnalyzer>(),
-            _uowMock.Object,
-            Mock.Of<ICareEventRepository>(),
-            _notificationRepoMock.Object);
+            _notificationRepoMock.Object,
+            _uowMock.Object);
     }
 
     [Fact]
@@ -66,7 +62,7 @@ public sealed class PlantServiceSeedWateringTests
             .Setup(r => r.ResolveTaskNotificationAsync(task.Id, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        var result = await _plantService.ConfirmSeedWateringAsync(plantId, userId);
+        var result = await _seedlingService.ConfirmSeedWateringAsync(plantId, userId);
 
         Assert.True(result);
         Assert.NotNull(eventoGuardado);
@@ -92,7 +88,7 @@ public sealed class PlantServiceSeedWateringTests
         _plantRepoMock.Setup(r => r.GetByIdAsync(plantId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(plant);
 
-        var result = await _plantService.ConfirmSeedWateringAsync(plantId, userId);
+        var result = await _seedlingService.ConfirmSeedWateringAsync(plantId, userId);
 
         Assert.False(result);
         _plantRepoMock.Verify(r => r.AddCareEventAsync(It.IsAny<CareEvent>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -117,7 +113,7 @@ public sealed class PlantServiceSeedWateringTests
             .ReturnsAsync(plant);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            _plantService.TransplantPlantAsync(plantId, userId));
+            _seedlingService.TransplantPlantAsync(plantId, userId));
 
         Assert.Contains("tres hitos", exception.Message);
         Assert.Equal("seedling", plant.LifecycleStage);
@@ -144,7 +140,7 @@ public sealed class PlantServiceSeedWateringTests
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(plant);
 
-        var result = await _plantService.TransplantPlantAsync(plantId, userId);
+        var result = await _seedlingService.TransplantPlantAsync(plantId, userId);
 
         Assert.True(result);
         Assert.Equal("juvenile", plant.LifecycleStage);
