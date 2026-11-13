@@ -33,6 +33,11 @@ public class AuthService : IAuthService
             return null;
         }
 
+        if (user.DisabledAt is not null)
+        {
+            throw new AccountSuspendedException();
+        }
+
         string tokenReal = _jwtGenerator.GenerateToken(user.Id, user.Email, user.PlanTier, user.Role);
 
         return new AuthResponseDto
@@ -107,6 +112,7 @@ public class AuthService : IAuthService
         AvatarUrl = user.AvatarUrl,
         TemperatureUnit = user.TemperatureUnit,
         PlanTier = user.PlanTier,
+        Role = user.Role,
         TimeZone = user.TimeZone
     };
 }

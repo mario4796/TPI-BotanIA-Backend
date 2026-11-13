@@ -12,6 +12,7 @@ namespace BotanIA.Application.Auth.DTOs
         public string? AvatarUrl { get; set; }
         public string TemperatureUnit { get; set; } = "celsius";
         public string PlanTier { get; set; } = "freemium";
+        public string Role { get; set; } = "user";
         public string TimeZone { get; set; } = "America/Argentina/Buenos_Aires";
     }
 }
