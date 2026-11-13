@@ -28,9 +28,14 @@ public class AuthService : IAuthService
     {
         var user = await _userRepository.GetByEmailAsync(request.Email, cancellationToken);
 
-        if (user == null || user.DisabledAt is not null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
+        if (user == null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
         {
             return null;
+        }
+
+        if (user.DisabledAt is not null)
+        {
+            throw new AccountSuspendedException();
         }
 
         string tokenReal = _jwtGenerator.GenerateToken(user.Id, user.Email, user.PlanTier, user.Role);
