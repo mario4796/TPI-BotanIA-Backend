@@ -5,6 +5,7 @@ using BotanIA.Application.Locations;
 using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Plants.Interfaces;
+using BotanIA.Application.Plants.Services;
 using BotanIA.Domain.Entities;
 using Moq;
 
@@ -20,13 +21,11 @@ public sealed class PlantServiceArchiveTests
     private readonly Mock<IDevicePlantAssignmentRepository> _devicePlantAssignmentRepositoryMock = new();
     private readonly Mock<IPlantTaskRepository> _plantTaskRepositoryMock = new();
     private readonly Mock<IAiRunRepository> _aiRunRepositoryMock = new();
-    private readonly Mock<IHealthAssessmentRepository> _healthAssessmentRepositoryMock = new();
-    private readonly Mock<IPlantImageAnalyzer> _plantImageAnalyzerMock = new();
     private readonly Mock<IUnitOfWork> _unitOfWorkMock = new();
 
-    private PlantService CreateService()
+    private PlantLifecycleService CreateService()
     {
-        return new PlantService(
+        return new PlantLifecycleService(
             _plantRepositoryMock.Object,
             _speciesRepositoryMock.Object,
             _locationRepositoryMock.Object,
@@ -36,11 +35,7 @@ public sealed class PlantServiceArchiveTests
             _devicePlantAssignmentRepositoryMock.Object,
             _plantTaskRepositoryMock.Object,
             _aiRunRepositoryMock.Object,
-            _healthAssessmentRepositoryMock.Object,
-            _plantImageAnalyzerMock.Object,
-            _unitOfWorkMock.Object,
-            Mock.Of<ICareEventRepository>(),
-            Mock.Of<INotificationRepository>());
+            _unitOfWorkMock.Object);
     }
 
     [Fact]

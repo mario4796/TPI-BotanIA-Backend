@@ -7,6 +7,7 @@ using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Plants.DTOs;
 using BotanIA.Application.Plants.Interfaces;
+using BotanIA.Application.Plants.Services;
 using BotanIA.Domain.Entities;
 using Moq;
 
@@ -34,21 +35,11 @@ public sealed class PlantServiceTests
             .Setup(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(1);
 
-        var service = new PlantService(
+        var service = new PlantPhotoService(
             plantRepository.Object,
-            Mock.Of<ISpeciesRepository>(),
-            Mock.Of<ILocationRepository>(),
-            Mock.Of<ILocationAreaRepository>(),
             photoRepository.Object,
             Mock.Of<IPlantPhotoStorage>(),
-            Mock.Of<IDevicePlantAssignmentRepository>(),
-            Mock.Of<IPlantTaskRepository>(),
-            Mock.Of<IAiRunRepository>(),
-            Mock.Of<IHealthAssessmentRepository>(),
-            Mock.Of<IPlantImageAnalyzer>(),
-            unitOfWork.Object,
-            Mock.Of<ICareEventRepository>(),
-            Mock.Of<INotificationRepository>());
+            unitOfWork.Object);
 
         var result = await service.ArchivePhotoAsync(plantId, photoId, userId);
 
@@ -86,21 +77,11 @@ public sealed class PlantServiceTests
             .Setup(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(1);
 
-        var service = new PlantService(
+        var service = new PlantPhotoService(
             plantRepository.Object,
-            Mock.Of<ISpeciesRepository>(),
-            Mock.Of<ILocationRepository>(),
-            Mock.Of<ILocationAreaRepository>(),
             photoRepository.Object,
             photoStorage.Object,
-            Mock.Of<IDevicePlantAssignmentRepository>(),
-            Mock.Of<IPlantTaskRepository>(),
-            Mock.Of<IAiRunRepository>(),
-            Mock.Of<IHealthAssessmentRepository>(),
-            Mock.Of<IPlantImageAnalyzer>(),
-            unitOfWork.Object,
-            Mock.Of<ICareEventRepository>(),
-            Mock.Of<INotificationRepository>());
+            unitOfWork.Object);
 
         var result = await service.DeletePhotoAsync(plantId, photoId, userId);
 

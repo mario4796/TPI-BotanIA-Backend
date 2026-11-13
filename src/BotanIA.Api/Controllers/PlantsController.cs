@@ -18,7 +18,12 @@ namespace BotanIA.Api.Controllers;
 [ProducesResponseType(StatusCodes.Status401Unauthorized)]
 public class PlantsController : ControllerBase
 {
-    private readonly IPlantService plantService;
+    private readonly IPlantCatalogQueryService _catalogQueryService;
+    private readonly IPlantLifecycleService _lifecycleService;
+    private readonly ISeedlingLifecycleService _seedlingService;
+    private readonly IPlantCareTaskService _careTaskService;
+    private readonly IPlantDiagnosisService _diagnosisService;
+    private readonly IPlantPhotoService _photoService;
     private readonly IPlantIdentificationWorkflowService _workflowService;
     private readonly ISpeciesResolver speciesResolver;
     private readonly IPlantPhotoStorage plantPhotoStorage;
@@ -27,14 +32,24 @@ public class PlantsController : ControllerBase
 
     [ActivatorUtilitiesConstructor]
     public PlantsController(
-        IPlantService plantService,
+        IPlantCatalogQueryService catalogQueryService,
+        IPlantLifecycleService lifecycleService,
+        ISeedlingLifecycleService seedlingService,
+        IPlantCareTaskService careTaskService,
+        IPlantDiagnosisService diagnosisService,
+        IPlantPhotoService photoService,
         IPlantIdentificationWorkflowService workflowService,
         ISpeciesResolver speciesResolver,
         IPlantPhotoStorage plantPhotoStorage,
         IPlantImageNormalizer imageNormalizer,
         ILogger<PlantsController> logger)
     {
-        this.plantService = plantService;
+        _catalogQueryService = catalogQueryService;
+        _lifecycleService = lifecycleService;
+        _seedlingService = seedlingService;
+        _careTaskService = careTaskService;
+        _diagnosisService = diagnosisService;
+        _photoService = photoService;
         _workflowService = workflowService;
         this.speciesResolver = speciesResolver;
         this.plantPhotoStorage = plantPhotoStorage;
@@ -51,16 +66,21 @@ public class PlantsController : ControllerBase
         IPlantImageNormalizer imageNormalizer,
         ILogger<PlantsController> logger)
         : this(
-            plantService,
-            new PlantIdentificationWorkflowService(
+            catalogQueryService: plantService,
+            lifecycleService: plantService,
+            seedlingService: plantService,
+            careTaskService: plantService,
+            diagnosisService: plantService,
+            photoService: plantService,
+            workflowService: new PlantIdentificationWorkflowService(
                 imageNormalizer,
                 plantImageAnalyzer,
                 plantSpeciesIdentifier,
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<PlantIdentificationWorkflowService>.Instance),
-            speciesResolver,
-            plantPhotoStorage,
-            imageNormalizer,
-            logger)
+            speciesResolver: speciesResolver,
+            plantPhotoStorage: plantPhotoStorage,
+            imageNormalizer: imageNormalizer,
+            logger: logger)
     {
     }
 
@@ -91,7 +111,7 @@ public class PlantsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var userId = GetCurrentUserId();
-        var plants = await plantService.GetCatalogAsync(userId, cancellationToken, locationId);
+        var plants = await _catalogQueryService.GetCatalogAsync(userId, cancellationToken, locationId);
         return Ok(plants);
     }
 
@@ -129,7 +149,7 @@ public class PlantsController : ControllerBase
         Guid id,
         CancellationToken cancellationToken)
     {
-        var result = await plantService.ArchivePlantAsync(id, GetCurrentUserId(), cancellationToken);
+        var result = await _lifecycleService.ArchivePlantAsync(id, GetCurrentUserId(), cancellationToken);
         return result == ArchivePlantResult.Success
             ? NoContent()
             : NotFound(new ProblemDetails
@@ -150,7 +170,7 @@ public class PlantsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var userId = GetCurrentUserId();
-        var sheet = await plantService.GetSheetByIdAsync(id, userId, cancellationToken);
+        var sheet = await _catalogQueryService.GetSheetByIdAsync(id, userId, cancellationToken);
         if (sheet is null)
         {
             return NotFound(new ProblemDetails
@@ -172,7 +192,7 @@ public class PlantsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var userId = GetCurrentUserId();
-        var seed = await plantService.GetSeedSheetByIdAsync(id, userId, cancellationToken);
+        var seed = await _catalogQueryService.GetSeedSheetByIdAsync(id, userId, cancellationToken);
         if (seed is null)
         {
             return NotFound(new ProblemDetails
@@ -194,7 +214,7 @@ public class PlantsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var userId = GetCurrentUserId();
-        var convertedPlant = await plantService.ConvertSeedToPlantAsync(id, userId, cancellationToken);
+        var convertedPlant = await _seedlingService.ConvertSeedToPlantAsync(id, userId, cancellationToken);
         if (convertedPlant is null)
         {
             return NotFound(new ProblemDetails
@@ -219,7 +239,7 @@ public class PlantsController : ControllerBase
         var userId = GetCurrentUserId();
         try
         {
-            var ok = await plantService.TransplantPlantAsync(id, userId, cancellationToken);
+            var ok = await _seedlingService.TransplantPlantAsync(id, userId, cancellationToken);
             if (!ok)
             {
                 return NotFound(new ProblemDetails
@@ -282,7 +302,7 @@ public class PlantsController : ControllerBase
         {
             await using var upload = photo.OpenReadStream();
             await using var image = await imageNormalizer.NormalizeAsync(upload, cancellationToken);
-            var result = await plantService.DiagnoseByPhotoComparisonAsync(
+            var result = await _diagnosisService.DiagnoseByPhotoComparisonAsync(
                 id,
                 GetCurrentUserId(),
                 image,
@@ -351,7 +371,7 @@ public class PlantsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var userId = GetCurrentUserId();
-        var result = await plantService.ArchivePlantAsync(id, userId, cancellationToken);
+        var result = await _lifecycleService.ArchivePlantAsync(id, userId, cancellationToken);
         return result switch
         {
             ArchivePlantResult.Success => NoContent(),
@@ -379,7 +399,7 @@ public class PlantsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var userId = GetCurrentUserId();
-        var result = await plantService.UnarchivePlantAsync(id, userId, cancellationToken);
+        var result = await _lifecycleService.UnarchivePlantAsync(id, userId, cancellationToken);
         return result switch
         {
             UnarchivePlantResult.Success => NoContent(),
@@ -404,7 +424,7 @@ public class PlantsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var userId = GetCurrentUserId();
-        var plants = await plantService.GetMyPlantsAsync(userId, cancellationToken);
+        var plants = await _catalogQueryService.GetMyPlantsAsync(userId, cancellationToken);
         return Ok(plants);
     }
 
@@ -417,7 +437,7 @@ public class PlantsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var userId = GetCurrentUserId();
-        var plant = await plantService.GetPlantDetailAsync(id, userId, cancellationToken);
+        var plant = await _catalogQueryService.GetPlantDetailAsync(id, userId, cancellationToken);
         if (plant is null)
         {
             return NotFound(new ProblemDetails
@@ -439,7 +459,7 @@ public class PlantsController : ControllerBase
         Guid photoId,
         CancellationToken cancellationToken)
     {
-        var archived = await plantService.ArchivePhotoAsync(
+        var archived = await _photoService.ArchivePhotoAsync(
             id,
             photoId,
             GetCurrentUserId(),
@@ -462,7 +482,7 @@ public class PlantsController : ControllerBase
         Guid photoId,
         CancellationToken cancellationToken)
     {
-        var deleted = await plantService.DeletePhotoAsync(
+        var deleted = await _photoService.DeletePhotoAsync(
             id,
             photoId,
             GetCurrentUserId(),
@@ -604,7 +624,7 @@ public class PlantsController : ControllerBase
             normalizedImage is null ? null : "image/jpeg",
             identificationResult);
 
-        var createdPlant = await plantService.CreatePlantAsync(command, cancellationToken);
+        var createdPlant = await _lifecycleService.CreatePlantAsync(command, cancellationToken);
         return CreatedAtAction(nameof(GetPlantDetail), new { id = createdPlant.Id }, createdPlant);
     }
 
@@ -659,7 +679,7 @@ public class PlantsController : ControllerBase
             try
             {
                 await using var imageStream = await imageNormalizer.NormalizeAsync(upload, cancellationToken);
-                updatedSheet = await plantService.UploadSeedlingPhotoAsync(
+                updatedSheet = await _seedlingService.UploadSeedlingPhotoAsync(
                     id,
                     userId,
                     imageStream,
@@ -946,7 +966,7 @@ public class PlantsController : ControllerBase
 
         try
         {
-            var created = await plantService.CreateSeedAsync(
+            var created = await _seedlingService.CreateSeedAsync(
                 new CreateSeedCommand(
                     GetCurrentUserId(),
                     commonName,
@@ -985,7 +1005,7 @@ public class PlantsController : ControllerBase
     {
         try
         {
-            var task = await plantService.CompleteDiagnosisTaskAsync(
+            var task = await _careTaskService.CompleteDiagnosisTaskAsync(
                 id,
                 taskId,
                 GetCurrentUserId(),
@@ -1012,7 +1032,7 @@ public class PlantsController : ControllerBase
     {
         if (request is null)
         {
-            var confirmed = await plantService.ConfirmSeedWateringAsync(id, GetCurrentUserId(), cancellationToken);
+            var confirmed = await _seedlingService.ConfirmSeedWateringAsync(id, GetCurrentUserId(), cancellationToken);
             return confirmed ? Ok(true) : NotFound(new { message = "Semilla no encontrada o sin autorización." });
         }
 
@@ -1028,7 +1048,7 @@ public class PlantsController : ControllerBase
         }
         try
         {
-            var result = await plantService.RecordWateringAsync(
+            var result = await _careTaskService.RecordWateringAsync(
                 id,
                 GetCurrentUserId(),
                 request.TaskId,
@@ -1060,7 +1080,7 @@ public class PlantsController : ControllerBase
     {
         try
         {
-            var updated = await plantService.SetSeedlingMilestoneAsync(
+            var updated = await _seedlingService.SetSeedlingMilestoneAsync(
                 id,
                 GetCurrentUserId(),
                 milestone,
