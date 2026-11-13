@@ -1,11 +1,14 @@
+using BotanIA.Application.ApiUsage;
 using BotanIA.Application.Climate;
 using BotanIA.Application.Locations;
 using BotanIA.Domain.Entities;
+using Moq;
 
 namespace BotanIA.Application.Tests;
 
 public sealed class WeatherServiceTests_ImplementAI
 {
+    private static readonly IApiUsageTracker Tracker = Mock.Of<IApiUsageTracker>();
     [Fact]
     public async Task queAlConsultarUnaUbicacionMapeeElClimaYConstruyaElPronosticoDiario()
     {
@@ -27,7 +30,7 @@ public sealed class WeatherServiceTests_ImplementAI
             Period("2026-10-09T12:00:00Z", 19, 10, "Clear")
         };
         var provider = new FakeWeatherProvider(Snapshot(forecast));
-        var service = new WeatherService(new FakeLocationRepository(location), provider);
+        var service = new WeatherService(new FakeLocationRepository(location), provider, Tracker);
 
         var result = await service.GetByLocationIdAsync(location.Id);
 
@@ -46,7 +49,8 @@ public sealed class WeatherServiceTests_ImplementAI
     {
         var service = new WeatherService(
             new FakeLocationRepository(null),
-            new FakeWeatherProvider(Snapshot([])));
+            new FakeWeatherProvider(Snapshot([])),
+            Tracker);
 
         await Assert.ThrowsAsync<WeatherLocationNotFoundException>(
             () => service.GetByLocationIdAsync(Guid.NewGuid()));
@@ -63,7 +67,8 @@ public sealed class WeatherServiceTests_ImplementAI
         };
         var service = new WeatherService(
             new FakeLocationRepository(location),
-            new FakeWeatherProvider(Snapshot([])));
+            new FakeWeatherProvider(Snapshot([])),
+            Tracker);
 
         await Assert.ThrowsAsync<WeatherLocationCoordinatesMissingException>(
             () => service.GetByLocationIdAsync(location.Id));

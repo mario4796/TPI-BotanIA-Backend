@@ -1,10 +1,12 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using BotanIA.Application.ApiUsage;
 using BotanIA.Application.Plants.DTOs;
 using BotanIA.Infrastructure.PlantAnalysis;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Moq;
 
 namespace BotanIA.Integration.Tests.PlantAnalysis;
 
@@ -172,7 +174,8 @@ public sealed class PlantNetPlantSpeciesIdentifierTests
         new(
             client,
             Options.Create(new PlantNetOptions { ApiKey = apiKey }),
-            NullLogger<PlantNetPlantSpeciesIdentifier>.Instance);
+            NullLogger<PlantNetPlantSpeciesIdentifier>.Instance,
+            Mock.Of<IApiUsageTracker>());
 
     private static HttpClient RespondingWith(string json, HttpStatusCode statusCode = HttpStatusCode.OK) =>
         new(new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse(json, statusCode))))

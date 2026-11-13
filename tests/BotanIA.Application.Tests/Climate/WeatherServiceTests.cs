@@ -1,3 +1,4 @@
+using BotanIA.Application.ApiUsage;
 using BotanIA.Application.Climate;
 using BotanIA.Application.Locations;
 using BotanIA.Domain.Entities;
@@ -7,6 +8,7 @@ namespace BotanIA.Application.Tests;
 
 public sealed class WeatherServiceTests
 {
+    private static readonly IApiUsageTracker Tracker = Mock.Of<IApiUsageTracker>();
     [Fact]
     public async Task queAlConsultarUnaUbicacionMapeeElClimaYConstruyaElPronosticoDiario()
     {
@@ -44,7 +46,8 @@ public sealed class WeatherServiceTests
             .ReturnsAsync(snapshot);
         var service = new WeatherService(
             locationRepositoryMock.Object,
-            weatherProviderMock.Object);
+            weatherProviderMock.Object,
+            Tracker);
 
         // When
         var result = await service.GetByLocationIdAsync(location.Id);
@@ -80,7 +83,8 @@ public sealed class WeatherServiceTests
         var weatherProviderMock = new Mock<IWeatherProvider>(MockBehavior.Strict);
         var service = new WeatherService(
             locationRepositoryMock.Object,
-            weatherProviderMock.Object);
+            weatherProviderMock.Object,
+            Tracker);
 
         // When
         var exception = await Record.ExceptionAsync(
@@ -113,7 +117,8 @@ public sealed class WeatherServiceTests
         var weatherProviderMock = new Mock<IWeatherProvider>(MockBehavior.Strict);
         var service = new WeatherService(
             locationRepositoryMock.Object,
-            weatherProviderMock.Object);
+            weatherProviderMock.Object,
+            Tracker);
 
         // When
         var exception = await Record.ExceptionAsync(
