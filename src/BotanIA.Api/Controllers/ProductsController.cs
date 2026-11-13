@@ -1,18 +1,18 @@
-using BotanIA.Application.Store.Interfaces;
+using BotanIA.Application.Products;
 using BotanIA.Domain.Entities;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BotanIA.Api.Controllers;
 
 [ApiController]
-[Route("api/[controller]")]
+[Route("api/products")]
 public sealed class ProductsController : ControllerBase
 {
-    private readonly IProductRepository _productRepository;
+    private readonly IProductService _productService;
 
-    public ProductsController(IProductRepository productRepository)
+    public ProductsController(IProductService productService)
     {
-        _productRepository = productRepository;
+        _productService = productService;
     }
 
     [HttpGet]
@@ -20,7 +20,7 @@ public sealed class ProductsController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<Product>>> GetAll(
         CancellationToken cancellationToken)
     {
-        return Ok(await _productRepository.GetAllAsync(cancellationToken));
+        return Ok(await _productService.GetAllAsync(cancellationToken));
     }
 
     [HttpGet("{id:guid}")]
@@ -30,7 +30,7 @@ public sealed class ProductsController : ControllerBase
         Guid id,
         CancellationToken cancellationToken)
     {
-        var product = await _productRepository.GetByIdAsync(id, cancellationToken);
+        var product = await _productService.GetByIdAsync(id, cancellationToken);
         return product is null ? NotFound() : Ok(product);
     }
 }
