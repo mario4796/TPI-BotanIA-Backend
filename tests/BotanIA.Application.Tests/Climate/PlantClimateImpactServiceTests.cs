@@ -118,7 +118,7 @@ public sealed class PlantClimateImpactServiceTests
         string scientificName,
         string environment,
         string lifecycleStage = "mature") =>
-        new(Guid.NewGuid(), Guid.NewGuid(), name, name, scientificName, "Casa", environment, lifecycleStage);
+        new(Guid.NewGuid(), Guid.NewGuid(), name, name, scientificName, "Casa", environment, lifecycleStage, null);
 
     private static WeatherDto Weather(
         Guid locationId,

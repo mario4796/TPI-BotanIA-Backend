@@ -605,8 +605,13 @@ public sealed class PlantRepository : IPlantRepository
                 species != null ? species.CommonName : null,
                 species != null ? species.ScientificName : null,
                 location.Name,
-                 plant.Environment,
-                plant.LifecycleStage)
+                plant.Environment,
+                plant.LifecycleStage,
+                _db.PlantPhotos
+                    .Where(photo => photo.PlantId == plant.Id && photo.ArchivedAt == null)
+                    .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
+                    .Select(photo => photo.StorageKey)
+                    .FirstOrDefault())
         ).ToListAsync(cancellationToken);
     }
     public async Task<IEnumerable<Plant>> GetPlantsByLocationAreaId(Guid locationAreaId, CancellationToken cancellationToken = default)
