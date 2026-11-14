@@ -9,6 +9,10 @@ namespace BotanIA.Domain.Entities
         public Guid Id { get; set; }
         public Guid UserId { get; set; }
         public decimal TotalAmount { get; set; }
+        public string ShippingAddress { get; set; } = string.Empty;
+        public string ShippingPostalCode { get; set; } = string.Empty;
+        public decimal? ShippingDistanceKm { get; set; }
+        public decimal ShippingAmount { get; set; }
         public string Status { get; set; } = "pending"; // pending, approved, rejected, shipped
         public string? MpPaymentId { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

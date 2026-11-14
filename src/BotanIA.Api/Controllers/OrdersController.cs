@@ -11,10 +11,24 @@ namespace BotanIA.Api.Controllers;
 public class OrdersController : ControllerBase
 {
     private readonly ICheckoutService _checkoutService;
+    private readonly IShippingService _shippingService;
 
-    public OrdersController(ICheckoutService checkoutService)
+    public OrdersController(ICheckoutService checkoutService, IShippingService shippingService)
     {
         _checkoutService = checkoutService;
+        _shippingService = shippingService;
+    }
+
+    [HttpPost("shipping-quote")]
+    [Authorize(Roles = "user")]
+    public async Task<ActionResult<ShippingQuote>> GetShippingQuote(
+        [FromBody] ShippingAddress request,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(request.Address) || string.IsNullOrWhiteSpace(request.PostalCode))
+            return BadRequest("La dirección y el código postal son obligatorios.");
+
+        return Ok(await _shippingService.CalculateAsync(request, cancellationToken));
     }
 
     // 1. Iniciar compra y obtener link de Mercado Pago (Solo rol "user")

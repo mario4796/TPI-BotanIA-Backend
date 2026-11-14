@@ -56,6 +56,7 @@ public static class DependencyInjection
         services.AddHostedService<MqttDeviceWorker>();
         services.AddHostedService<DeviceConnectivityWorker>();
         services.AddScoped<ICheckoutService, CheckoutService>();
+        services.AddScoped<IShippingService, ShippingService>();
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<BotanIADbContext>());
         services.AddScoped<IAppUserRepository, AppUserRepository>();
@@ -130,6 +131,20 @@ public static class DependencyInjection
         {
             client.BaseAddress = new Uri("https://apis.datos.gob.ar/georef/api/v2.0/");
             client.Timeout = TimeSpan.FromSeconds(15);
+        });
+
+        services.AddHttpClient("ShippingGeocoder", client =>
+        {
+            client.BaseAddress = new Uri("https://nominatim.openstreetmap.org/");
+            client.Timeout = TimeSpan.FromSeconds(15);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("BotanIA/1.0 (contacto@botania.com)");
+        });
+
+        services.AddHttpClient("ShippingRouter", client =>
+        {
+            client.BaseAddress = new Uri("https://router.project-osrm.org/");
+            client.Timeout = TimeSpan.FromSeconds(15);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("BotanIA/1.0 (contacto@botania.com)");
         });
 
         return services;

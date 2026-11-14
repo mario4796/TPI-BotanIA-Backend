@@ -65,6 +65,8 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
         {
             entity.ToTable("orders", "store");
             entity.Property(o => o.TotalAmount).HasPrecision(10, 2);
+            entity.Property(o => o.ShippingDistanceKm).HasPrecision(10, 2);
+            entity.Property(o => o.ShippingAmount).HasPrecision(10, 2);
             entity.HasMany(o => o.Items)
                   .WithOne()
                   .HasForeignKey(i => i.OrderId)

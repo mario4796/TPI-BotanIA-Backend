@@ -397,6 +397,10 @@ CREATE TABLE store.orders (
         REFERENCES accounts.app_user(id)
         ON DELETE RESTRICT,
     total_amount decimal(10, 2) NOT NULL CHECK (total_amount >= 0),
+    shipping_address text NOT NULL DEFAULT '',
+    shipping_postal_code varchar(20) NOT NULL DEFAULT '',
+    shipping_distance_km decimal(10, 2),
+    shipping_amount decimal(10, 2) NOT NULL DEFAULT 0 CHECK (shipping_amount >= 0),
     status varchar(50) NOT NULL DEFAULT 'pending',
     mp_payment_id varchar(100),
     created_at timestamptz NOT NULL DEFAULT now(),

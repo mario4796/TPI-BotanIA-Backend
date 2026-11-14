@@ -4,7 +4,10 @@ namespace BotanIA.Application.Store;
 
 public record CheckoutItemDto(Guid ProductId, int Quantity);
 
-public record CreateCheckoutRequest(List<CheckoutItemDto> Items);
+public record CreateCheckoutRequest(
+    List<CheckoutItemDto> Items,
+    string Address = "",
+    string PostalCode = "");
 
 public record CheckoutResponse(Guid OrderId, string InitPoint);
 
