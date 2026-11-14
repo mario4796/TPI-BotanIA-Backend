@@ -5,15 +5,11 @@ public record SensorInfoDto(
     string? IdUnidad = null
 );
 
-public record LuzInfoDto(
-    string Tipo,
-    string Detalle,
-    int Porcentaje
-);
-
-public record HumedadInfoDto(
-    decimal? Actual,
-    string RangoOptimo
+public record CuidadosRecomendadosDto(
+    string? Luz,
+    string? HumedadSuelo,
+    string? TemperaturaAmbiente,
+    string? HumedadAmbiente
 );
 
 public record RecomendacionItemDto(
@@ -47,8 +43,7 @@ public record PlantSheetDataDto(
     string Descripcion,
     SensorInfoDto Sensor,
     string Estado,
-    LuzInfoDto Luz,
-    HumedadInfoDto Humedad,
+    CuidadosRecomendadosDto CuidadosRecomendados,
     string ProximaFertilizacion,
     IReadOnlyList<RecomendacionItemDto> Recomendaciones,
     IReadOnlyList<CalendarioItemDto> Calendario,

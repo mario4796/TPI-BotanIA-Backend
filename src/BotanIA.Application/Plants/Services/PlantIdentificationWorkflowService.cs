@@ -115,6 +115,9 @@ public sealed class PlantIdentificationWorkflowService : IPlantIdentificationWor
         var missingCareData = string.IsNullOrWhiteSpace(sheet.TipoPlanta)
             || sheet.DemandaAgua == "desconocida"
             || string.IsNullOrWhiteSpace(sheet.LuzRecomendada)
+            || string.IsNullOrWhiteSpace(sheet.HumedadSueloRecomendada)
+            || string.IsNullOrWhiteSpace(sheet.TemperaturaAmbienteRecomendada)
+            || string.IsNullOrWhiteSpace(sheet.HumedadAmbienteRecomendada)
             || string.IsNullOrWhiteSpace(sheet.SustratoRecomendado)
             || result.Advertencias.Length == 0;
         if (!missingCareData)
