@@ -37,6 +37,15 @@ public sealed record PlantCareSheet
     [JsonPropertyName("luzRecomendada")]
     public string? LuzRecomendada { get; init; }
 
+    [JsonPropertyName("humedadSueloRecomendada")]
+    public string? HumedadSueloRecomendada { get; init; }
+
+    [JsonPropertyName("temperaturaAmbienteRecomendada")]
+    public string? TemperaturaAmbienteRecomendada { get; init; }
+
+    [JsonPropertyName("humedadAmbienteRecomendada")]
+    public string? HumedadAmbienteRecomendada { get; init; }
+
     [JsonPropertyName("sustratoRecomendado")]
     public string? SustratoRecomendado { get; init; }
 

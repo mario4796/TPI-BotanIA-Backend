@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using BotanIA.Application.Plants;
 using Microsoft.EntityFrameworkCore;
 
@@ -199,15 +200,6 @@ public sealed partial class PlantReadRepository
                     join d in _db.Devices on a.DeviceId equals d.Id
                     select d.ExternalId
                 ).FirstOrDefault(),
-                MoistureReading = (
-                    from a in _db.DevicePlantAssignments
-                    where a.PlantId == plant.Id && a.UnassignedAt == null
-                    join sensor in _db.DeviceSensors on a.DeviceId equals sensor.DeviceId
-                    where sensor.MeasurementType == "soil_moisture"
-                    join reading in _db.SensorReadings on sensor.Id equals reading.DeviceSensorId
-                    orderby reading.ObservedAt descending
-                    select (decimal?)reading.Value
-                ).FirstOrDefault(),
                 ProximaFertilizacion = _db.PlantTasks
                     .Where(t => t.PlantId == plant.Id && t.Status == "pending" && t.ActionType == "fertilize")
                     .OrderBy(t => t.DueAt)
@@ -257,18 +249,24 @@ public sealed partial class PlantReadRepository
             ? PlantReadMappers.BuildSeedlingDevelopment(plantData.Plant)
             : null;
 
+        using var identificationResult = await _db.AiRuns
+            .AsNoTracking()
+            .Where(run => run.PlantId == plantId
+                          && run.Purpose == "species_identification"
+                          && run.Status == "completed")
+            .OrderByDescending(run => run.CompletedAt ?? run.RequestedAt)
+            .Select(run => run.ValidatedResult)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var cuidadosRecomendados = new CuidadosRecomendadosDto(
+            Luz: ReadCareRecommendation(identificationResult, "luzRecomendada"),
+            HumedadSuelo: ReadCareRecommendation(identificationResult, "humedadSueloRecomendada"),
+            TemperaturaAmbiente: ReadCareRecommendation(identificationResult, "temperaturaAmbienteRecomendada"),
+            HumedadAmbiente: ReadCareRecommendation(identificationResult, "humedadAmbienteRecomendada")
+        );
         var sensorInfo = new SensorInfoDto(
             Conectado: !string.IsNullOrEmpty(plantData.DeviceId),
             IdUnidad: plantData.DeviceId
-        );
-        var luzInfo = new LuzInfoDto(
-            Tipo: "Luz natural indirecta",
-            Detalle: "6-8 horas diarias recomendadas",
-            Porcentaje: 75
-        );
-        var humedadInfo = new HumedadInfoDto(
-            Actual: plantData.MoistureReading,
-            RangoOptimo: "40% - 60%"
         );
 
         var estado = PlantReadMappers.MapHealthStatus(plantData.Health);
@@ -287,12 +285,26 @@ public sealed partial class PlantReadRepository
             Descripcion: descripcion,
             Sensor: sensorInfo,
             Estado: estado,
-            Luz: luzInfo,
-            Humedad: humedadInfo,
+            CuidadosRecomendados: cuidadosRecomendados,
             ProximaFertilizacion: proximaFert,
             Recomendaciones: recomendaciones,
             Calendario: calendario,
             DesarrolloSeedling: desarrolloSeedling
         );
+    }
+
+    private static string? ReadCareRecommendation(JsonDocument? result, string propertyName)
+    {
+        if (result is null
+            || !result.RootElement.TryGetProperty("fichaPlanta", out var careSheet)
+            || careSheet.ValueKind != JsonValueKind.Object
+            || !careSheet.TryGetProperty(propertyName, out var recommendation)
+            || recommendation.ValueKind != JsonValueKind.String)
+        {
+            return null;
+        }
+
+        var value = recommendation.GetString()?.Trim();
+        return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 }

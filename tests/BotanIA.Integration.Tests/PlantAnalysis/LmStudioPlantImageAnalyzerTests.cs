@@ -85,7 +85,7 @@ public sealed class LmStudioPlantImageAnalyzerTests
 
             completionRequest = await request.Content!.ReadAsStringAsync(cancellationToken);
             return JsonResponse(
-                """{"output":[{"type":"message","content":"{\"fichaPlanta\":{\"tipoPlanta\":\"Sugerido por IA\",\"demandaAgua\":\"baja\",\"luzRecomendada\":\"Luz indirecta\",\"sustratoRecomendado\":\"Mezcla drenante\",\"criterioRiego\":\"Regar solo cuando el sustrato se seque\"},\"advertencias\":[\"Evitar el encharcamiento\"]}"}]}""");
+                """{"output":[{"type":"message","content":"{\"fichaPlanta\":{\"tipoPlanta\":\"Sugerido por IA\",\"demandaAgua\":\"baja\",\"luzRecomendada\":\"Luz indirecta\",\"humedadSueloRecomendada\":\"Mantener ligeramente húmedo\",\"temperaturaAmbienteRecomendada\":\"18-25 °C\",\"humedadAmbienteRecomendada\":\"40-60 %\",\"sustratoRecomendado\":\"Mezcla drenante\",\"criterioRiego\":\"Regar solo cuando el sustrato se seque\"},\"advertencias\":[\"Evitar el encharcamiento\"]}"}]}""");
         });
         using var client = new HttpClient(handler)
         {
@@ -114,6 +114,9 @@ public sealed class LmStudioPlantImageAnalyzerTests
         Assert.Equal("API confirmó este tipo", completed.FichaPlanta.TipoPlanta);
         Assert.Equal("baja", completed.FichaPlanta.DemandaAgua);
         Assert.Equal("Luz indirecta", completed.FichaPlanta.LuzRecomendada);
+        Assert.Equal("Mantener ligeramente húmedo", completed.FichaPlanta.HumedadSueloRecomendada);
+        Assert.Equal("18-25 °C", completed.FichaPlanta.TemperaturaAmbienteRecomendada);
+        Assert.Equal("40-60 %", completed.FichaPlanta.HumedadAmbienteRecomendada);
         Assert.Equal("Mezcla drenante", completed.FichaPlanta.SustratoRecomendado);
         Assert.Equal("Comprobar la humedad del sustrato antes de regar.", completed.FichaPlanta.CriterioRiego);
         Assert.Equal(new[] { "Confirmar la especie", "Evitar el encharcamiento" }, completed.Advertencias);
@@ -263,7 +266,7 @@ public sealed class LmStudioPlantImageAnalyzerTests
         Assert.Equal(
             "data:image/jpeg;base64,AQID",
             requestRoot.GetProperty("input")[1].GetProperty("data_url").GetString());
-        Assert.Equal(360, requestRoot.GetProperty("max_output_tokens").GetInt32());
+        Assert.Equal(480, requestRoot.GetProperty("max_output_tokens").GetInt32());
     }
 
     [Fact]
@@ -303,7 +306,7 @@ public sealed class LmStudioPlantImageAnalyzerTests
         Assert.Contains(
             "Volvé a identificar la planta usando la imagen como evidencia principal",
             requestJson.RootElement.GetProperty("system_prompt").GetString());
-        Assert.Equal(360, requestJson.RootElement.GetProperty("max_output_tokens").GetInt32());
+        Assert.Equal(480, requestJson.RootElement.GetProperty("max_output_tokens").GetInt32());
     }
 
     [Fact]
@@ -345,6 +348,9 @@ public sealed class LmStudioPlantImageAnalyzerTests
                 TipoPlanta = "Suculenta",
                 DemandaAgua = "baja",
                 LuzRecomendada = "Luz brillante",
+                HumedadSueloRecomendada = "Dejar secar entre riegos",
+                TemperaturaAmbienteRecomendada = "18-25 °C",
+                HumedadAmbienteRecomendada = "40-60 %",
                 SustratoRecomendado = "Drenante",
                 CriterioRiego = "Comprobar la humedad antes de regar."
             }
