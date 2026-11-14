@@ -38,6 +38,23 @@ public sealed class NotificationRepository : INotificationRepository
         await _db.Notifications.AddAsync(notification, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Notification>> ListPendingTelegramAsync(
+        int maxAttempts,
+        CancellationToken cancellationToken = default)
+    {
+        return await (
+            from n in _db.Notifications
+            join u in _db.Users on n.UserId equals u.Id
+            where n.ResolvedAt == null
+                  && !n.SentViaTelegram
+                  && n.TelegramAttempts < maxAttempts
+                  && u.TelegramChatId != null
+                  && u.DisabledAt == null
+            orderby n.Priority == "urgent" descending, n.CreatedAt ascending
+            select n
+        ).Take(100).ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyDictionary<Guid, PlantNotificationContext>> GetPlantContextByIdsAsync(
        IReadOnlyCollection<Guid> plantIds,
         CancellationToken cancellationToken = default)

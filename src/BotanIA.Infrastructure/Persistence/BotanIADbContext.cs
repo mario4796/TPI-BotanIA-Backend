@@ -32,6 +32,8 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     public DbSet<InterestItem> InterestItems => Set<InterestItem>();
     public DbSet<PlantCompatibility> PlantCompatibility { get; set; }
     public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<NotificationPreferences> NotificationPreferences => Set<NotificationPreferences>();
+    public DbSet<NotificationCategoryPreference> NotificationCategoryPreferences => Set<NotificationCategoryPreference>();
     public DbSet<Nursery> Nurseries => Set<Nursery>();
     public DbSet<NurseryReview> NurseryReviews => Set<NurseryReview>();
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();

@@ -34,16 +34,23 @@ public class NotificationWorker : BackgroundService
                 using var scope = _serviceProvider.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<BotanIADbContext>();
                 var weatherService = scope.ServiceProvider.GetRequiredService<IWeatherService>();
-                var pushService = scope.ServiceProvider.GetService<IPushNotificationService>();
+                var dispatcher = scope.ServiceProvider.GetService<INotificationDispatcher>();
 
                 var now = DateTimeOffset.UtcNow;
+                var pendingDispatch = new List<NotificationDispatchItem>();
 
                 await GenerateRecurringTasksAsync(db, stoppingToken);
                 await ResolveCompletedTaskNotificationsAsync(db, now, stoppingToken);
-                await ProcessTaskNotificationsAsync(db, pushService, now, stoppingToken);
-                await ProcessClimateRisksAsync(db, weatherService, pushService, stoppingToken);
+                await ProcessTaskNotificationsAsync(db, pendingDispatch, now, stoppingToken);
+                await ProcessClimateRisksAsync(db, weatherService, pendingDispatch, stoppingToken);
 
                 await db.SaveChangesAsync(stoppingToken);
+
+                if (dispatcher is not null)
+                {
+                    await dispatcher.DispatchBatchAsync(pendingDispatch, stoppingToken);
+                    await dispatcher.FlushPendingTelegramAsync(stoppingToken);
+                }
             }
             catch (Exception ex)
             {
@@ -122,7 +129,7 @@ public class NotificationWorker : BackgroundService
 
     private async Task ProcessTaskNotificationsAsync(
         BotanIADbContext db,
-        IPushNotificationService? pushService,
+        ICollection<NotificationDispatchItem> pendingDispatch,
         DateTimeOffset now,
         CancellationToken stoppingToken)
     {
@@ -157,10 +164,10 @@ public class NotificationWorker : BackgroundService
 
             if (task.ActionType == "water" && hoursUntilDue <= 0)
             {
-                await UpsertNotificationAsync(db, pushService, ownerId, "urgent",
+                await UpsertNotificationAsync(db, pendingDispatch, ownerId, "urgent",
                     $"¡Riego atrasado: {item.PlantName}!",
                     $"Tu {item.PlantName} necesita agua urgente.",
-                    "water_drop", "plant", task.PlantId, "task", task.Id);
+                    "water_drop", "plant", task.PlantId, "task", task.Id, task.ActionType, stoppingToken);
             }
             else if (hoursUntilDue <= 5)
             {
@@ -173,7 +180,7 @@ public class NotificationWorker : BackgroundService
 
                 await UpsertNotificationAsync(
                     db,
-                    pushService,
+                    pendingDispatch,
                     ownerId,
                     "normal",
                     title,
@@ -182,7 +189,9 @@ public class NotificationWorker : BackgroundService
                     "plant",
                     task.PlantId,
                     "task",
-                    task.Id);
+                    task.Id,
+                    task.ActionType,
+                    stoppingToken);
             }
         }
 
@@ -211,7 +220,7 @@ public class NotificationWorker : BackgroundService
     private async Task ProcessClimateRisksAsync(
         BotanIADbContext db,
         IWeatherService weatherService,
-        IPushNotificationService? pushService,
+        ICollection<NotificationDispatchItem> pendingDispatch,
         CancellationToken stoppingToken)
     {
         var plantsToCheck = await db.Plants
@@ -229,6 +238,7 @@ public class NotificationWorker : BackgroundService
 
                 await ReconcileRainForecastsAsync(
                     db,
+                    pendingDispatch,
                     plant,
                     weatherData,
                     DateTimeOffset.UtcNow,
@@ -255,20 +265,20 @@ public class NotificationWorker : BackgroundService
 
                 if (risk is not null && (!risk.Title.StartsWith("¡Está lloviendo") || !alreadyNotifiedRain))
                 {
-                    await UpsertNotificationAsync(db, pushService, plant.OwnerUserId, risk.Priority,
+                    await UpsertNotificationAsync(db, pendingDispatch, plant.OwnerUserId, risk.Priority,
                         $"{risk.Title}: {plant.Name}",
                         $"{risk.Body} (Planta: {plant.Name})",
                         risk.Icon,
-                        "plant", plant.Id, "weather", plant.Id);
+                        "plant", plant.Id, "weather", plant.Id, null, stoppingToken);
                 }
 
                 if (IsObservedRain(weatherData.Current) && !alreadyNotifiedRain)
                 {
-                    await UpsertNotificationAsync(db, pushService, plant.OwnerUserId, "urgent",
+                    await UpsertNotificationAsync(db, pendingDispatch, plant.OwnerUserId, "urgent",
                         $"¡Está lloviendo sobre tu {plant.Name}!",
                         $"Se registró lluvia. Revisá el drenaje y protegé tu {plant.Name} del exceso de agua.",
                         "water_drop",
-                        "plant", plant.Id, "weather", plant.Id);
+                        "plant", plant.Id, "weather", plant.Id, null, stoppingToken);
                 }
             }
             catch (Exception ex)
@@ -280,6 +290,7 @@ public class NotificationWorker : BackgroundService
 
     private static async Task ReconcileRainForecastsAsync(
         BotanIADbContext db,
+        ICollection<NotificationDispatchItem> pendingDispatch,
         Plant plant,
         WeatherDto weather,
         DateTimeOffset now,
@@ -339,6 +350,11 @@ public class NotificationWorker : BackgroundService
                     notification.Body = $"Se registró lluvia. Revisá el drenaje y protegé tu {plant.Name} del exceso de agua.";
                     notification.Priority = "urgent";
                     notification.Icon = "water_drop";
+                    notification.SentViaPush = false;
+                    notification.SentViaTelegram = false;
+                    notification.TelegramAttempts = 0;
+                    notification.TelegramLastError = null;
+                    pendingDispatch.Add(new NotificationDispatchItem(notification));
                 }
                 else
                 {
@@ -362,7 +378,7 @@ public class NotificationWorker : BackgroundService
             }
 
             var hoursUntilRain = Math.Max(1, (int)Math.Ceiling((period.ForecastAt - now).TotalHours));
-            db.Notifications.Add(new Notification
+            var forecastNotification = new Notification
             {
                 Id = Guid.NewGuid(),
                 UserId = plant.OwnerUserId,
@@ -376,7 +392,9 @@ public class NotificationWorker : BackgroundService
                 Priority = "normal",
                 CreatedAt = now,
                 ExpectedAt = period.ForecastAt
-            });
+            };
+            db.Notifications.Add(forecastNotification);
+            pendingDispatch.Add(new NotificationDispatchItem(forecastNotification));
         }
 
     }
@@ -432,9 +450,9 @@ public class NotificationWorker : BackgroundService
         return null;
     }
 
-    private async Task UpsertNotificationAsync(
+    private static async Task UpsertNotificationAsync(
         BotanIADbContext db,
-        IPushNotificationService? pushService,
+        ICollection<NotificationDispatchItem> pendingDispatch,
         Guid userId,
         string priority,
         string title,
@@ -444,6 +462,7 @@ public class NotificationWorker : BackgroundService
         Guid? targetId,
         string sourceType,
         Guid sourceId,
+        string? taskActionType = null,
         CancellationToken cancellationToken = default)
     {
         var existing = await db.Notifications
@@ -455,11 +474,22 @@ public class NotificationWorker : BackgroundService
         {
             if (existing.ResolvedAt == null && (existing.Priority != priority || existing.Title != title))
             {
+                var escalatedToUrgent = !string.Equals(existing.Priority, "urgent", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(priority, "urgent", StringComparison.OrdinalIgnoreCase);
                 existing.Priority = priority;
                 existing.Title = title;
                 existing.Body = body;
                 existing.Icon = icon;
                 existing.CreatedAt = DateTimeOffset.UtcNow;
+
+                if (escalatedToUrgent)
+                {
+                    existing.SentViaPush = false;
+                    existing.SentViaTelegram = false;
+                    existing.TelegramAttempts = 0;
+                    existing.TelegramLastError = null;
+                    pendingDispatch.Add(new NotificationDispatchItem(existing, taskActionType));
+                }
             }
         }
         else
@@ -479,32 +509,7 @@ public class NotificationWorker : BackgroundService
                 CreatedAt = DateTimeOffset.UtcNow
             };
             db.Notifications.Add(notification);
-
-            if (pushService is not null)
-            {
-                var targetUrl = kind == "plant" && targetId.HasValue
-                    ? $"/ficha/{targetId}"
-                    : "/inicio";
-                var message = new PushNotificationMessage(
-                    Title: title,
-                    Body: body,
-                    TargetUrl: targetUrl,
-                    Icon: "/logos/favicon.svg",
-                    Tag: $"{sourceType}-{sourceId}",
-                    Priority: priority);
-
-                try
-                {
-                    await pushService.SendToUserAsync(userId, message, cancellationToken);
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(
-                        ex,
-                        "Error enviando notificación push automática para el usuario {UserId}",
-                        userId);
-                }
-            }
+            pendingDispatch.Add(new NotificationDispatchItem(notification, taskActionType));
         }
     }
 }

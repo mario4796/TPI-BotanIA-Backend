@@ -14,8 +14,10 @@ public class AppUser
     public string PlanTier { get; set; } = "freemium";
     public string TimeZone { get; set; } = "America/Argentina/Buenos_Aires";
     public long? TelegramChatId { get; set; }
+    public string? TelegramUsername { get; set; }
     public string? TelegramLinkCode { get; set; }
     public DateTimeOffset? TelegramLinkExpiresAt { get; set; }
+    public DateTimeOffset? TelegramLinkedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? DisabledAt { get; set; }

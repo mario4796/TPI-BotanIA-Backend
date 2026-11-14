@@ -9,8 +9,10 @@ using BotanIA.Application.Locations;
 using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Nurseries;
 using BotanIA.Application.Plants.Interfaces;
+using BotanIA.Application.Telegram.Interfaces;
 using BotanIA.Application.Users.Interfaces;
 using BotanIA.Infrastructure.Devices;
+using BotanIA.Infrastructure.Telegram;
 using BotanIA.Infrastructure.Workers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -50,6 +52,8 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
     public Mock<IPlantImageNormalizer> ImageNormalizer { get; } = new(MockBehavior.Strict);
     public Mock<IPlantPhotoStorage> PhotoStorage { get; } = new(MockBehavior.Strict);
     public Mock<INotificationService> Notifications { get; } = new(MockBehavior.Strict);
+    public Mock<INotificationPreferencesService> NotificationPreferences { get; } = new(MockBehavior.Strict);
+    public Mock<ITelegramService> Telegram { get; } = new(MockBehavior.Strict);
     public Mock<IPushSubscriptionRepository> PushSubscriptions { get; } = new(MockBehavior.Strict);
     public Mock<IPushNotificationService> PushNotifications { get; } = new(MockBehavior.Strict);
     public Mock<IUnitOfWork> UnitOfWork { get; } = new(MockBehavior.Strict);
@@ -95,7 +99,8 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
             foreach (var descriptor in services.Where(d => d.ServiceType == typeof(IHostedService) &&
                 (d.ImplementationType == typeof(MqttDeviceWorker)
                     || d.ImplementationType == typeof(DeviceConnectivityWorker)
-                    || d.ImplementationType == typeof(NotificationWorker))).ToList())
+                    || d.ImplementationType == typeof(NotificationWorker)
+                    || d.ImplementationType == typeof(TelegramPollingWorker))).ToList())
             {
                 services.Remove(descriptor);
             }
@@ -119,6 +124,8 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
             Replace(services, ImageNormalizer);
             Replace(services, PhotoStorage);
             Replace(services, Notifications);
+            Replace(services, NotificationPreferences);
+            Replace(services, Telegram);
             Replace(services, PushSubscriptions);
             Replace(services, PushNotifications);
             Replace(services, UnitOfWork);
@@ -138,7 +145,12 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
         ["Mqtt:Enabled"] = "false",
         ["Cors:Origins:0"] = "https://frontend.test",
         ["Vapid:PublicKey"] = VapidPublicKey,
-        ["Vapid:PrivateKey"] = "clave-privada-de-prueba"
+        ["Vapid:PrivateKey"] = "clave-privada-de-prueba",
+        ["Telegram:Enabled"] = "true",
+        ["Telegram:BotToken"] = "12345:token-de-prueba",
+        ["Telegram:BotUsername"] = "Botania_alertas_bot",
+        ["Telegram:WebhookSecret"] = "webhook-secret-de-prueba",
+        ["Telegram:UsePolling"] = "false"
     };
 
     private static void Replace<T>(IServiceCollection services, Mock<T> mock) where T : class

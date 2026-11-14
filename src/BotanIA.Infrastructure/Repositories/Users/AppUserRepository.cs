@@ -17,8 +17,28 @@ public sealed class AppUserRepository : IAppUserRepository
     public Task<AppUser?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
         => _db.Users.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyDictionary<Guid, AppUser>> GetByIdsAsync(
+        IReadOnlyCollection<Guid> ids,
+        CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+        {
+            return new Dictionary<Guid, AppUser>();
+        }
+
+        return await _db.Users
+            .Where(x => ids.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, cancellationToken);
+    }
+
     public Task<AppUser?> GetByEmailAsync(string email, CancellationToken cancellationToken = default)
         => _db.Users.FirstOrDefaultAsync(x => x.Email == email, cancellationToken);
+
+    public Task<AppUser?> GetByTelegramChatIdAsync(long telegramChatId, CancellationToken cancellationToken = default)
+        => _db.Users.FirstOrDefaultAsync(x => x.TelegramChatId == telegramChatId, cancellationToken);
+
+    public Task<AppUser?> GetByTelegramLinkCodeAsync(string code, CancellationToken cancellationToken = default)
+        => _db.Users.FirstOrDefaultAsync(x => x.TelegramLinkCode == code, cancellationToken);
 
     public Task<bool> ExistsByEmailAsync(string email, CancellationToken cancellationToken = default)
         => _db.Users.AnyAsync(x => x.Email == email, cancellationToken);

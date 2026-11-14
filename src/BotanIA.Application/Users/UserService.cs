@@ -143,6 +143,8 @@ public class UserService : IUserService
             Role = user.Role,
             TimeZone = user.TimeZone,
             TelegramLinked = user.TelegramChatId.HasValue,
+            TelegramUsername = user.TelegramUsername,
+            TelegramLinkedAt = user.TelegramLinkedAt,
             LocationName = location?.Name,
             City = location?.City,
             Province = location?.Province,

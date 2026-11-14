@@ -12,6 +12,7 @@ using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Nurseries;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Plants.Services;
+using BotanIA.Application.Telegram;
 using BotanIA.Application.Users;
 using BotanIA.Infrastructure;
 using BotanIA.Infrastructure.Climate;
@@ -113,6 +114,7 @@ try
     builder.Services.AddScoped<IApiUsageTracker, ApiUsageTracker>();
 
     builder.Services.Configure<VapidOptions>(builder.Configuration.GetSection(VapidOptions.SectionName));
+    builder.Services.Configure<TelegramOptions>(builder.Configuration.GetSection(TelegramOptions.SectionName));
     builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
     builder.Services.Configure<PlantNetOptions>(builder.Configuration.GetSection(PlantNetOptions.SectionName));
     builder.Services.Configure<ApiLimitsOptions>(builder.Configuration.GetSection(ApiLimitsOptions.SectionName));
