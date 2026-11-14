@@ -1,0 +1,104 @@
+using System.Net;
+using System.Net.Http.Json;
+using BotanIA.Application.Notifications.DTOs;
+using BotanIA.Application.Telegram.DTOs;
+using Moq;
+
+namespace BotanIA.Integration.Tests.Api;
+
+public sealed class TelegramControllerTests
+{
+    [Fact]
+    public async Task queLosEndpointsPrivadosDeTelegramYPreferenciasExijanSesion()
+    {
+        using var app = new ApiTestFactory();
+        using var anon = app.Client();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.PostAsync("/api/telegram/link", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.DeleteAsync("/api/telegram/link")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.PostAsync("/api/telegram/test", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anon.GetAsync("/api/users/me/notification-preferences")).StatusCode);
+    }
+
+    [Fact]
+    public async Task queAlGenerarLinkYProbarTelegramInvoqueElServicioYRetorneOk()
+    {
+        using var app = new ApiTestFactory();
+        var user = Guid.NewGuid();
+        var expiresAt = DateTimeOffset.UtcNow.AddMinutes(15);
+
+        app.Telegram.Setup(s => s.GenerateLinkAsync(user, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new TelegramLinkResponseDto("ABCD2345", "Botania_alertas_bot", "https://t.me/Botania_alertas_bot?start=ABCD2345", expiresAt));
+        app.Telegram.Setup(s => s.SendTestMessageAsync(user, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new TelegramTestResponseDto(true, "Mensaje enviado"));
+        app.Telegram.Setup(s => s.UnlinkAsync(user, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        using var client = app.AuthenticatedClient(user);
+
+        var linkRes = await client.PostAsync("/api/telegram/link", null);
+        Assert.Equal(HttpStatusCode.OK, linkRes.StatusCode);
+        var linkDto = await linkRes.Content.ReadFromJsonAsync<TelegramLinkResponseDto>();
+        Assert.Equal("ABCD2345", linkDto!.Code);
+
+        var testRes = await client.PostAsync("/api/telegram/test", null);
+        Assert.Equal(HttpStatusCode.OK, testRes.StatusCode);
+        var testDto = await testRes.Content.ReadFromJsonAsync<TelegramTestResponseDto>();
+        Assert.True(testDto!.Success);
+
+        var unlinkRes = await client.DeleteAsync("/api/telegram/link");
+        Assert.Equal(HttpStatusCode.NoContent, unlinkRes.StatusCode);
+
+        app.Telegram.VerifyAll();
+    }
+
+    [Fact]
+    public async Task queElWebhookValideElHeaderSecretoYProceseUpdatesValidos()
+    {
+        using var app = new ApiTestFactory();
+        app.Telegram.Setup(s => s.ProcessUpdateAsync(
+                It.Is<TelegramUpdate>(u => u.UpdateId == 42),
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        using var client = app.Client();
+        var payload = new TelegramUpdate { UpdateId = 42 };
+
+        var missingHeader = await client.PostAsJsonAsync("/api/telegram/webhook", payload);
+        Assert.Equal(HttpStatusCode.Unauthorized, missingHeader.StatusCode);
+
+        using var validRequest = new HttpRequestMessage(HttpMethod.Post, "/api/telegram/webhook")
+        {
+            Content = JsonContent.Create(payload)
+        };
+        validRequest.Headers.Add("X-Telegram-Bot-Api-Secret-Token", "webhook-secret-de-prueba");
+
+        var ok = await client.SendAsync(validRequest);
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        app.Telegram.VerifyAll();
+    }
+
+    [Fact]
+    public async Task queAlConsultarYGuardarPreferenciasDeNotificacionRetorneEstadoCorrecto()
+    {
+        using var app = new ApiTestFactory();
+        var user = Guid.NewGuid();
+        var dto = new NotificationPreferencesDto(
+            true, "fede", true, true, true, "22:00", "08:00", true,
+            [new NotificationCategoryPreferenceDto("weather", true, true, true)]);
+
+        app.NotificationPreferences.Setup(s => s.GetMineAsync(user, It.IsAny<CancellationToken>())).ReturnsAsync(dto);
+        app.NotificationPreferences.Setup(s => s.UpdateMineAsync(user, It.IsAny<UpdateNotificationPreferencesDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(dto);
+
+        using var client = app.AuthenticatedClient(user);
+
+        var getRes = await client.GetAsync("/api/users/me/notification-preferences");
+        Assert.Equal(HttpStatusCode.OK, getRes.StatusCode);
+
+        var putRes = await client.PutAsJsonAsync("/api/users/me/notification-preferences",
+            new UpdateNotificationPreferencesDto(true, true, true, "22:00", "08:00", true, dto.Categories));
+        Assert.Equal(HttpStatusCode.OK, putRes.StatusCode);
+        app.NotificationPreferences.VerifyAll();
+    }
+}

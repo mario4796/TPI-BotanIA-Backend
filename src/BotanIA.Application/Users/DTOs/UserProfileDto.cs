@@ -15,6 +15,8 @@ public sealed class UserProfileDto
     public string Role { get; init; } = "user";
     public string TimeZone { get; init; } = "America/Argentina/Buenos_Aires";
     public bool TelegramLinked { get; init; }
+    public string? TelegramUsername { get; init; }
+    public DateTimeOffset? TelegramLinkedAt { get; init; }
     public string? LocationName { get; init; }
     public string? City { get; init; }
     public string? Province { get; init; }

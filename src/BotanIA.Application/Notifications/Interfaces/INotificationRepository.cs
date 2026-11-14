@@ -8,6 +8,7 @@ public interface INotificationRepository
     Task<Notification?> GetByIdForUserAsync(Guid id, Guid userId, CancellationToken cancellationToken = default);
     Task<Notification?> FindBySourceAsync(Guid userId, string sourceType, Guid sourceId, CancellationToken cancellationToken = default);
     Task AddAsync(Notification notification, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Notification>> ListPendingTelegramAsync(int maxAttempts, CancellationToken cancellationToken = default);
     Task<IReadOnlyDictionary<Guid, PlantNotificationContext>> GetPlantContextByIdsAsync(
         IReadOnlyCollection<Guid> plantIds, CancellationToken cancellationToken = default);
     Task ResolveTaskNotificationAsync(

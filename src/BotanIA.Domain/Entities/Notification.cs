@@ -14,6 +14,11 @@ public class Notification
     public string SourceType { get; set; } = null!;
     public Guid SourceId { get; set; }
     public string Priority { get; set; } = "normal";
+    public bool SentViaPush { get; set; }
+    public bool SentViaTelegram { get; set; }
+    public DateTimeOffset? TelegramSentAt { get; set; }
+    public int TelegramAttempts { get; set; }
+    public string? TelegramLastError { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? ExpectedAt { get; set; }
     public DateTimeOffset? ReadAt { get; set; }

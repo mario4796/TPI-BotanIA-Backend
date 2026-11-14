@@ -6,10 +6,13 @@ using BotanIA.Application.Guidance;
 using BotanIA.Application.Interests;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
+using BotanIA.Application.Notifications;
 using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Nurseries;
 using BotanIA.Application.Plants;
 using BotanIA.Application.SensorReadings;
+using BotanIA.Application.Telegram;
+using BotanIA.Application.Telegram.Interfaces;
 using BotanIA.Application.Users;
 using BotanIA.Infrastructure.Authentication;
 using BotanIA.Infrastructure.Climate;
@@ -24,6 +27,7 @@ using BotanIA.Infrastructure.Repositories.Interests;
 using BotanIA.Infrastructure.Repositories.Notifications;
 using BotanIA.Infrastructure.Repositories.Nurseries;
 using BotanIA.Infrastructure.Storage;
+using BotanIA.Infrastructure.Telegram;
 using BotanIA.Infrastructure.Workers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -75,10 +79,19 @@ public static class DependencyInjection
         services.AddScoped<ISensorReadingRepository, SensorReadingRepository>();
         services.AddScoped<IPlantCompatibilityRepository, PlantCompatibilityRepository>();
         services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<INotificationPreferencesRepository, NotificationPreferencesRepository>();
+        services.AddScoped<INotificationPreferencesService, NotificationPreferencesService>();
         services.AddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();
         services.AddScoped<IPushNotificationService, WebPushNotificationService>();
+        services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
+        services.AddScoped<ITelegramService, TelegramService>();
+        services.AddHttpClient<ITelegramBotClient, TelegramBotClient>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(35);
+        });
         services.AddScoped<INurseryRepository, NurseryRepository>();
         services.AddHostedService<NotificationWorker>();
+        services.AddHostedService<TelegramPollingWorker>();
         services.AddScoped<IApiUsageRepository, ApiUsageRepository>();
 
         services.AddScoped<IJwtGenerator, JwtGenerator>();

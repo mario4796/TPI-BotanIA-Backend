@@ -16,15 +16,18 @@ public sealed class NotificationService : INotificationService
     private readonly INotificationRepository _notifications;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPlantTaskRepository? _plantTasks;
+    private readonly INotificationDispatcher? _dispatcher;
 
     public NotificationService(
         INotificationRepository notifications,
         IUnitOfWork unitOfWork,
-        IPlantTaskRepository? plantTasks = null)
+        IPlantTaskRepository? plantTasks = null,
+        INotificationDispatcher? dispatcher = null)
     {
         _notifications = notifications;
         _unitOfWork = unitOfWork;
         _plantTasks = plantTasks;
+        _dispatcher = dispatcher;
     }
 
     public async Task<IReadOnlyList<NotificationDto>> GetMineAsync(
@@ -219,6 +222,12 @@ public sealed class NotificationService : INotificationService
 
         await _notifications.AddAsync(notification, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (_dispatcher is not null)
+        {
+            await _dispatcher.DispatchAsync(notification, cancellationToken: cancellationToken);
+        }
+
         return ToDto(notification);
     }
 
