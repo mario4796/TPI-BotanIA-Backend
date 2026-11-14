@@ -10,17 +10,20 @@ public sealed class CheckoutService : ICheckoutService
     private readonly IOrderRepository _orderRepository;
     private readonly IMercadoPagoGateway _mercadoPagoGateway;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IShippingService? _shippingService;
 
     public CheckoutService(
         IProductRepository productRepository,
         IOrderRepository orderRepository,
         IMercadoPagoGateway mercadoPagoGateway,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IShippingService? shippingService = null)
     {
         _productRepository = productRepository;
         _orderRepository = orderRepository;
         _mercadoPagoGateway = mercadoPagoGateway;
         _unitOfWork = unitOfWork;
+        _shippingService = shippingService;
     }
 
     public async Task<CheckoutResponse> CreateOrderAndPreferenceAsync(
@@ -31,6 +34,12 @@ public sealed class CheckoutService : ICheckoutService
     {
         if (request.Items is null || request.Items.Count == 0)
             throw new InvalidOperationException("El carrito no puede estar vacío.");
+        var shipping = string.IsNullOrWhiteSpace(request.Address) || string.IsNullOrWhiteSpace(request.PostalCode)
+            ? new ShippingQuote(true, 0m, null, string.Empty)
+            : await (_shippingService ?? throw new InvalidOperationException("El cálculo de envío no está configurado."))
+                .CalculateAsync(new ShippingAddress(request.Address, request.PostalCode), cancellationToken);
+        if (!shipping.Available || shipping.Cost is null)
+            throw new InvalidOperationException(shipping.Message);
 
         var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
         var products = await _productRepository.GetByIdsAsync(productIds, cancellationToken);
@@ -40,6 +49,10 @@ public sealed class CheckoutService : ICheckoutService
             Id = Guid.NewGuid(),
             UserId = userId,
             Status = "pending",
+            ShippingAddress = request.Address.Trim(),
+            ShippingPostalCode = request.PostalCode.Trim(),
+            ShippingDistanceKm = shipping.DistanceKm,
+            ShippingAmount = shipping.Cost.Value,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -75,7 +88,16 @@ public sealed class CheckoutService : ICheckoutService
             totalAmount += product.Price * item.Quantity;
         }
 
+        totalAmount += shipping.Cost.Value;
         order.TotalAmount = totalAmount;
+        if (shipping.Cost.Value > 0)
+        {
+            mpItems.Add(new MpPreferenceItem(
+                "botania-shipping",
+                "Envío BotanIA",
+                1,
+                shipping.Cost.Value));
+        }
 
         await _orderRepository.AddAsync(order, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
