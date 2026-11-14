@@ -7,6 +7,7 @@ public sealed record PlantClimateImpactDto(
     string? SpeciesScientificName,
     string? LocationName,
     string? Environment,
+    string? PhotoStorageKey,
     string Priority,
     string Title,
     string Reason,
@@ -20,4 +21,5 @@ public sealed record PlantClimateCandidateDto(
     string? SpeciesScientificName,
     string? LocationName,
     string? Environment,
-    string LifecycleStage);
+    string LifecycleStage,
+    string? PhotoStorageKey);

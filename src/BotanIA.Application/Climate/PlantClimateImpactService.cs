@@ -180,7 +180,7 @@ public sealed class PlantClimateImpactService : IPlantClimateImpactService
     private static EvaluationResult Result(
         PlantClimateCandidateDto plant, string priority, int severity, int score, string title, string reason, string action) => new(
         new PlantClimateImpactDto(
-            plant.PlantId, plant.PlantName, plant.SpeciesCommonName, plant.SpeciesScientificName, plant.LocationName, plant.Environment, priority, title, reason, action),
+            plant.PlantId, plant.PlantName, plant.SpeciesCommonName, plant.SpeciesScientificName, plant.LocationName, plant.Environment, plant.PhotoStorageKey, priority, title, reason, action),
         severity, score);
 
     private sealed record ClimateProfile(decimal MinimumTemperatureCelsius, decimal MaximumTemperatureCelsius);
