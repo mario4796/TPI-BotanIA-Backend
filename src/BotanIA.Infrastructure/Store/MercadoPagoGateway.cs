@@ -28,6 +28,10 @@ public sealed class MercadoPagoGateway : IMercadoPagoGateway
 
         var frontendUrl = _configuration["Frontend:BaseUrl"] ?? "http://localhost:4200";
         var backendUrl = _configuration["Backend:BaseUrl"] ?? "https://tu-api.azurewebsites.net";
+        var autoReturnEnabled = _configuration.GetValue<bool>("MercadoPago:AutoReturn");
+        var canUseAutoReturn = autoReturnEnabled
+            && Uri.TryCreate(frontendUrl, UriKind.Absolute, out var frontendUri)
+            && frontendUri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
 
         var preferenceRequest = new PreferenceRequest
         {
@@ -43,13 +47,11 @@ public sealed class MercadoPagoGateway : IMercadoPagoGateway
             ExternalReference = orderId.ToString(),
             BackUrls = new PreferenceBackUrlsRequest
             {
-                Success = $"{frontendUrl}/tienda/checkout/success",
-                Failure = $"{frontendUrl}/tienda/checkout/failure",
-                Pending = $"{frontendUrl}/tienda/checkout/pending"
+                Success = $"{frontendUrl}/tienda/checkout/success?orderId={Uri.EscapeDataString(orderId.ToString())}",
+                Failure = $"{frontendUrl}/tienda/checkout/failure?orderId={Uri.EscapeDataString(orderId.ToString())}",
+                Pending = $"{frontendUrl}/tienda/checkout/pending?orderId={Uri.EscapeDataString(orderId.ToString())}"
             },
-            AutoReturn = frontendUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-                ? "approved"
-                : null,
+            AutoReturn = canUseAutoReturn ? "approved" : null,
             NotificationUrl = $"{backendUrl}/api/webhooks/mercadopago"
         };
 
