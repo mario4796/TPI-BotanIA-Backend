@@ -10,7 +10,10 @@ using BotanIA.Application.Notifications;
 using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Nurseries;
 using BotanIA.Application.Plants;
+using BotanIA.Application.Products;
 using BotanIA.Application.SensorReadings;
+using BotanIA.Application.Store;
+using BotanIA.Application.Store.Interfaces;
 using BotanIA.Application.Telegram;
 using BotanIA.Application.Telegram.Interfaces;
 using BotanIA.Application.Users;
@@ -20,13 +23,15 @@ using BotanIA.Infrastructure.Devices;
 using BotanIA.Infrastructure.Geography;
 using BotanIA.Infrastructure.Notifications;
 using BotanIA.Infrastructure.Persistence;
-using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Infrastructure.Repositories;
+using BotanIA.Infrastructure.PlantAnalysis;
+using BotanIA.Infrastructure.Repositories.Store;
 using BotanIA.Infrastructure.Repositories.ApiUsage;
 using BotanIA.Infrastructure.Repositories.Interests;
 using BotanIA.Infrastructure.Repositories.Notifications;
 using BotanIA.Infrastructure.Repositories.Nurseries;
 using BotanIA.Infrastructure.Storage;
+using BotanIA.Infrastructure.Store;
 using BotanIA.Infrastructure.Telegram;
 using BotanIA.Infrastructure.Workers;
 using Microsoft.EntityFrameworkCore;
@@ -54,6 +59,8 @@ public static class DependencyInjection
         services.AddScoped<IDeviceService, DeviceService>();
         services.AddHostedService<MqttDeviceWorker>();
         services.AddHostedService<DeviceConnectivityWorker>();
+        services.AddScoped<ICheckoutService, CheckoutService>();
+        services.AddScoped<IShippingService, ShippingService>();
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<BotanIADbContext>());
         services.AddScoped<IAppUserRepository, AppUserRepository>();
@@ -78,7 +85,6 @@ public static class DependencyInjection
         services.AddScoped<IDeviceCommandEventRepository, DeviceCommandEventRepository>();
         services.AddScoped<ISensorReadingRepository, SensorReadingRepository>();
         services.AddScoped<IPlantCompatibilityRepository, PlantCompatibilityRepository>();
-        services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddScoped<INotificationPreferencesRepository, NotificationPreferencesRepository>();
         services.AddScoped<INotificationPreferencesService, NotificationPreferencesService>();
         services.AddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();
@@ -93,6 +99,10 @@ public static class DependencyInjection
         services.AddHostedService<NotificationWorker>();
         services.AddHostedService<TelegramPollingWorker>();
         services.AddScoped<IApiUsageRepository, ApiUsageRepository>();
+        services.AddScoped<IMercadoPagoGateway, MercadoPagoGateway>();
+        services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IProductService, ProductService>();
+        services.AddScoped<IOrderRepository, OrderRepository>();
 
         services.AddScoped<IJwtGenerator, JwtGenerator>();
 
@@ -134,6 +144,20 @@ public static class DependencyInjection
         {
             client.BaseAddress = new Uri("https://apis.datos.gob.ar/georef/api/v2.0/");
             client.Timeout = TimeSpan.FromSeconds(15);
+        });
+
+        services.AddHttpClient("ShippingGeocoder", client =>
+        {
+            client.BaseAddress = new Uri("https://nominatim.openstreetmap.org/");
+            client.Timeout = TimeSpan.FromSeconds(15);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("BotanIA/1.0 (contacto@botania.com)");
+        });
+
+        services.AddHttpClient("ShippingRouter", client =>
+        {
+            client.BaseAddress = new Uri("https://router.project-osrm.org/");
+            client.Timeout = TimeSpan.FromSeconds(15);
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("BotanIA/1.0 (contacto@botania.com)");
         });
 
         return services;

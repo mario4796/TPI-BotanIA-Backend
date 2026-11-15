@@ -39,6 +39,11 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
     public DbSet<ApiUsageDaily> ApiUsageDailies { get; set; } = null!;
 
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductImage> ProductImages => Set<ProductImage>();
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(BotanIADbContext).Assembly);

@@ -212,7 +212,12 @@ public sealed partial class PlantReadRepository : IPlantReadRepository
                 species != null ? species.ScientificName : null,
                 location.Name,
                 plant.Environment,
-                plant.LifecycleStage)
+                plant.LifecycleStage,
+                _db.PlantPhotos
+                    .Where(photo => photo.PlantId == plant.Id && photo.ArchivedAt == null)
+                    .OrderByDescending(photo => photo.CapturedAt ?? photo.CreatedAt)
+                    .Select(photo => photo.StorageKey)
+                    .FirstOrDefault())
         ).ToListAsync(cancellationToken);
     }
 
