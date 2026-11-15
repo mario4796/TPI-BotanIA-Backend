@@ -8,6 +8,7 @@ CREATE SCHEMA IF NOT EXISTS garden;
 CREATE SCHEMA IF NOT EXISTS iot;
 CREATE SCHEMA IF NOT EXISTS guidance;
 CREATE SCHEMA IF NOT EXISTS inbox;
+CREATE SCHEMA IF NOT EXISTS store;
 
 -- ============================================================================
 -- 1. ACCOUNTS (Usuarios y autenticación)
@@ -327,6 +328,9 @@ SET species_a_id = EXCLUDED.species_a_id,
     relationship_type = EXCLUDED.relationship_type,
     reason = EXCLUDED.reason;
 
+-- ============================================================================
+-- 3. INTERESTS (Lista de intereses)
+-- ============================================================================
 CREATE TABLE garden.interest_item (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     owner_user_id uuid NOT NULL
@@ -364,7 +368,128 @@ CREATE UNIQUE INDEX ux_interest_item_owner_plant
     );
 
 -- ============================================================================
--- 3. IOT (Dispositivos, sensores, lecturas y comandos)
+-- 4. STORE (Productos, pedidos y pagos)
+-- ============================================================================
+CREATE TABLE store.products (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    title varchar(255) NOT NULL,
+    description text,
+    stock integer NOT NULL DEFAULT 0 CHECK (stock >= 0),
+    price decimal(10, 2) NOT NULL CHECK (price >= 0),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE store.product_images (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    product_id uuid NOT NULL
+        REFERENCES store.products(id)
+        ON DELETE CASCADE,
+    image_url varchar(500) NOT NULL,
+    is_main boolean NOT NULL DEFAULT false,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX ux_product_images_main
+    ON store.product_images(product_id)
+    WHERE is_main = true;
+
+CREATE TABLE store.orders (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL
+        REFERENCES accounts.app_user(id)
+        ON DELETE RESTRICT,
+    total_amount decimal(10, 2) NOT NULL CHECK (total_amount >= 0),
+    shipping_address text NOT NULL DEFAULT '',
+    shipping_postal_code varchar(20) NOT NULL DEFAULT '',
+    shipping_distance_km decimal(10, 2),
+    shipping_amount decimal(10, 2) NOT NULL DEFAULT 0 CHECK (shipping_amount >= 0),
+    status varchar(50) NOT NULL DEFAULT 'pending',
+    mp_payment_id varchar(100),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_order_status
+        CHECK (status IN ('pending', 'approved', 'rejected', 'shipped'))
+);
+
+CREATE INDEX ix_orders_user_created
+    ON store.orders(user_id, created_at DESC);
+
+CREATE INDEX ix_orders_status
+    ON store.orders(status);
+
+CREATE TABLE store.order_items (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    order_id uuid NOT NULL
+        REFERENCES store.orders(id)
+        ON DELETE CASCADE,
+    product_id uuid NOT NULL
+        REFERENCES store.products(id)
+        ON DELETE RESTRICT,
+    quantity integer NOT NULL CHECK (quantity > 0),
+    unit_price decimal(10, 2) NOT NULL CHECK (unit_price >= 0)
+);
+
+CREATE INDEX ix_order_items_order
+    ON store.order_items(order_id);
+
+CREATE INDEX ix_order_items_product
+    ON store.order_items(product_id);
+
+INSERT INTO store.products (id, title, description, stock, price)
+VALUES
+  (
+    '11111111-1111-4111-8111-111111111101',
+    'Sensor de humedad capacitivo v1.2',
+    'Medidor analógico anticorrosivo de humedad en sustrato para proyectos IoT. Compatible con ESP32 y Arduino (3,3 V–5 V DC). Tecnología capacitiva resistente a la corrosión.',
+    25,
+    3500.00
+  ),
+  (
+    '11111111-1111-4111-8111-111111111102',
+    'Válvula solenoide de 12 V para riego',
+    'Electroválvula normalmente cerrada para control automático de paso de agua. Rosca de 1/2 pulgada y alimentación de 12 V DC. Para jardinería, acuarios y sistemas de riego.',
+    15,
+    8900.00
+  ),
+  (
+    '11111111-1111-4111-8111-111111111103',
+    'Panel solar monocristalino de 5 W',
+    'Módulo solar compacto para alimentación autónoma de sensores IoT. Conexión USB tipo C (5,4 V / 6,8 V). Protección IP65 para uso exterior.',
+    10,
+    70000.00
+  ),
+  (
+    '11111111-1111-4111-8111-111111111104',
+    'Lámpara LED de cultivo full spectrum de 50 W',
+    'Chip LED de espectro completo para fotosíntesis con conexión directa a 220 V. Alimentación directa de 220 V AC con driver integrado. Espectro completo para crecimiento y floración.',
+    20,
+    10000.00
+  ),
+  (
+    '11111111-1111-4111-8111-111111111105',
+    'Kit de maceta con autoriego inteligente IoT',
+    'Maceta con depósito de agua, bomba sumergible, sensor e integración ESP32. Incluye maceta, bomba de 5 V, sensor y ESP32. Reserva de agua de 1,5 litros.',
+    12,
+    60000.00
+  )
+ON CONFLICT (id) DO UPDATE
+SET title = EXCLUDED.title,
+    description = EXCLUDED.description,
+    price = EXCLUDED.price;
+
+INSERT INTO store.product_images (id, product_id, image_url, is_main)
+VALUES
+  ('11111111-1111-4111-8111-111111111201', '11111111-1111-4111-8111-111111111101', '/products/sensor-humedad.jpg', true),
+  ('11111111-1111-4111-8111-111111111202', '11111111-1111-4111-8111-111111111102', '/products/valvula-solenoide.jpg', true),
+  ('11111111-1111-4111-8111-111111111203', '11111111-1111-4111-8111-111111111103', '/products/panel-solar.jpg', true),
+  ('11111111-1111-4111-8111-111111111204', '11111111-1111-4111-8111-111111111104', '/products/lampara-led.jpg', true),
+  ('11111111-1111-4111-8111-111111111205', '11111111-1111-4111-8111-111111111105', '/products/kit-botania.jpg', true)
+ON CONFLICT (id) DO UPDATE
+SET product_id = EXCLUDED.product_id,
+    image_url = EXCLUDED.image_url,
+    is_main = EXCLUDED.is_main;
+
+-- ============================================================================
+-- 5. IOT (Dispositivos, sensores, lecturas y comandos)
 -- ============================================================================
 CREATE TABLE iot.device (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -603,7 +728,7 @@ CREATE INDEX ix_task_plant_status_due
     ON garden.task(plant_id, status, due_at);
 
 -- ============================================================================
--- 4. GUIDANCE (IA, evaluaciones de salud y recomendaciones)
+-- 6. GUIDANCE (IA, evaluaciones de salud y recomendaciones)
 -- ============================================================================
 CREATE TABLE guidance.ai_run (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -690,7 +815,7 @@ CREATE TABLE guidance.api_usage_dailies (
 );
 
 -- ============================================================================
--- 5. INBOX (Centro de notificaciones, Web Push, preferencias y Telegram)
+-- 7. INBOX (Centro de notificaciones, Web Push, preferencias y Telegram)
 -- ============================================================================
 CREATE TABLE inbox.push_subscription (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -19,6 +19,7 @@ using BotanIA.Infrastructure.Climate;
 using BotanIA.Infrastructure.Devices;
 using BotanIA.Infrastructure.Notifications;
 using BotanIA.Infrastructure.PlantAnalysis;
+using BotanIA.Infrastructure.Store;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.IdentityModel.Tokens;
@@ -118,6 +119,7 @@ try
     builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
     builder.Services.Configure<PlantNetOptions>(builder.Configuration.GetSection(PlantNetOptions.SectionName));
     builder.Services.Configure<ApiLimitsOptions>(builder.Configuration.GetSection(ApiLimitsOptions.SectionName));
+    builder.Services.Configure<ShippingOptions>(builder.Configuration.GetSection(ShippingOptions.SectionName));
 
     var jwtSettings = builder.Configuration.GetSection("JwtSettings");
     var secretKey = jwtSettings["SecretKey"] ?? throw new InvalidOperationException("Missing JWT SecretKey configuration.");
