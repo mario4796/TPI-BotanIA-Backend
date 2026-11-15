@@ -8,7 +8,9 @@ public sealed class BotanIADbContextFactory : IDesignTimeDbContextFactory<BotanI
     public BotanIADbContext CreateDbContext(string[] args)
     {
         var connectionString = Environment.GetEnvironmentVariable("BOTANIA_CONNECTION")
-            ?? "Host=localhost;Port=5432;Database=botania_db;Username=postgres;Password=EXAMPLE_LOCAL_DATABASE_PASSWORD";
+            ?? Environment.GetEnvironmentVariable("ConnectionStrings__BotanIA")
+            ?? throw new InvalidOperationException(
+                "Falta configurar la variable de entorno BOTANIA_CONNECTION o ConnectionStrings__BotanIA.");
 
         var options = new DbContextOptionsBuilder<BotanIADbContext>()
             .UseNpgsql(connectionString)
