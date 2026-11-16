@@ -16,6 +16,8 @@ public sealed class LmStudioOptions
     // An explicit empty value disables authentication for the fallback server.
     public string? LocalApiKey { get; set; }
 
+    public string ApiToken { get; set; } = string.Empty;
+
     public string PrimaryModelId { get; set; } = "google/gemma-4-26b-a4b-qat";
 
     public string FallbackModelId { get; set; } = "google/gemma-4-e4b";
