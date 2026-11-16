@@ -761,9 +761,15 @@ CREATE TABLE guidance.health_assessment (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     plant_id uuid NOT NULL REFERENCES garden.plant(id),
     ai_run_id uuid REFERENCES guidance.ai_run(id),
+    photo_id uuid REFERENCES garden.plant_photo(id) ON DELETE SET NULL,
     health_status text NOT NULL,
     summary text NOT NULL,
     source text NOT NULL,
+    condition_label varchar(80),
+    trigger_code varchar(32),
+    soil_moisture numeric(5,2),
+    light_percent numeric(5,2),
+    temperature_c numeric(5,2),
     confidence numeric(5,4),
     assessed_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT ck_health_assessment_status CHECK (
@@ -774,11 +780,21 @@ CREATE TABLE guidance.health_assessment (
     ),
     CONSTRAINT ck_health_assessment_confidence CHECK (
         confidence IS NULL OR confidence BETWEEN 0 AND 1
+    ),
+    CONSTRAINT ck_health_assessment_trigger CHECK (
+        trigger_code IS NULL OR trigger_code IN ('registration', 'sensor', 'photo_diagnosis')
     )
 );
 
 CREATE INDEX ix_health_assessment_plant_time
     ON guidance.health_assessment(plant_id, assessed_at DESC);
+
+CREATE INDEX ix_health_assessment_photo_id
+    ON guidance.health_assessment(photo_id);
+
+CREATE UNIQUE INDEX ux_health_assessment_registration
+    ON guidance.health_assessment(plant_id)
+    WHERE trigger_code = 'registration';
 
 CREATE TABLE guidance.recommendation (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -805,6 +821,26 @@ CREATE TABLE guidance.recommendation (
 
 CREATE INDEX ix_recommendation_plant_status_time
     ON guidance.recommendation(plant_id, status, created_at DESC);
+
+-- Se crea después de guidance.health_assessment por su FK hacia hitos clínicos.
+CREATE TABLE garden.plant_observation (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    plant_id uuid NOT NULL REFERENCES garden.plant(id) ON DELETE CASCADE,
+    health_assessment_id uuid NOT NULL REFERENCES guidance.health_assessment(id) ON DELETE CASCADE,
+    author_user_id uuid NOT NULL REFERENCES accounts.app_user(id) ON DELETE RESTRICT,
+    note varchar(500) NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_plant_observation_note CHECK (btrim(note) <> '')
+);
+
+CREATE INDEX ix_plant_observation_assessment_time
+    ON garden.plant_observation(health_assessment_id, created_at);
+
+CREATE INDEX ix_plant_observation_author_user_id
+    ON garden.plant_observation(author_user_id);
+
+CREATE INDEX ix_plant_observation_plant_id
+    ON garden.plant_observation(plant_id);
 
 CREATE TABLE guidance.api_usage_dailies (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -969,5 +1005,7 @@ COMMENT ON TABLE inbox.notification_preferences IS
     'Preferencias generales de canales y horario tranquilo por usuario para Web Push, Email y Bot de Telegram.';
 COMMENT ON TABLE inbox.notification_category_preference IS
     'Matriz de canales habilitados por categoría de alerta para cada usuario.';
+COMMENT ON TABLE garden.plant_observation IS
+    'Observaciones escritas por el usuario sobre hitos del historial clínico de una planta.';
 
 COMMIT;

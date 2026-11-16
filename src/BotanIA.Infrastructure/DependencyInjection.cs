@@ -71,6 +71,7 @@ public static class DependencyInjection
         services.AddScoped<ISpeciesRepository, SpeciesRepository>();
         services.AddScoped<IPlantRepository, PlantRepository>();
         services.AddScoped<IPlantReadRepository, PlantReadRepository>();
+        services.AddScoped<IPlantTimelineRepository, PlantTimelineRepository>();
         services.AddScoped<IInterestRepository, InterestRepository>();
         services.AddScoped<IInterestService, InterestService>();
         services.AddScoped<IPlantPhotoRepository, PlantPhotoRepository>();
@@ -112,7 +113,7 @@ public static class DependencyInjection
             var options = serviceProvider.GetRequiredService<IOptions<LmStudioOptions>>().Value;
             client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
             client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
-            SetLmStudioAuthorization(client, options.ApiKey);
+            SetLmStudioAuthorization(client, options.ApiKey ?? options.ApiToken);
         });
 
         services.AddHttpClient(LmStudioOptions.LocalClientName, (serviceProvider, client) =>
@@ -126,7 +127,7 @@ public static class DependencyInjection
                 UriComponents.SchemeAndServer,
                 UriFormat.Unescaped,
                 StringComparison.OrdinalIgnoreCase) == 0;
-            SetLmStudioAuthorization(client, options.LocalApiKey ?? (sameServer ? options.ApiKey : null));
+            SetLmStudioAuthorization(client, options.LocalApiKey ?? (sameServer ? options.ApiKey ?? options.ApiToken : null));
         });
 
         services.AddHttpClient<IPlantSpeciesIdentifier, PlantNetPlantSpeciesIdentifier>((serviceProvider, client) =>

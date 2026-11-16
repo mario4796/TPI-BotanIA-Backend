@@ -145,6 +145,8 @@ public sealed class LmStudioPlantImageAnalyzerTests
         string? localHost = null;
         var primaryHandler = new StubHttpMessageHandler(async (request, cancellationToken) =>
         {
+            Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
+            Assert.Equal("test-lmstudio-token", request.Headers.Authorization?.Parameter);
             primaryHost = request.RequestUri?.Host;
             if (request.RequestUri?.AbsolutePath == "/api/v1/models")
             {
@@ -159,6 +161,8 @@ public sealed class LmStudioPlantImageAnalyzerTests
         });
         var localHandler = new StubHttpMessageHandler(async (request, cancellationToken) =>
         {
+            Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
+            Assert.Equal("test-lmstudio-token", request.Headers.Authorization?.Parameter);
             localHost = request.RequestUri?.Host;
             if (request.RequestUri?.AbsolutePath == "/api/v1/models")
             {
@@ -188,7 +192,8 @@ public sealed class LmStudioPlantImageAnalyzerTests
             primaryClient,
             localClient,
             primaryModelId: "desktop-large-model",
-            fallbackModelId: "local-small-model");
+            fallbackModelId: "local-small-model",
+            apiToken: "test-lmstudio-token");
         using var image = new MemoryStream([1, 2, 3]);
 
         var result = await analyzer.AnalyzeAsync(image, "image/jpeg", null, CancellationToken.None);
@@ -380,7 +385,8 @@ public sealed class LmStudioPlantImageAnalyzerTests
         HttpClient primaryClient,
         HttpClient localClient,
         string primaryModelId = "vision-model",
-        string fallbackModelId = "local-small-model") =>
+        string fallbackModelId = "local-small-model",
+        string apiToken = "") =>
         new(
             primaryClient,
             new PassthroughImageNormalizer(),
@@ -389,7 +395,8 @@ public sealed class LmStudioPlantImageAnalyzerTests
             Options.Create(new LmStudioOptions
             {
                 PrimaryModelId = primaryModelId,
-                FallbackModelId = fallbackModelId
+                FallbackModelId = fallbackModelId,
+                ApiToken = apiToken
             }));
 
     private static HttpResponseMessage JsonResponse(string json, HttpStatusCode statusCode = HttpStatusCode.OK) => new(statusCode)
