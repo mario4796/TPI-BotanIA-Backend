@@ -89,6 +89,7 @@ jobs:
         run: |
           test -f frontend/front/dist/front/browser/index.html
           test -f publish/BotanIA.Api.dll
+          test -f publish/runtimes/linux-x64/native/libSkiaSharp.so
           mkdir -p publish/wwwroot
           cp -a frontend/front/dist/front/browser/. publish/wwwroot/
 
