@@ -117,17 +117,7 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
                 ValidatedResult = JsonSerializer.SerializeToDocument(assessedResult),
                 CompletedAt = assessedAt
             };
-            var healthAssessment = new HealthAssessment
-            {
-                PlantId = plant.Id,
-                AiRunId = aiRun.Id,
-                HealthStatus = result.HealthStatus,
-                Summary = result.Summary,
-                Source = "ai",
-                Confidence = result.Confidence,
-                AssessedAt = assessedAt
-            };
-            await _plantPhotoRepository.AddAsync(new PlantPhoto
+            var diagnosisPhoto = new PlantPhoto
             {
                 PlantId = plant.Id,
                 StorageKey = storedPhotoKey,
@@ -137,7 +127,21 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
                 CreatedAt = assessedAt,
                 HealthStatus = result.HealthStatus,
                 HealthSummary = result.Summary
-            }, cancellationToken);
+            };
+            var healthAssessment = new HealthAssessment
+            {
+                PlantId = plant.Id,
+                AiRunId = aiRun.Id,
+                PhotoId = diagnosisPhoto.Id,
+                HealthStatus = result.HealthStatus,
+                Summary = result.Summary,
+                Source = "ai",
+                Confidence = result.Confidence,
+                AssessedAt = assessedAt,
+                ConditionLabel = ConditionLabelFor(result.HealthStatus),
+                TriggerCode = "photo_diagnosis"
+            };
+            await _plantPhotoRepository.AddAsync(diagnosisPhoto, cancellationToken);
             await _aiRunRepository.AddAsync(aiRun, cancellationToken);
             await _healthAssessmentRepository.AddAsync(healthAssessment, cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
@@ -182,6 +186,17 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
         first.Length == second.Length
         && first.GetBuffer().AsSpan(0, checked((int)first.Length))
             .SequenceEqual(second.GetBuffer().AsSpan(0, checked((int)second.Length)));
+
+    private static string ConditionLabelFor(string status) => status switch
+    {
+        "critical" => "Estado crítico",
+        "worsening" => "Empeorando",
+        "mild_stress" => "Estrés leve",
+        "recovering" => "En recuperación",
+        "stable" => "Estable",
+        "healthy" => "Saludable",
+        _ => "Sin cambios visibles"
+    };
 
     private static string GetImageContentType(string storageKey) =>
         Path.GetExtension(storageKey).ToLowerInvariant() switch
