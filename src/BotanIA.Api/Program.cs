@@ -116,6 +116,7 @@ try
     builder.Services.AddScoped<IPlantCompatibilityService, PlantCompatibilityService>();
     builder.Services.AddScoped<INurseriesService, NurseriesService>();
     builder.Services.AddScoped<IApiUsageTracker, ApiUsageTracker>();
+    builder.Services.AddScoped<IPlantTimelineService, PlantTimelineService>();
 
     builder.Services.Configure<VapidOptions>(builder.Configuration.GetSection(VapidOptions.SectionName));
     builder.Services.Configure<TelegramOptions>(builder.Configuration.GetSection(TelegramOptions.SectionName));
