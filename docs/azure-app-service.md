@@ -55,6 +55,21 @@ conservan su autenticación.
 `/health` es una prueba de vida del proceso, **no** confirma la conexión a
 PostgreSQL, MQTT, LM Studio ni otras integraciones.
 
+### Procesamiento de imágenes en Linux
+
+La API incluye `SkiaSharp.NativeAssets.Linux.NoDependencies` con la misma versión
+que SkiaSharp. Aporta `libSkiaSharp.so` tanto al ejecutable publicado como al
+runner de pruebas que referencia la API. El paquete Win32 se conserva para el
+desarrollo en Windows. La variante NoDependencies evita necesitar Fontconfig para
+las operaciones de imágenes utilizadas por BotanIA.
+
+El workflow verifica que exista
+`publish/runtimes/linux-x64/native/libSkiaSharp.so` antes de armar el ZIP. No basta
+con que las pruebas pasen en Windows: las pruebas de normalización de fotos deben
+pasar también en el runner Linux de GitHub Actions.
+
+Referencia: [selección de paquetes de SkiaSharp](https://github.com/mono/SkiaSharp/blob/main/documentation/dev/packages.md).
+
 ## Configuración inicial de App Service
 
 1. Crear Web App con **Code / Linux / .NET 10 / Basic B1**, una instancia.
