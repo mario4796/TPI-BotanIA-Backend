@@ -2,11 +2,19 @@ namespace BotanIA.Infrastructure.PlantAnalysis;
 
 public sealed class LmStudioOptions
 {
+    public const string PrimaryClientName = "LmStudio";
+
     public const string LocalClientName = "LmStudioLocal";
 
     public string BaseUrl { get; set; } = "http://localhost:1234/v1/";
 
     public string LocalBaseUrl { get; set; } = "http://localhost:1234/v1/";
+
+    public string? ApiKey { get; set; }
+
+    // Null reuses ApiKey only when both URLs have the same scheme, host and port.
+    // An explicit empty value disables authentication for the fallback server.
+    public string? LocalApiKey { get; set; }
 
     public string PrimaryModelId { get; set; } = "google/gemma-4-26b-a4b-qat";
 
