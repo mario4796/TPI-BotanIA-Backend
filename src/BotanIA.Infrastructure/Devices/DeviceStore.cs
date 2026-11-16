@@ -233,6 +233,8 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
             }
             device.UpdatedAt = now;
         }
+        if (storeHistory)
+            await PlantTelemetryTimeline.StageAsync(db, device.Id, e.ObservedAt, telemetry.Samples, ct);
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         live.Update(device.Id, telemetry);
         return new(device.OwnerUserId, device.Id, "telemetry", now);

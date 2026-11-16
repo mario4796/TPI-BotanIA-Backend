@@ -16,7 +16,9 @@ public sealed class LmStudioPlantImageAnalyzer(
     IOptions<LmStudioOptions> options) : IPlantImageAnalyzer
 {
     private readonly LmStudioOptions lmStudioOptions = options.Value;
-    private readonly HttpClient authenticatedHttpClient = ConfigureHttpClient(httpClient, options.Value.ApiToken);
+    private readonly HttpClient authenticatedHttpClient = ConfigureHttpClient(
+        httpClient,
+        options.Value.ApiKey ?? options.Value.ApiToken);
 
     private const string CareCompletionPrompt =
         """
@@ -351,7 +353,7 @@ public sealed class LmStudioPlantImageAnalyzer(
         {
             var localClient = ConfigureHttpClient(
                 httpClientFactory.CreateClient(LmStudioOptions.LocalClientName),
-                lmStudioOptions.ApiToken);
+                GetLocalApiKey(lmStudioOptions));
             logger.LogWarning(
                 exception,
                 "No se pudo usar el modelo principal {PrimaryModelId}; se intentará con el modelo local {FallbackModelId}.",
@@ -365,7 +367,7 @@ public sealed class LmStudioPlantImageAnalyzer(
         }
     }
 
-    private static HttpClient ConfigureHttpClient(HttpClient client, string apiToken)
+    private static HttpClient ConfigureHttpClient(HttpClient client, string? apiToken)
     {
         if (!string.IsNullOrWhiteSpace(apiToken))
         {
@@ -373,6 +375,22 @@ public sealed class LmStudioPlantImageAnalyzer(
         }
 
         return client;
+    }
+
+    private static string? GetLocalApiKey(LmStudioOptions options)
+    {
+        if (options.LocalApiKey is not null)
+        {
+            return options.LocalApiKey;
+        }
+
+        var sameServer = Uri.Compare(
+            new Uri(options.LocalBaseUrl),
+            new Uri(options.BaseUrl),
+            UriComponents.SchemeAndServer,
+            UriFormat.Unescaped,
+            StringComparison.OrdinalIgnoreCase) == 0;
+        return sameServer ? options.ApiKey ?? options.ApiToken : null;
     }
 
     private static async Task<string> EnsureModelLoadedAsync(

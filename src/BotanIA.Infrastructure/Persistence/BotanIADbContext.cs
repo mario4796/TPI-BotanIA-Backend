@@ -28,6 +28,7 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     public DbSet<SensorReading> SensorReadings => Set<SensorReading>();
     public DbSet<AiRun> AiRuns => Set<AiRun>();
     public DbSet<HealthAssessment> HealthAssessments => Set<HealthAssessment>();
+    public DbSet<PlantObservation> PlantObservations => Set<PlantObservation>();
     public DbSet<Recommendation> Recommendations => Set<Recommendation>();
     public DbSet<InterestItem> InterestItems => Set<InterestItem>();
     public DbSet<PlantCompatibility> PlantCompatibility { get; set; }
@@ -38,6 +39,11 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     public DbSet<NurseryReview> NurseryReviews => Set<NurseryReview>();
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
     public DbSet<ApiUsageDaily> ApiUsageDailies { get; set; } = null!;
+
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<ProductImage> ProductImages => Set<ProductImage>();
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
