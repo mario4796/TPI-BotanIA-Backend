@@ -37,6 +37,7 @@ using BotanIA.Infrastructure.Workers;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using System.Net.Http.Headers;
 
 namespace BotanIA.Infrastructure;
 
@@ -106,11 +107,12 @@ public static class DependencyInjection
 
         services.AddScoped<IJwtGenerator, JwtGenerator>();
 
-        services.AddHttpClient<IPlantImageAnalyzer, LmStudioPlantImageAnalyzer>((serviceProvider, client) =>
+        services.AddHttpClient<IPlantImageAnalyzer, LmStudioPlantImageAnalyzer>(LmStudioOptions.PrimaryClientName, (serviceProvider, client) =>
         {
             var options = serviceProvider.GetRequiredService<IOptions<LmStudioOptions>>().Value;
             client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
             client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+            SetLmStudioAuthorization(client, options.ApiKey);
         });
 
         services.AddHttpClient(LmStudioOptions.LocalClientName, (serviceProvider, client) =>
@@ -118,6 +120,13 @@ public static class DependencyInjection
             var options = serviceProvider.GetRequiredService<IOptions<LmStudioOptions>>().Value;
             client.BaseAddress = new Uri(options.LocalBaseUrl.TrimEnd('/') + "/");
             client.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
+            var sameServer = Uri.Compare(
+                client.BaseAddress,
+                new Uri(options.BaseUrl),
+                UriComponents.SchemeAndServer,
+                UriFormat.Unescaped,
+                StringComparison.OrdinalIgnoreCase) == 0;
+            SetLmStudioAuthorization(client, options.LocalApiKey ?? (sameServer ? options.ApiKey : null));
         });
 
         services.AddHttpClient<IPlantSpeciesIdentifier, PlantNetPlantSpeciesIdentifier>((serviceProvider, client) =>
@@ -161,5 +170,13 @@ public static class DependencyInjection
         });
 
         return services;
+    }
+
+    private static void SetLmStudioAuthorization(HttpClient client, string? apiKey)
+    {
+        if (!string.IsNullOrWhiteSpace(apiKey))
+        {
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey.Trim());
+        }
     }
 }

@@ -1,5 +1,6 @@
 using BotanIA.Api.Controllers;
 using BotanIA.Api.Hubs;
+using BotanIA.Api.Hosting;
 using BotanIA.Application.Admin;
 using BotanIA.Application.Admin.Interfaces;
 using BotanIA.Application.ApiUsage;
@@ -51,6 +52,8 @@ try
         .Get<OpenWeatherOptions>() ?? new OpenWeatherOptions();
 
     builder.Services.AddControllers();
+    builder.Services.AddHealthChecks();
+    builder.Services.AddRouting(options => options.ConstraintMap["spa"] = typeof(SpaRouteConstraint));
     builder.Services.AddSignalR();
     builder.Services.AddSingleton<IUserIdProvider, DeviceUserIdProvider>();
     builder.Services.AddSingleton<IDeviceEventPublisher, DeviceEventPublisher>();
@@ -209,7 +212,19 @@ try
 
     if (!app.Environment.IsDevelopment())
     {
+        // Azure Linux terminates TLS at its proxy. Enable the host's forwarded-header
+        // middleware with ASPNETCORE_FORWARDEDHEADERS_ENABLED=true in App Service.
         app.UseHttpsRedirection();
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            OnPrepareResponse = context =>
+            {
+                if (string.Equals(context.File.Name, "index.html", StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Context.Response.Headers.CacheControl = "no-cache";
+                }
+            }
+        });
     }
     app.UseCors("Angular");
     app.UseAuthentication();
@@ -217,6 +232,29 @@ try
     app.UseRateLimiter();
     app.MapControllers();
     app.MapHub<DeviceHub>("/hubs/devices", options => options.CloseOnAuthenticationExpiration = true);
+    // Liveness only: no database, broker or AI request is needed for this probe.
+    app.MapHealthChecks("/health").AllowAnonymous();
+
+    if (!app.Environment.IsDevelopment())
+    {
+        app.MapFallback("{*path:nonfile:spa}", async context =>
+        {
+            var index = app.Environment.WebRootFileProvider.GetFileInfo("index.html");
+            if (!index.Exists)
+            {
+                context.Response.StatusCode = StatusCodes.Status404NotFound;
+                return;
+            }
+
+            context.Response.ContentType = "text/html; charset=utf-8";
+            context.Response.ContentLength = index.Length;
+            context.Response.Headers.CacheControl = "no-cache";
+            if (!HttpMethods.IsHead(context.Request.Method))
+            {
+                await context.Response.SendFileAsync(index, context.RequestAborted);
+            }
+        });
+    }
 
     await app.RunAsync();
 }

@@ -30,12 +30,19 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
 {
     private const string Key = "botania-tests-only-key-not-for-production-1234567890";
 
-    public ApiTestFactory(string vapidPublicKey = "clave-publica-de-prueba")
+    public ApiTestFactory(
+        string vapidPublicKey = "clave-publica-de-prueba",
+        string environment = "Testing",
+        string? webRootPath = null)
     {
         VapidPublicKey = vapidPublicKey;
+        EnvironmentName = environment;
+        WebRootPath = webRootPath;
     }
 
     public string VapidPublicKey { get; }
+    private string EnvironmentName { get; }
+    private string? WebRootPath { get; }
     public Mock<IAuthService> Auth { get; } = new(MockBehavior.Strict);
     public Mock<IAppUserRepository> AppUsers { get; } = new();
     public Mock<IUserService> Users { get; } = new(MockBehavior.Strict);
@@ -92,7 +99,11 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
+        builder.UseEnvironment(EnvironmentName);
+        if (WebRootPath is not null)
+        {
+            builder.UseWebRoot(WebRootPath);
+        }
         builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(Settings()));
         builder.ConfigureTestServices(services =>
         {
