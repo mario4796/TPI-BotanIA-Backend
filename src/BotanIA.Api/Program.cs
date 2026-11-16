@@ -19,6 +19,7 @@ using BotanIA.Infrastructure.Climate;
 using BotanIA.Infrastructure.Devices;
 using BotanIA.Infrastructure.Notifications;
 using BotanIA.Infrastructure.PlantAnalysis;
+using BotanIA.Infrastructure.Plants;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.IdentityModel.Tokens;
@@ -112,6 +113,7 @@ try
     builder.Services.AddScoped<IPlantCompatibilityService, PlantCompatibilityService>();
     builder.Services.AddScoped<INurseriesService, NurseriesService>();
     builder.Services.AddScoped<IApiUsageTracker, ApiUsageTracker>();
+    builder.Services.AddScoped<IPlantTimelineService, PlantTimelineService>();
 
     builder.Services.Configure<VapidOptions>(builder.Configuration.GetSection(VapidOptions.SectionName));
     builder.Services.Configure<TelegramOptions>(builder.Configuration.GetSection(TelegramOptions.SectionName));
