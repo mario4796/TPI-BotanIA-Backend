@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using BotanIA.Application.Plants.DTOs;
@@ -15,6 +16,7 @@ public sealed class LmStudioPlantImageAnalyzer(
     IOptions<LmStudioOptions> options) : IPlantImageAnalyzer
 {
     private readonly LmStudioOptions lmStudioOptions = options.Value;
+    private readonly HttpClient authenticatedHttpClient = ConfigureHttpClient(httpClient, options.Value.ApiToken);
 
     private const string CareCompletionPrompt =
         """
@@ -340,14 +342,16 @@ public sealed class LmStudioPlantImageAnalyzer(
         try
         {
             var primaryModel = await EnsureModelLoadedAsync(
-                httpClient,
+                authenticatedHttpClient,
                 lmStudioOptions.PrimaryModelId,
                 cancellationToken);
-            return await operation(httpClient, primaryModel, cancellationToken);
+            return await operation(authenticatedHttpClient, primaryModel, cancellationToken);
         }
         catch (Exception exception) when (ShouldUseLocalFallback(exception, cancellationToken))
         {
-            var localClient = httpClientFactory.CreateClient(LmStudioOptions.LocalClientName);
+            var localClient = ConfigureHttpClient(
+                httpClientFactory.CreateClient(LmStudioOptions.LocalClientName),
+                lmStudioOptions.ApiToken);
             logger.LogWarning(
                 exception,
                 "No se pudo usar el modelo principal {PrimaryModelId}; se intentará con el modelo local {FallbackModelId}.",
@@ -359,6 +363,16 @@ public sealed class LmStudioPlantImageAnalyzer(
                 cancellationToken);
             return await operation(localClient, fallbackModel, cancellationToken);
         }
+    }
+
+    private static HttpClient ConfigureHttpClient(HttpClient client, string apiToken)
+    {
+        if (!string.IsNullOrWhiteSpace(apiToken))
+        {
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiToken);
+        }
+
+        return client;
     }
 
     private static async Task<string> EnsureModelLoadedAsync(

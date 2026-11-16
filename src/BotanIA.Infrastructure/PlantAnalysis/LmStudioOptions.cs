@@ -8,6 +8,8 @@ public sealed class LmStudioOptions
 
     public string LocalBaseUrl { get; set; } = "http://localhost:1234/v1/";
 
+    public string ApiToken { get; set; } = string.Empty;
+
     public string PrimaryModelId { get; set; } = "google/gemma-4-26b-a4b-qat";
 
     public string FallbackModelId { get; set; } = "google/gemma-4-e4b";
