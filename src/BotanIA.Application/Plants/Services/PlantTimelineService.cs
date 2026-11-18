@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BotanIA.Application.Guidance.Services;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Plants.DTOs;
 using BotanIA.Application.Plants.Interfaces;
@@ -34,6 +35,10 @@ public sealed class PlantTimelineService(
             LocationLabel(data.AreaName, data.LocationName, plant.PotType),
             $"/ficha/{plant.Id}");
 
+        var feedbacksByEvaluationId = (data.Feedbacks ?? [])
+            .GroupBy(feedback => feedback.EvaluationId)
+            .ToDictionary(group => group.Key, group => group.OrderByDescending(f => f.UpdatedAt).First());
+
         var milestones = data.Assessments.Select(assessment =>
         {
             var photo = PhotoFor(assessment, data.Photos);
@@ -41,6 +46,10 @@ public sealed class PlantTimelineService(
                 .Where(recommendation => recommendation.HealthAssessmentId == assessment.Id)
                 .ToList();
             var band = PlantTimelineRules.Band(assessment.HealthStatus);
+            var feedback = assessment.AiRunId is Guid aiRunId
+                && feedbacksByEvaluationId.TryGetValue(aiRunId, out var foundFeedback)
+                    ? EvaluationFeedbackService.ToDto(foundFeedback)
+                    : null;
 
             return new PlantTimelineMilestoneDto(
                 assessment.Id,
@@ -64,7 +73,9 @@ public sealed class PlantTimelineService(
                         note.CreatedAt,
                         note.Note))
                     .ToArray(),
-                Placeholder(band));
+                Placeholder(band),
+                assessment.AiRunId,
+                feedback);
         }).ToArray();
 
         return new PlantTimelineDto(header, milestones);
