@@ -458,6 +458,10 @@ public sealed class PlantServiceTests
         Assert.Equal("diagnosis.png", diagnosis?.CurrentPhotoStorageKey);
         Assert.NotNull(savedAiRun);
         Assert.Equal("follow_up", savedAiRun.Purpose);
+        Assert.Equal(savedAiRun.Id, diagnosis?.EvaluationId);
+        Assert.Equal(
+            savedAiRun.Id.ToString(),
+            savedAiRun.ValidatedResult?.RootElement.GetProperty("EvaluationId").GetString());
         Assert.Equal(
             "diagnosis.png",
             savedAiRun.ValidatedResult?.RootElement.GetProperty("CurrentPhotoStorageKey").GetString());

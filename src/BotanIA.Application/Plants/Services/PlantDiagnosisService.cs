@@ -105,18 +105,23 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
                 currentImage,
                 contentType,
                 cancellationToken);
-            assessedResult = assessedResult with { CurrentPhotoStorageKey = storedPhotoKey };
             var aiRun = new AiRun
             {
                 PlantId = plant.Id,
+                LocationId = plant.LocationId == Guid.Empty ? null : plant.LocationId,
                 Purpose = "follow_up",
                 Provider = "LM Studio",
                 Model = "LM Studio vision model",
                 Status = "completed",
                 Confidence = result.Confidence,
-                ValidatedResult = JsonSerializer.SerializeToDocument(assessedResult),
                 CompletedAt = assessedAt
             };
+            assessedResult = assessedResult with
+            {
+                CurrentPhotoStorageKey = storedPhotoKey,
+                EvaluationId = aiRun.Id
+            };
+            aiRun.ValidatedResult = JsonSerializer.SerializeToDocument(assessedResult);
             var diagnosisPhoto = new PlantPhoto
             {
                 PlantId = plant.Id,
