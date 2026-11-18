@@ -11,5 +11,6 @@ public sealed record PlantComparisonDiagnosisDto(
     string ReferencePhotoStorageKey,
     string ReferencePhotoKind,
     DateTimeOffset ReferencePhotoCapturedAt,
-    string CurrentPhotoStorageKey
+    string CurrentPhotoStorageKey,
+    Guid? EvaluationId = null
 );
