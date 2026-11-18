@@ -107,6 +107,8 @@ public sealed class PlantTimelineServiceTests
         Assert.Equal("Balcón · En maceta", result.Plant.Location);
         Assert.Single(result.Milestones);
         Assert.Equal("Saludable (Registro inicial)", result.Milestones[0].Title);
+        Assert.Null(result.Milestones[0].EvaluationId);
+        Assert.Null(result.Milestones[0].Feedback);
         Assert.Single(result.Milestones[0].Observations);
         Assert.Equal("Fede", result.Milestones[0].Observations[0].Author);
         repository.VerifyAll();
@@ -145,5 +147,80 @@ public sealed class PlantTimelineServiceTests
         Assert.Equal("Hojas firmes", result.Text);
         repository.VerifyAll();
         unitOfWork.VerifyAll();
+    }
+
+    [Fact]
+    public async Task GetAsync_WhenAiAssessmentHasFeedback_ExposesEvaluationIdAndFeedback()
+    {
+        var repository = new Mock<IPlantTimelineRepository>(MockBehavior.Strict);
+        var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
+        var plantId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        var aiRunId = Guid.NewGuid();
+        var assessmentId = Guid.NewGuid();
+        var assessedAt = new DateTimeOffset(2026, 11, 16, 15, 0, 0, TimeSpan.Zero);
+
+        var plant = new Plant
+        {
+            Id = plantId,
+            OwnerUserId = userId,
+            LocationId = locationId,
+            Name = "Tomate",
+            CreatedAt = assessedAt.AddDays(-5)
+        };
+        var assessment = new HealthAssessment
+        {
+            Id = assessmentId,
+            PlantId = plantId,
+            AiRunId = aiRunId,
+            HealthStatus = "mild_stress",
+            Summary = "Hojas levemente caídas.",
+            Source = "ai",
+            TriggerCode = "photo_diagnosis",
+            AssessedAt = assessedAt
+        };
+        var feedback = new EvaluationFeedback
+        {
+            Id = Guid.NewGuid(),
+            EvaluationId = aiRunId,
+            AuthorUserId = userId,
+            LocationId = locationId,
+            PlantId = plantId,
+            Usefulness = "useful",
+            ActionTaken = "some",
+            Observation = "La moví a media sombra.",
+            CreatedAt = assessedAt.AddHours(2),
+            UpdatedAt = assessedAt.AddHours(3)
+        };
+
+        repository.Setup(r => r.GetOwnedPlantAsync(plantId, userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(plant);
+        repository.Setup(r => r.HasRegistrationAssessmentAsync(plantId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        repository.Setup(r => r.GetSourceDataAsync(plant, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlantTimelineSourceData(
+                "Solanum lycopersicum",
+                "Tomate",
+                "Casa",
+                "Patio",
+                [],
+                [assessment],
+                [],
+                [],
+                [],
+                [feedback]));
+
+        var service = new PlantTimelineService(repository.Object, unitOfWork.Object);
+        var result = await service.GetAsync(plantId, userId);
+
+        Assert.NotNull(result);
+        Assert.Single(result!.Milestones);
+        Assert.Equal(aiRunId, result.Milestones[0].EvaluationId);
+        Assert.NotNull(result.Milestones[0].Feedback);
+        Assert.Equal("useful", result.Milestones[0].Feedback!.Usefulness);
+        Assert.Equal("some", result.Milestones[0].Feedback!.ActionTaken);
+        Assert.Equal("La moví a media sombra.", result.Milestones[0].Feedback!.Observation);
+        repository.VerifyAll();
     }
 }

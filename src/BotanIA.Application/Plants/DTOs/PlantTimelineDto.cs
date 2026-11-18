@@ -1,3 +1,5 @@
+using BotanIA.Application.Guidance.DTOs;
+
 namespace BotanIA.Application.Plants.DTOs;
 
 public sealed record PlantTimelineDto(
@@ -28,7 +30,9 @@ public sealed record PlantTimelineMilestoneDto(
     string? PhotoCaption,
     PlantTimelineTelemetryDto? Telemetry,
     IReadOnlyList<PlantTimelineObservationDto> Observations,
-    string ObservationPlaceholder);
+    string ObservationPlaceholder,
+    Guid? EvaluationId = null,
+    EvaluationFeedbackDto? Feedback = null);
 
 public sealed record PlantTimelineProtocolDto(string Title, string Body);
 
