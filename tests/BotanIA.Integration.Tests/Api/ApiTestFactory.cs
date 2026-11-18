@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Text;
 using BotanIA.Application.Auth.Interfaces;
 using BotanIA.Application.Climate.Interfaces;
+using BotanIA.Application.Guidance.Interfaces;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
 using BotanIA.Application.Notifications.Interfaces;
@@ -54,6 +55,7 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
     public Mock<ISeedlingLifecycleService> Seedlings { get; } = new(MockBehavior.Strict);
     public Mock<IPlantCareTaskService> PlantCare { get; } = new(MockBehavior.Strict);
     public Mock<IPlantDiagnosisService> PlantDiagnosis { get; } = new(MockBehavior.Strict);
+    public Mock<IEvaluationFeedbackService> EvaluationFeedback { get; } = new(MockBehavior.Strict);
     public Mock<IPlantPhotoService> PlantPhotos { get; } = new(MockBehavior.Strict);
     public Mock<IPlantCompatibilityService> Compatibility { get; } = new(MockBehavior.Strict);
     public Mock<IPlantImageNormalizer> ImageNormalizer { get; } = new(MockBehavior.Strict);
@@ -130,6 +132,7 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
             Replace(services, Seedlings);
             Replace(services, PlantCare);
             Replace(services, PlantDiagnosis);
+            Replace(services, EvaluationFeedback);
             Replace(services, PlantPhotos);
             Replace(services, Compatibility);
             Replace(services, ImageNormalizer);

@@ -7,6 +7,8 @@ using BotanIA.Application.ApiUsage;
 using BotanIA.Application.Auth;
 using BotanIA.Application.Climate;
 using BotanIA.Application.Devices;
+using BotanIA.Application.Guidance.Interfaces;
+using BotanIA.Application.Guidance.Services;
 using BotanIA.Application.Locations;
 using BotanIA.Application.Notifications;
 using BotanIA.Application.Notifications.Interfaces;
@@ -117,6 +119,7 @@ try
     builder.Services.AddScoped<INurseriesService, NurseriesService>();
     builder.Services.AddScoped<IApiUsageTracker, ApiUsageTracker>();
     builder.Services.AddScoped<IPlantTimelineService, PlantTimelineService>();
+    builder.Services.AddScoped<IEvaluationFeedbackService, EvaluationFeedbackService>();
 
     builder.Services.Configure<VapidOptions>(builder.Configuration.GetSection(VapidOptions.SectionName));
     builder.Services.Configure<TelegramOptions>(builder.Configuration.GetSection(TelegramOptions.SectionName));
