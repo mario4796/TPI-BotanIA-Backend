@@ -1,0 +1,169 @@
+name: Deploy BotanIA Azure
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: botania-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and test both repositories
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      artifact-name: ${{ steps.package.outputs.artifact-name }}
+    steps:
+      - name: Check frontend checkout credential
+        env:
+          FRONTEND_READ_TOKEN: ${{ secrets.FRONTEND_READ_TOKEN }}
+        run: |
+          if [ -z "$FRONTEND_READ_TOKEN" ]; then
+            echo "::error::Missing backend repository secret FRONTEND_READ_TOKEN."
+            exit 1
+          fi
+
+      - name: Checkout backend main
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          path: backend
+          persist-credentials: false
+
+      - name: Checkout frontend main
+        uses: actions/checkout@v7
+        with:
+          repository: mario4796/TPI-BotanIA-Frontend
+          ref: main
+          path: frontend
+          token: ${{ secrets.FRONTEND_READ_TOKEN }}
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24.21.0"
+          cache: npm
+          cache-dependency-path: frontend/front/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend/front
+        run: |
+          npm install --global npm@11.19.0
+          npm ci
+
+      - name: Test frontend
+        working-directory: frontend/front
+        env:
+          TZ: America/Argentina/Buenos_Aires
+        run: npm test -- --watch=false
+
+      - name: Build frontend for production
+        working-directory: frontend/front
+        run: npm run build -- --configuration production
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Test backend
+        working-directory: backend
+        run: dotnet test BotanIA.slnx --configuration Release
+
+      - name: Publish backend
+        run: >-
+          dotnet publish backend/src/BotanIA.Api/BotanIA.Api.csproj
+          --configuration Release --no-restore
+          --output "$GITHUB_WORKSPACE/publish"
+
+      - name: Assemble complete release
+        id: package
+        run: |
+          test -f frontend/front/dist/front/browser/index.html
+          test -f publish/BotanIA.Api.dll
+          test -f publish/runtimes/linux-x64/native/libSkiaSharp.so
+          mkdir -p publish/wwwroot
+          cp -a frontend/front/dist/front/browser/. publish/wwwroot/
+
+          BACK_SHA=$(git -C backend rev-parse HEAD)
+          FRONT_SHA=$(git -C frontend rev-parse HEAD)
+          jq -n --arg backend "$BACK_SHA" --arg frontend "$FRONT_SHA" \
+            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            '{backend:$backend,frontend:$frontend,run:$run,attempt:$attempt}' \
+            > publish/release.json
+          printf 'Backend main: `%s`\n\nFrontend main: `%s`\n' \
+            "$BACK_SHA" "$FRONT_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "artifact-name=botania-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+          cd publish
+          zip -qr ../botania.zip .
+
+      - name: Save release for deployment and recovery
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.package.outputs.artifact-name }}
+          path: botania.zip
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+
+  deploy:
+    name: Deploy to Azure production
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check Azure configuration
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          AZURE_WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME }}
+        run: |
+          for key in AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID AZURE_WEBAPP_NAME; do
+            if [ -z "${!key}" ]; then
+              echo "::error::Missing GitHub Actions configuration: $key."
+              exit 1
+            fi
+          done
+
+      - name: Download complete release
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.artifact-name }}
+
+      - name: Login to Azure with OIDC
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy complete release
+        id: deploy
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          package: botania.zip
+
+      - name: Verify application health
+        env:
+          APP_URL: ${{ steps.deploy.outputs.webapp-url }}
+        run: |
+          test -n "$APP_URL"
+          curl --fail --silent --show-error --location --max-redirs 3 --retry 12 --retry-all-errors \
+            --retry-delay 5 --retry-max-time 180 --connect-timeout 10 --max-time 15 \
+            --output "$RUNNER_TEMP/botania-health.txt" "${APP_URL%/}/health"
+          test "$(cat "$RUNNER_TEMP/botania-health.txt")" = "Healthy"
+          printf '\nHealth check passed: %s/health\n' "${APP_URL%/}" >> "$GITHUB_STEP_SUMMARY"

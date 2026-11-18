@@ -55,6 +55,21 @@ conservan su autenticación.
 `/health` es una prueba de vida del proceso, **no** confirma la conexión a
 PostgreSQL, MQTT, LM Studio ni otras integraciones.
 
+### Procesamiento de imágenes en Linux
+
+La API incluye `SkiaSharp.NativeAssets.Linux.NoDependencies` con la misma versión
+que SkiaSharp. Aporta `libSkiaSharp.so` tanto al ejecutable publicado como al
+runner de pruebas que referencia la API. El paquete Win32 se conserva para el
+desarrollo en Windows. La variante NoDependencies evita necesitar Fontconfig para
+las operaciones de imágenes utilizadas por BotanIA.
+
+El workflow verifica que exista
+`publish/runtimes/linux-x64/native/libSkiaSharp.so` antes de armar el ZIP. No basta
+con que las pruebas pasen en Windows: las pruebas de normalización de fotos deben
+pasar también en el runner Linux de GitHub Actions.
+
+Referencia: [selección de paquetes de SkiaSharp](https://github.com/mono/SkiaSharp/blob/main/documentation/dev/packages.md).
+
 ## Configuración inicial de App Service
 
 1. Crear Web App con **Code / Linux / .NET 10 / Basic B1**, una instancia.
@@ -158,8 +173,75 @@ representar el origen, distancias y tarifas reales acordados.
   No se agregaron migraciones automáticas al arranque.
 - Evitar workers locales y de Azure que procesen lo mismo en paralelo. En
   particular, no duplicar polling del bot; usar ClientId MQTT diferentes.
-- Integrar los cambios revisados de dev a main. Recién entonces habilitar el
-  workflow que publique ambos main. No se agregan workflows automáticos en esta
-  preparación del backend.
+- Integrar los cambios revisados de dev a main antes de publicar. El workflow
+  descrito debajo obtiene ambas ramas main.
 - Validar HTTPS y SignalR dentro de Azure: las pruebas locales no comprueban las
   redes, credenciales, disponibilidad de Funnel ni configuración del portal.
+
+## Workflows de GitHub Actions
+
+Los archivos implementados son la referencia vigente; reemplazan los ejemplos
+iniciales del PDF cuando haya diferencias de versiones o estructura de jobs.
+
+### Backend: `.github/workflows/deploy-azure.yml`
+
+- Se ejecuta con pushes a `main` o manualmente en Actions > Deploy BotanIA Azure
+  > Run workflow > main. No publica desde otras ramas.
+- El job `build` descarga ambos main, instala Node 24.21.0/npm 11.19.0 y .NET 10,
+  ejecuta los tests de ambos proyectos y compila Angular en producción.
+- Publica el backend, copia Angular a wwwroot y guarda el ZIP conjunto durante
+  30 días. `release.json`, fuera de wwwroot, registra los commits de ambos repos.
+- El job `deploy` recibe exactamente ese artefacto, obtiene acceso a Azure por
+  OIDC y publica el ZIP. Sólo este job tiene `id-token: write`.
+- Después comprueba `/health` con reintentos. Un fallo de esta comprobación no
+  revierte la publicación: revisar Log stream y configuración de Azure.
+- Los despliegues se serializan; no se cancela uno que ya está ejecutándose.
+- No ejecuta migraciones ni incorpora credenciales de runtime al build.
+
+En **Backend > Settings > Secrets and variables > Actions > Secrets**:
+
+| Nombre | Valor / alcance |
+| --- | --- |
+| `FRONTEND_READ_TOKEN` | Fine-grained PAT de mario4796, sólo repo Frontend, Contents: Read |
+| `AZURE_CLIENT_ID` | Client ID de `id-botania-github`, no Principal/Object ID |
+| `AZURE_TENANT_ID` | Tenant ID de Microsoft Entra |
+| `AZURE_SUBSCRIPTION_ID` | ID de la suscripción de Azure |
+
+En la pestaña **Variables**: `AZURE_WEBAPP_NAME=botania-prod`.
+
+La credencial federada de Azure debe confiar en el subject que GitHub emita para
+`main` de `mario4796/TPI-BotanIA-Backend`, con issuer
+`https://token.actions.githubusercontent.com` y audiencia `api://AzureADTokenExchange`.
+La pantalla actual puede pedir owner/repository IDs y generar el formato
+`repo:mario4796@OWNER_ID/TPI-BotanIA-Backend@REPO_ID:ref:refs/heads/main`.
+Los repos que aún usan el formato anterior emiten el subject sin `@ID`: confirmar
+el formato de GitHub y Azure si el login informa que no coincide la credencial.
+No agregar un GitHub Environment al job sin adaptar también esta confianza.
+
+### Frontend: `.github/workflows/request-deploy.yml`
+
+Con un push a `main`, solicita la ejecución de `deploy-azure.yml` del backend en
+`main`. También permite ejecución manual. No publica archivos en Azure por su
+cuenta. Un run verde aquí confirma el pedido, no el resultado del despliegue.
+
+En **Frontend > Settings > Secrets and variables > Actions > Secrets**:
+
+| Nombre | Valor / alcance |
+| --- | --- |
+| `BACKEND_DISPATCH_TOKEN` | Fine-grained PAT de mario4796, sólo repo Backend, Actions: Read and write |
+
+### Orden del primer despliegue
+
+1. Tener Azure y todos los secrets/variables anteriores configurados.
+2. Revisar, commitear y subir **primero el workflow del backend** a main. Esto
+   dispara el primer build y despliegue conjunto.
+3. Revisar el run completo del backend. Si ya se ejecutó correctamente, no hace
+   falta usar Run workflow otra vez. Si falla, corregir el primer paso rojo.
+4. Subir el workflow del frontend después de que el workflow del backend ya
+   exista en GitHub. Ese push solicitará otro despliegue conjunto.
+5. Probar en el navegador login, recarga de rutas, fotos y SignalR; `/health`
+   sólo verifica que el proceso responde.
+
+Reejecutar todo un run vuelve a descargar los main actuales. Para volver a una
+release anterior, usar su ZIP guardado y revisar compatibilidad con las
+migraciones de la base. Los workflows no hacen commits ni merges entre repos.
