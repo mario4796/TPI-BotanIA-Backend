@@ -42,10 +42,14 @@ public sealed class PlantPhotoRepository : IPlantPhotoRepository
 
         if (relatedRunIds.Length > 0)
         {
+            var feedbacks = await _db.EvaluationFeedbacks
+                .Where(feedback => relatedRunIds.Contains(feedback.EvaluationId))
+                .ToListAsync(cancellationToken);
             var assessments = await _db.HealthAssessments
                 .Where(assessment => assessment.AiRunId.HasValue
                     && relatedRunIds.Contains(assessment.AiRunId.Value))
                 .ToListAsync(cancellationToken);
+            _db.EvaluationFeedbacks.RemoveRange(feedbacks);
             _db.HealthAssessments.RemoveRange(assessments);
             _db.AiRuns.RemoveRange(followUpRuns.Where(run => relatedRunIds.Contains(run.Id)));
         }

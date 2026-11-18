@@ -140,6 +140,7 @@ public static class DependencyInjection
         services.AddScoped<ISpeciesResolver, DatabaseSpeciesResolver>();
 
         services.AddScoped<IAiRunRepository, AiRunRepository>();
+        services.AddScoped<IEvaluationFeedbackRepository, EvaluationFeedbackRepository>();
         services.AddScoped<IHealthAssessmentRepository, HealthAssessmentRepository>();
         services.AddScoped<IRecommendationRepository, RecommendationRepository>();
 
