@@ -32,7 +32,10 @@ public sealed record PlantTimelineMilestoneDto(
     IReadOnlyList<PlantTimelineObservationDto> Observations,
     string ObservationPlaceholder,
     Guid? EvaluationId = null,
-    EvaluationFeedbackDto? Feedback = null);
+    EvaluationFeedbackDto? Feedback = null,
+    string? ContextualSummary = null,
+    IReadOnlyList<string>? ContextualRecommendations = null,
+    EvaluationContextUsedDto? ContextUsed = null);
 
 public sealed record PlantTimelineProtocolDto(string Title, string Body);
 

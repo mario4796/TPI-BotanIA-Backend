@@ -51,6 +51,13 @@ public sealed class PlantTimelineService(
                     ? EvaluationFeedbackService.ToDto(foundFeedback)
                     : null;
 
+            var run = assessment.AiRunId is Guid runId
+                ? data.AiRuns.FirstOrDefault(item => item.Id == runId)
+                : null;
+            var contextualSummary = ReadContextualSummary(run?.ValidatedResult);
+            var contextualRecommendations = ReadContextualRecommendations(run?.ValidatedResult);
+            var contextUsed = ReadContextUsed(run?.ValidatedResult);
+
             return new PlantTimelineMilestoneDto(
                 assessment.Id,
                 assessment.AssessedAt,
@@ -75,7 +82,10 @@ public sealed class PlantTimelineService(
                     .ToArray(),
                 Placeholder(band),
                 assessment.AiRunId,
-                feedback);
+                feedback,
+                contextualSummary,
+                contextualRecommendations,
+                contextUsed);
         }).ToArray();
 
         return new PlantTimelineDto(header, milestones);
@@ -167,12 +177,71 @@ public sealed class PlantTimelineService(
         if (document is null)
             return null;
         var root = document.RootElement;
-        if (!root.TryGetProperty("Recommendations", out var list) && !root.TryGetProperty("recommendations", out list))
+        if (!TryGetPropertyIgnoreCase(root, "recommendations", out var list))
             return null;
         if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() == 0)
             return null;
         var text = list[0].GetString();
         return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    }
+
+    private static string? ReadContextualSummary(JsonDocument? document)
+    {
+        if (document is null || document.RootElement.ValueKind != JsonValueKind.Object)
+            return null;
+        if (!TryGetPropertyIgnoreCase(document.RootElement, "contextualSummary", out var value)
+            || value.ValueKind != JsonValueKind.String)
+            return null;
+        var text = value.GetString();
+        return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    }
+
+    private static IReadOnlyList<string>? ReadContextualRecommendations(JsonDocument? document)
+    {
+        if (document is null || document.RootElement.ValueKind != JsonValueKind.Object)
+            return null;
+        if (!TryGetPropertyIgnoreCase(document.RootElement, "contextualRecommendations", out var list)
+            || list.ValueKind != JsonValueKind.Array)
+            return null;
+        var items = list.EnumerateArray()
+            .Where(item => item.ValueKind == JsonValueKind.String)
+            .Select(item => item.GetString()?.Trim())
+            .Where(item => !string.IsNullOrWhiteSpace(item))
+            .Select(item => item!)
+            .ToArray();
+        return items.Length == 0 ? null : items;
+    }
+
+    private static EvaluationContextUsedDto? ReadContextUsed(JsonDocument? document)
+    {
+        if (document is null || document.RootElement.ValueKind != JsonValueKind.Object)
+            return null;
+        if (!TryGetPropertyIgnoreCase(document.RootElement, "contextUsed", out var element)
+            || element.ValueKind != JsonValueKind.Object)
+            return null;
+        try
+        {
+            return element.Deserialize<EvaluationContextUsedDto>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static bool TryGetPropertyIgnoreCase(JsonElement element, string name, out JsonElement value)
+    {
+        foreach (var property in element.EnumerateObject())
+        {
+            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = property.Value;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
     }
 
     private static PlantTimelineTelemetryDto? Telemetry(HealthAssessment assessment) =>
