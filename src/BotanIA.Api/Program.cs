@@ -110,6 +110,7 @@ try
     builder.Services.AddScoped<IPlantLifecycleService, PlantLifecycleService>();
     builder.Services.AddScoped<ISeedlingLifecycleService, SeedlingLifecycleService>();
     builder.Services.AddScoped<IPlantCareTaskService, PlantCareTaskService>();
+    builder.Services.AddScoped<IPlantEvaluationContextBuilder, PlantEvaluationContextBuilder>();
     builder.Services.AddScoped<IPlantDiagnosisService, PlantDiagnosisService>();
     builder.Services.AddScoped<IPlantPhotoService, PlantPhotoService>();
     builder.Services.AddScoped<IPlantIdentificationWorkflowService, PlantIdentificationWorkflowService>();

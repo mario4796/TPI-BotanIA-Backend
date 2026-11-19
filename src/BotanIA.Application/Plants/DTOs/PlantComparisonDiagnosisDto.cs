@@ -12,5 +12,8 @@ public sealed record PlantComparisonDiagnosisDto(
     string ReferencePhotoKind,
     DateTimeOffset ReferencePhotoCapturedAt,
     string CurrentPhotoStorageKey,
-    Guid? EvaluationId = null
+    Guid? EvaluationId = null,
+    string? ContextualSummary = null,
+    IReadOnlyList<string>? ContextualRecommendations = null,
+    EvaluationContextUsedDto? ContextUsed = null
 );
