@@ -16,6 +16,7 @@ using BotanIA.Application.Store;
 using BotanIA.Application.Store.Interfaces;
 using BotanIA.Application.Telegram;
 using BotanIA.Application.Telegram.Interfaces;
+using BotanIA.Application.TravelMode.Interfaces;
 using BotanIA.Application.Users;
 using BotanIA.Infrastructure.Authentication;
 using BotanIA.Infrastructure.Climate;
@@ -101,6 +102,7 @@ public static class DependencyInjection
         services.AddHostedService<NotificationWorker>();
         services.AddHostedService<TelegramPollingWorker>();
         services.AddScoped<IApiUsageRepository, ApiUsageRepository>();
+        services.AddScoped<ITravelModeRepository, TravelModeRepository>();
         services.AddScoped<IMercadoPagoGateway, MercadoPagoGateway>();
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<IProductService, ProductService>();
