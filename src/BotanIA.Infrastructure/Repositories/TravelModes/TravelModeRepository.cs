@@ -26,6 +26,12 @@ public class TravelModeRepository : ITravelModeRepository
             .FirstOrDefaultAsync(t => t.Token == token, cancellationToken);
     }
 
+    public async Task<TravelMode?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        return await _context.TravelModes
+            .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
+    }
+
     public async Task<IEnumerable<TravelMode>> GetActiveByLocationAsync(Guid locationId, CancellationToken cancellationToken = default)
     {
         var now = DateTimeOffset.UtcNow;
