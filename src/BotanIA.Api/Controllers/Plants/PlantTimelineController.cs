@@ -20,6 +20,38 @@ public sealed class PlantTimelineController(IPlantTimelineService timeline) : Co
         return result is null ? NotFound(Missing()) : Ok(result);
     }
 
+    [HttpGet("pdf")]
+    [Produces("application/pdf")]
+    [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> ExportPdf(
+        Guid plantId,
+        [FromQuery] string? filter,
+        CancellationToken cancellationToken)
+    {
+        var result = await timeline.ExportPdfAsync(plantId, User.GetUserId(), filter, cancellationToken);
+        return result.Status switch
+        {
+            PlantTimelinePdfExportStatus.Success => File(
+                result.Content!,
+                "application/pdf",
+                result.FileName ?? "botania-historial.pdf"),
+            PlantTimelinePdfExportStatus.InvalidFilter => BadRequest(new ProblemDetails
+            {
+                Title = "Filtro inválido",
+                Detail = result.ErrorDetail
+            }),
+            PlantTimelinePdfExportStatus.UnsupportedLifecycle => Conflict(new ProblemDetails
+            {
+                Title = "Historial en PDF no disponible",
+                Detail = result.ErrorDetail
+            }),
+            _ => NotFound(Missing())
+        };
+    }
+
     [HttpPost("{assessmentId:guid}/observations")]
     [ProducesResponseType<PlantTimelineObservationDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]

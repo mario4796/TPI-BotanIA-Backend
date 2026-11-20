@@ -12,4 +12,10 @@ public interface IPlantTimelineService
         Guid userId,
         string text,
         CancellationToken cancellationToken = default);
+
+    Task<PlantTimelinePdfExportResult> ExportPdfAsync(
+        Guid plantId,
+        Guid userId,
+        string? filter = null,
+        CancellationToken cancellationToken = default);
 }

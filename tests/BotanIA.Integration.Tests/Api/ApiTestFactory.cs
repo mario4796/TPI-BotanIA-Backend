@@ -51,6 +51,7 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
     public Mock<ILocationAreaService> Areas { get; } = new(MockBehavior.Strict);
     public Mock<ILocationRepository> LocationRepository { get; } = new(MockBehavior.Strict);
     public Mock<IPlantCatalogQueryService> PlantCatalog { get; } = new(MockBehavior.Strict);
+    public Mock<IPlantTimelineService> PlantTimeline { get; } = new(MockBehavior.Strict);
     public Mock<IPlantLifecycleService> PlantLifecycle { get; } = new(MockBehavior.Strict);
     public Mock<ISeedlingLifecycleService> Seedlings { get; } = new(MockBehavior.Strict);
     public Mock<IPlantCareTaskService> PlantCare { get; } = new(MockBehavior.Strict);
@@ -128,6 +129,7 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
             Replace(services, Areas);
             Replace(services, LocationRepository);
             Replace(services, PlantCatalog);
+            Replace(services, PlantTimeline);
             Replace(services, PlantLifecycle);
             Replace(services, Seedlings);
             Replace(services, PlantCare);

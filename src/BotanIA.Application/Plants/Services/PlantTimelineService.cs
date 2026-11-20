@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
+using BotanIA.Application.Guidance.DTOs;
 using BotanIA.Application.Guidance.Services;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Plants.DTOs;
@@ -10,8 +12,17 @@ namespace BotanIA.Application.Plants.Services;
 
 public sealed class PlantTimelineService(
     IPlantTimelineRepository repository,
-    IUnitOfWork unitOfWork) : IPlantTimelineService
+    IUnitOfWork unitOfWork,
+    IPlantPhotoStorage? photoStorage = null,
+    IPlantImageNormalizer? imageNormalizer = null,
+    IPlantTimelinePdfExporter? pdfExporter = null,
+    TimeProvider? timeProvider = null) : IPlantTimelineService
 {
+    private const int MaxPhotoBytes = 8 * 1024 * 1024;
+    private const int PhotoLoadConcurrency = 4;
+    private static readonly TimeSpan PhotoLoadTimeout = TimeSpan.FromSeconds(8);
+    private static readonly TimeZoneInfo ArgentinaTimeZone = ResolveArgentinaTimeZone();
+
     public async Task<PlantTimelineDto?> GetAsync(
         Guid plantId,
         Guid userId,
@@ -21,6 +32,84 @@ public sealed class PlantTimelineService(
         if (plant is null)
             return null;
 
+        return await BuildTimelineAsync(plant, cancellationToken);
+    }
+
+    public async Task<PlantTimelinePdfExportResult> ExportPdfAsync(
+        Guid plantId,
+        Guid userId,
+        string? filter = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!PlantTimelinePdfFilterParser.TryParse(filter, out var parsedFilter))
+        {
+            return new PlantTimelinePdfExportResult(
+                PlantTimelinePdfExportStatus.InvalidFilter,
+                ErrorDetail: "El filtro indicado no es válido. Valores permitidos: all, care, critical, photos.");
+        }
+
+        if (pdfExporter is null)
+            throw new InvalidOperationException("El exportador de PDF no está configurado.");
+
+        var plant = await repository.GetOwnedPlantAsync(plantId, userId, cancellationToken);
+        if (plant is null)
+            return new PlantTimelinePdfExportResult(PlantTimelinePdfExportStatus.NotFound);
+
+        if (plant.LifecycleStage is "seed" or "seedling")
+        {
+            return new PlantTimelinePdfExportResult(
+                PlantTimelinePdfExportStatus.UnsupportedLifecycle,
+                ErrorDetail: "La exportación en PDF está disponible solo para plantas.");
+        }
+
+        var timeline = await BuildTimelineAsync(plant, cancellationToken);
+        var currentStatus = timeline.Milestones
+            .FirstOrDefault(item => item.EntryType == "assessment")?.Status
+            ?? timeline.Milestones.FirstOrDefault()?.Status;
+
+        var filteredMilestones = FilterMilestones(timeline.Milestones, parsedFilter);
+        var photosByKey = await LoadPhotosAsync(
+            timeline.Plant.PhotoStorageKey,
+            filteredMilestones,
+            cancellationToken);
+
+        var generatedAtLocal = ToArgentinaTime((timeProvider ?? TimeProvider.System).GetUtcNow());
+        var pdfMilestones = filteredMilestones
+            .Select(milestone => ToPdfMilestone(milestone, photosByKey))
+            .ToArray();
+
+        var assessmentCount = pdfMilestones.Count(item => item.EntryType == "assessment");
+        var careAndTaskCount = pdfMilestones.Count(item => item.EntryType is "care" or "task");
+        var observationCount = pdfMilestones.Sum(item => item.Observations.Count);
+
+        byte[]? profilePhotoBytes = null;
+        if (!string.IsNullOrWhiteSpace(timeline.Plant.PhotoStorageKey))
+            photosByKey.TryGetValue(timeline.Plant.PhotoStorageKey, out profilePhotoBytes);
+
+        var document = new PlantTimelinePdfDocument(
+            timeline.Plant.Name,
+            timeline.Plant.ScientificName,
+            timeline.Plant.Location,
+            currentStatus,
+            profilePhotoBytes,
+            PlantTimelinePdfFilterParser.Code(parsedFilter),
+            PlantTimelinePdfFilterParser.Label(parsedFilter),
+            generatedAtLocal,
+            pdfMilestones.Length,
+            assessmentCount,
+            careAndTaskCount,
+            observationCount,
+            pdfMilestones);
+
+        var pdfBytes = pdfExporter.Export(document);
+        var fileName = BuildPdfFileName(timeline.Plant.Name, generatedAtLocal);
+        return new PlantTimelinePdfExportResult(PlantTimelinePdfExportStatus.Success, pdfBytes, fileName);
+    }
+
+    private async Task<PlantTimelineDto> BuildTimelineAsync(
+        Plant plant,
+        CancellationToken cancellationToken)
+    {
         await EnsureRegistrationAsync(plant, cancellationToken);
 
         var data = await repository.GetSourceDataAsync(plant, cancellationToken);
@@ -475,5 +564,236 @@ public sealed class PlantTimelineService(
         if (!potLabel.StartsWith("En ", StringComparison.OrdinalIgnoreCase))
             potLabel = $"En {potLabel.ToLowerInvariant()}";
         return $"{place} · {potLabel}";
+    }
+
+    private static IReadOnlyList<PlantTimelineMilestoneDto> FilterMilestones(
+        IReadOnlyList<PlantTimelineMilestoneDto> milestones,
+        PlantTimelinePdfFilter filter) => filter switch
+    {
+        PlantTimelinePdfFilter.Care => milestones
+            .Where(item => item.EntryType is "care" or "task")
+            .ToArray(),
+        PlantTimelinePdfFilter.Critical => milestones
+            .Where(item => item.Status == "critical")
+            .ToArray(),
+        PlantTimelinePdfFilter.Photos => milestones
+            .Where(item => item.HasPhoto)
+            .ToArray(),
+        _ => milestones
+    };
+
+    private async Task<IReadOnlyDictionary<string, byte[]>> LoadPhotosAsync(
+        string? profileStorageKey,
+        IReadOnlyList<PlantTimelineMilestoneDto> milestones,
+        CancellationToken cancellationToken)
+    {
+        if (photoStorage is null)
+            return new Dictionary<string, byte[]>(StringComparer.Ordinal);
+
+        var keys = milestones
+            .Where(item => item.HasPhoto && !string.IsNullOrWhiteSpace(item.PhotoStorageKey))
+            .Select(item => item.PhotoStorageKey!)
+            .Prepend(profileStorageKey ?? string.Empty)
+            .Where(IsFetchableStorageKey)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (keys.Length == 0)
+            return new Dictionary<string, byte[]>(StringComparer.Ordinal);
+
+        using var throttle = new SemaphoreSlim(PhotoLoadConcurrency);
+        var tasks = keys.Select(async key =>
+        {
+            await throttle.WaitAsync(cancellationToken);
+            try
+            {
+                var bytes = await LoadSinglePhotoAsync(key, cancellationToken);
+                return (key, bytes);
+            }
+            finally
+            {
+                throttle.Release();
+            }
+        });
+
+        var loaded = await Task.WhenAll(tasks);
+        var result = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var (key, bytes) in loaded)
+        {
+            if (bytes is { Length: > 0 })
+                result[key] = bytes;
+        }
+
+        return result;
+    }
+
+    private async Task<byte[]?> LoadSinglePhotoAsync(string storageKey, CancellationToken cancellationToken)
+    {
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(PhotoLoadTimeout);
+
+        try
+        {
+            await using var rawStream = await photoStorage!.OpenReadAsync(storageKey, timeoutCts.Token);
+            if (imageNormalizer is not null)
+            {
+                await using var normalized = await imageNormalizer.NormalizeAsync(rawStream, timeoutCts.Token);
+                return await ReadBoundedAsync(normalized, MaxPhotoBytes, timeoutCts.Token);
+            }
+
+            return await ReadBoundedAsync(rawStream, MaxPhotoBytes, timeoutCts.Token);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static async Task<byte[]?> ReadBoundedAsync(
+        Stream stream,
+        int maxBytes,
+        CancellationToken cancellationToken)
+    {
+        using var memory = new MemoryStream();
+        var buffer = new byte[16 * 1024];
+        var totalRead = 0;
+
+        while (true)
+        {
+            var read = await stream.ReadAsync(buffer, cancellationToken);
+            if (read == 0)
+                return memory.ToArray();
+
+            totalRead += read;
+            if (totalRead > maxBytes)
+                return null;
+
+            memory.Write(buffer, 0, read);
+        }
+    }
+
+    private static bool IsFetchableStorageKey(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+        var trimmed = value.Trim();
+        return !trimmed.StartsWith("demo/", StringComparison.OrdinalIgnoreCase)
+            && !trimmed.StartsWith("/", StringComparison.Ordinal);
+    }
+
+    private static PlantTimelinePdfMilestone ToPdfMilestone(
+        PlantTimelineMilestoneDto milestone,
+        IReadOnlyDictionary<string, byte[]> photosByKey)
+    {
+        byte[]? photoBytes = null;
+        if (milestone.HasPhoto && !string.IsNullOrWhiteSpace(milestone.PhotoStorageKey))
+            photosByKey.TryGetValue(milestone.PhotoStorageKey, out photoBytes);
+
+        var observations = milestone.Observations
+            .Select(note => new PlantTimelinePdfObservation(
+                note.Author,
+                ToArgentinaTime(note.CreatedAt),
+                note.Text))
+            .ToArray();
+
+        return new PlantTimelinePdfMilestone(
+            milestone.Id,
+            ToArgentinaTime(milestone.OccurredAt),
+            milestone.EntryType,
+            milestone.Status,
+            milestone.Title,
+            milestone.Source,
+            milestone.ActionBadge,
+            milestone.ExtraBadge,
+            milestone.Description,
+            milestone.Protocol,
+            photoBytes,
+            milestone.PhotoCaption,
+            milestone.Telemetry,
+            observations,
+            milestone.ContextualSummary,
+            milestone.ContextualRecommendations,
+            FormatFeedbackSummary(milestone.Feedback));
+    }
+
+    private static string? FormatFeedbackSummary(EvaluationFeedbackDto? feedback)
+    {
+        if (feedback is null)
+            return null;
+
+        var parts = new List<string>();
+        var usefulness = feedback.Usefulness switch
+        {
+            "useful" => "Útil",
+            "partially_useful" => "Parcialmente útil",
+            "not_useful" => "Poco útil",
+            _ => feedback.Usefulness
+        };
+        if (!string.IsNullOrWhiteSpace(usefulness))
+            parts.Add($"Utilidad: {usefulness}");
+
+        var action = feedback.ActionTaken switch
+        {
+            "all" => "Se aplicaron todas las sugerencias",
+            "some" => "Se aplicaron algunas sugerencias",
+            "none" => "No se aplicaron sugerencias",
+            _ => feedback.ActionTaken
+        };
+        if (!string.IsNullOrWhiteSpace(action))
+            parts.Add(action);
+
+        if (!string.IsNullOrWhiteSpace(feedback.Observation))
+            parts.Add($"Comentario: {feedback.Observation.Trim()}");
+
+        return parts.Count == 0 ? null : string.Join(" · ", parts);
+    }
+
+    private static DateTimeOffset ToArgentinaTime(DateTimeOffset utcOrOffset) =>
+        TimeZoneInfo.ConvertTime(utcOrOffset, ArgentinaTimeZone);
+
+    private static TimeZoneInfo ResolveArgentinaTimeZone()
+    {
+        foreach (var id in new[] { "America/Argentina/Buenos_Aires", "Argentina Standard Time" })
+        {
+            if (TimeZoneInfo.TryFindSystemTimeZoneById(id, out var tz))
+                return tz;
+        }
+
+        return TimeZoneInfo.CreateCustomTimeZone("ART", TimeSpan.FromHours(-3), "Argentina", "Argentina");
+    }
+
+    private static string BuildPdfFileName(string plantName, DateTimeOffset generatedAt)
+    {
+        var normalized = plantName.Normalize(NormalizationForm.FormD);
+        var builder = new StringBuilder();
+        var previousDash = false;
+
+        foreach (var ch in normalized)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark)
+                continue;
+
+            var lower = char.ToLowerInvariant(ch);
+            if (lower is (>= 'a' and <= 'z') or (>= '0' and <= '9'))
+            {
+                builder.Append(lower);
+                previousDash = false;
+            }
+            else if (!previousDash && builder.Length > 0)
+            {
+                builder.Append('-');
+                previousDash = true;
+            }
+        }
+
+        var slug = builder.ToString().Trim('-');
+        if (string.IsNullOrEmpty(slug))
+            slug = "planta";
+
+        return $"botania-historial-{slug}-{generatedAt:yyyyMMdd}.pdf";
     }
 }
