@@ -223,4 +223,128 @@ public sealed class PlantTimelineServiceTests
         Assert.Equal("La moví a media sombra.", result.Milestones[0].Feedback!.Observation);
         repository.VerifyAll();
     }
+
+    [Fact]
+    public async Task GetAsync_MergesCareEventsAndCompletedTasksWithoutDuplicatingLinkedTasks()
+    {
+        var repository = new Mock<IPlantTimelineRepository>(MockBehavior.Strict);
+        var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
+        var plantId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var baseTime = new DateTimeOffset(2026, 11, 18, 10, 0, 0, TimeSpan.Zero);
+
+        var plant = new Plant
+        {
+            Id = plantId,
+            OwnerUserId = userId,
+            Name = "Albahaca",
+            CreatedAt = baseTime.AddDays(-3)
+        };
+
+        var assessment = new HealthAssessment
+        {
+            Id = Guid.NewGuid(),
+            PlantId = plantId,
+            HealthStatus = "mild_stress",
+            Summary = "Sustrato algo seco.",
+            Source = "rule",
+            ConditionLabel = "Humedad descendente",
+            TriggerCode = "sensor",
+            AssessedAt = baseTime
+        };
+
+        var careEvent = new CareEvent
+        {
+            Id = Guid.NewGuid(),
+            PlantId = plantId,
+            PerformedByUserId = userId,
+            CareType = "watering",
+            Amount = 350m,
+            Unit = "ml",
+            Notes = "Sustrato húmedo parejo.",
+            Source = "manual",
+            OccurredAt = baseTime.AddHours(2)
+        };
+
+        var linkedWateringTask = new PlantTask
+        {
+            Id = Guid.NewGuid(),
+            PlantId = plantId,
+            CompletedByCareEventId = careEvent.Id,
+            ActionType = "water",
+            Title = "Regar albahaca",
+            Instructions = "Aplicar agua sin mojar las hojas.",
+            Source = "user",
+            Status = "completed",
+            CompletedAt = baseTime.AddHours(2)
+        };
+
+        var diagnosisTask = new PlantTask
+        {
+            Id = Guid.NewGuid(),
+            PlantId = plantId,
+            CompletedByCareEventId = null,
+            ActionType = "diagnosis",
+            Title = "Revisar envés de hojas",
+            Instructions = "Controlar posibles manchas.",
+            Source = "recommendation",
+            Status = "completed",
+            CompletedAt = baseTime.AddHours(4)
+        };
+
+        repository.Setup(r => r.GetOwnedPlantAsync(plantId, userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(plant);
+        repository.Setup(r => r.HasRegistrationAssessmentAsync(plantId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        repository.Setup(r => r.GetSourceDataAsync(plant, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlantTimelineSourceData(
+                "Ocimum basilicum",
+                "Albahaca",
+                "Casa",
+                "Balcón",
+                [],
+                [assessment],
+                [],
+                [],
+                [],
+                [],
+                [careEvent],
+                [linkedWateringTask, diagnosisTask]));
+
+        var service = new PlantTimelineService(repository.Object, unitOfWork.Object);
+        var result = await service.GetAsync(plantId, userId);
+
+        Assert.NotNull(result);
+        Assert.Equal(3, result!.Milestones.Count);
+
+        var first = result.Milestones[0];
+        Assert.Equal(diagnosisTask.Id, first.Id);
+        Assert.Equal("task", first.EntryType);
+        Assert.False(first.CanAddObservation);
+        Assert.Equal("Tarea cumplida (Diagnóstico)", first.Title);
+        Assert.Equal("Recomendación", first.Source);
+        Assert.Equal("Diagnóstico", first.ActionBadge);
+        Assert.Equal("Cumplida", first.ExtraBadge);
+        Assert.Equal("Indicaciones de la tarea", first.Protocol?.Title);
+        Assert.Equal("Controlar posibles manchas.", first.Protocol?.Body);
+
+        var second = result.Milestones[1];
+        Assert.Equal(careEvent.Id, second.Id);
+        Assert.Equal("care", second.EntryType);
+        Assert.False(second.CanAddObservation);
+        Assert.Equal("Cuidado registrado (Riego)", second.Title);
+        Assert.Equal("Cuidado manual", second.Source);
+        Assert.Equal("350 ml", second.ActionBadge);
+        Assert.Equal("Tarea cumplida", second.ExtraBadge);
+        Assert.Contains("Regar albahaca", second.Description);
+        Assert.Contains("Sustrato húmedo parejo.", second.Description);
+        Assert.Equal("Tarea: Regar albahaca", second.Protocol?.Title);
+
+        var third = result.Milestones[2];
+        Assert.Equal(assessment.Id, third.Id);
+        Assert.Equal("assessment", third.EntryType);
+        Assert.True(third.CanAddObservation);
+
+        repository.VerifyAll();
+    }
 }
