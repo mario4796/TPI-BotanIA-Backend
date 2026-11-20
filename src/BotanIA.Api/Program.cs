@@ -7,6 +7,8 @@ using BotanIA.Application.ApiUsage;
 using BotanIA.Application.Auth;
 using BotanIA.Application.Climate;
 using BotanIA.Application.Devices;
+using BotanIA.Application.Guidance.Interfaces;
+using BotanIA.Application.Guidance.Services;
 using BotanIA.Application.Locations;
 using BotanIA.Application.Notifications;
 using BotanIA.Application.Notifications.Interfaces;
@@ -108,6 +110,7 @@ try
     builder.Services.AddScoped<IPlantLifecycleService, PlantLifecycleService>();
     builder.Services.AddScoped<ISeedlingLifecycleService, SeedlingLifecycleService>();
     builder.Services.AddScoped<IPlantCareTaskService, PlantCareTaskService>();
+    builder.Services.AddScoped<IPlantEvaluationContextBuilder, PlantEvaluationContextBuilder>();
     builder.Services.AddScoped<IPlantDiagnosisService, PlantDiagnosisService>();
     builder.Services.AddScoped<IPlantPhotoService, PlantPhotoService>();
     builder.Services.AddScoped<IPlantIdentificationWorkflowService, PlantIdentificationWorkflowService>();
@@ -117,6 +120,7 @@ try
     builder.Services.AddScoped<INurseriesService, NurseriesService>();
     builder.Services.AddScoped<IApiUsageTracker, ApiUsageTracker>();
     builder.Services.AddScoped<IPlantTimelineService, PlantTimelineService>();
+    builder.Services.AddScoped<IEvaluationFeedbackService, EvaluationFeedbackService>();
 
     builder.Services.Configure<VapidOptions>(builder.Configuration.GetSection(VapidOptions.SectionName));
     builder.Services.Configure<TelegramOptions>(builder.Configuration.GetSection(TelegramOptions.SectionName));
