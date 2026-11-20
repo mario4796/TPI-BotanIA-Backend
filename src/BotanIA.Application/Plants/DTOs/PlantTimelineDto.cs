@@ -35,7 +35,9 @@ public sealed record PlantTimelineMilestoneDto(
     EvaluationFeedbackDto? Feedback = null,
     string? ContextualSummary = null,
     IReadOnlyList<string>? ContextualRecommendations = null,
-    EvaluationContextUsedDto? ContextUsed = null);
+    EvaluationContextUsedDto? ContextUsed = null,
+    string EntryType = "assessment",
+    bool CanAddObservation = true);
 
 public sealed record PlantTimelineProtocolDto(string Title, string Body);
 

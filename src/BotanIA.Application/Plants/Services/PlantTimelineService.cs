@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using BotanIA.Application.Guidance.Services;
 using BotanIA.Application.Interfaces;
@@ -39,7 +40,7 @@ public sealed class PlantTimelineService(
             .GroupBy(feedback => feedback.EvaluationId)
             .ToDictionary(group => group.Key, group => group.OrderByDescending(f => f.UpdatedAt).First());
 
-        var milestones = data.Assessments.Select(assessment =>
+        var assessmentMilestones = data.Assessments.Select(assessment =>
         {
             var photo = PhotoFor(assessment, data.Photos);
             var linked = data.Recommendations
@@ -86,7 +87,17 @@ public sealed class PlantTimelineService(
                 contextualSummary,
                 contextualRecommendations,
                 contextUsed);
-        }).ToArray();
+        });
+
+        var careMilestones = BuildCareAndTaskMilestones(
+            data.CareEvents ?? [],
+            data.CompletedTasks ?? []);
+
+        var milestones = assessmentMilestones
+            .Concat(careMilestones)
+            .OrderByDescending(milestone => milestone.OccurredAt)
+            .ThenByDescending(milestone => milestone.Id)
+            .ToArray();
 
         return new PlantTimelineDto(header, milestones);
     }
@@ -306,6 +317,152 @@ public sealed class PlantTimelineService(
         "critical" => "Registrar observación sobre este estado crítico...",
         "attention" => "Registrar observación sobre este estado...",
         _ => "Registrar observación sobre este estado saludable..."
+    };
+
+    private static readonly CultureInfo EsArCulture = CultureInfo.GetCultureInfo("es-AR");
+
+    private static IEnumerable<PlantTimelineMilestoneDto> BuildCareAndTaskMilestones(
+        IReadOnlyList<CareEvent> careEvents,
+        IReadOnlyList<PlantTask> completedTasks)
+    {
+        var tasksByCareEventId = completedTasks
+            .Where(task => task.CompletedByCareEventId.HasValue)
+            .GroupBy(task => task.CompletedByCareEventId!.Value)
+            .ToDictionary(group => group.Key, group => group.First());
+
+        var careEventIds = careEvents.Select(care => care.Id).ToHashSet();
+
+        foreach (var careEvent in careEvents)
+        {
+            tasksByCareEventId.TryGetValue(careEvent.Id, out var linkedTask);
+            yield return ToCareMilestone(careEvent, linkedTask);
+        }
+
+        foreach (var task in completedTasks)
+        {
+            if (task.CompletedByCareEventId is Guid careId && careEventIds.Contains(careId))
+                continue;
+
+            yield return ToCompletedTaskMilestone(task);
+        }
+    }
+
+    private static PlantTimelineMilestoneDto ToCareMilestone(CareEvent careEvent, PlantTask? linkedTask)
+    {
+        var amountLabel = careEvent.Amount.HasValue && !string.IsNullOrWhiteSpace(careEvent.Unit)
+            ? $"{careEvent.Amount.Value.ToString("0.###", EsArCulture)} {careEvent.Unit.Trim()}"
+            : null;
+
+        var actionBadge = amountBadgeOrTask(amountLabel, linkedTask);
+        var extraBadge = linkedTask is not null && amountLabel is not null
+            ? "Tarea cumplida"
+            : "Realizado";
+
+        var protocol = linkedTask is not null && !string.IsNullOrWhiteSpace(linkedTask.Instructions)
+            ? new PlantTimelineProtocolDto($"Tarea: {linkedTask.Title.Trim()}", linkedTask.Instructions.Trim())
+            : null;
+
+        return new PlantTimelineMilestoneDto(
+            careEvent.Id,
+            careEvent.OccurredAt,
+            "healthy",
+            $"Cuidado registrado ({CareTypeLabel(careEvent.CareType)})",
+            CareSourceLabel(careEvent.Source),
+            actionBadge,
+            extraBadge,
+            CareDescription(careEvent, linkedTask, amountLabel),
+            protocol,
+            HasPhoto: false,
+            PhotoStorageKey: null,
+            PhotoCaption: null,
+            Telemetry: null,
+            Observations: [],
+            ObservationPlaceholder: string.Empty,
+            EntryType: "care",
+            CanAddObservation: false);
+
+        static string? amountBadgeOrTask(string? amount, PlantTask? task) =>
+            amount ?? (task is not null ? "Tarea cumplida" : null);
+    }
+
+    private static PlantTimelineMilestoneDto ToCompletedTaskMilestone(PlantTask task)
+    {
+        var protocol = !string.IsNullOrWhiteSpace(task.Instructions)
+            ? new PlantTimelineProtocolDto("Indicaciones de la tarea", task.Instructions.Trim())
+            : null;
+
+        return new PlantTimelineMilestoneDto(
+            task.Id,
+            task.CompletedAt ?? task.UpdatedAt,
+            "healthy",
+            $"Tarea cumplida ({TaskActionLabel(task.ActionType)})",
+            TaskSourceLabel(task.Source),
+            TaskActionLabel(task.ActionType),
+            "Cumplida",
+            $"Se completó la tarea «{task.Title.Trim()}».",
+            protocol,
+            HasPhoto: false,
+            PhotoStorageKey: null,
+            PhotoCaption: null,
+            Telemetry: null,
+            Observations: [],
+            ObservationPlaceholder: string.Empty,
+            EntryType: "task",
+            CanAddObservation: false);
+    }
+
+    private static string CareDescription(CareEvent careEvent, PlantTask? linkedTask, string? amountLabel)
+    {
+        var action = careEvent.CareType switch
+        {
+            "watering" => careEvent.Source == "device" ? "Se ejecutó un riego desde el dispositivo" : "Se registró un riego",
+            "fertilizing" => "Se registró una fertilización",
+            "pruning" => "Se registró una poda",
+            "repotting" => "Se registró un trasplante",
+            _ => $"Se registró un cuidado ({careEvent.CareType})"
+        };
+
+        var description = amountLabel is null ? $"{action}." : $"{action} de {amountLabel}.";
+
+        if (linkedTask is not null)
+            description = $"{description} Completó la tarea «{linkedTask.Title.Trim()}».";
+
+        if (!string.IsNullOrWhiteSpace(careEvent.Notes))
+            description = $"{description} Nota: {careEvent.Notes.Trim()}";
+
+        return description;
+    }
+
+    private static string CareTypeLabel(string careType) => careType switch
+    {
+        "watering" => "Riego",
+        "fertilizing" => "Fertilización",
+        "pruning" => "Poda",
+        "repotting" => "Trasplante",
+        _ => careType
+    };
+
+    private static string CareSourceLabel(string source) => source switch
+    {
+        "device" => "Dispositivo IoT",
+        "system" => "Sistema",
+        _ => "Cuidado manual"
+    };
+
+    private static string TaskActionLabel(string actionType) => actionType switch
+    {
+        "diagnosis" => "Diagnóstico",
+        "water" => "Riego",
+        "fertilize" => "Fertilización",
+        "climate" => "Clima",
+        _ => actionType
+    };
+
+    private static string TaskSourceLabel(string source) => source switch
+    {
+        "recommendation" => "Recomendación",
+        "rule" => "Alerta automática",
+        _ => "Tarea programada"
     };
 
     private static string LocationLabel(string? area, string? location, string? pot)
