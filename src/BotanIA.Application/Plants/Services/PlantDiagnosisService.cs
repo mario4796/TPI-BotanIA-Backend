@@ -17,6 +17,7 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
     private readonly IHealthAssessmentRepository _healthAssessmentRepository;
     private readonly IPlantImageAnalyzer _plantImageAnalyzer;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IPlantEvaluationContextBuilder? _contextBuilder;
 
     public PlantDiagnosisService(
         IPlantRepository plantRepository,
@@ -26,7 +27,8 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
         IAiRunRepository aiRunRepository,
         IHealthAssessmentRepository healthAssessmentRepository,
         IPlantImageAnalyzer plantImageAnalyzer,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IPlantEvaluationContextBuilder? contextBuilder = null)
     {
         _plantRepository = plantRepository;
         _speciesRepository = speciesRepository;
@@ -36,6 +38,7 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
         _healthAssessmentRepository = healthAssessmentRepository;
         _plantImageAnalyzer = plantImageAnalyzer;
         _unitOfWork = unitOfWork;
+        _contextBuilder = contextBuilder;
     }
 
     public async Task<PlantComparisonDiagnosisDto?> DiagnoseByPhotoComparisonAsync(
@@ -67,31 +70,76 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
         await currentPhoto.CopyToAsync(currentImage, cancellationToken);
         currentImage.Position = 0;
 
-        var result = ImagesAreIdentical(originalImage, currentImage)
-            ? new PlantComparisonDiagnosisDto(
+        var assessedAt = DateTimeOffset.UtcNow;
+        var imagesIdentical = ImagesAreIdentical(originalImage, currentImage);
+        PlantEvaluationContextDto? evaluationContext = null;
+
+        PlantComparisonDiagnosisDto result;
+        if (imagesIdentical)
+        {
+            result = new PlantComparisonDiagnosisDto(
                 "unknown",
                 1m,
                 "Las fotos son idénticas; no hay cambios visuales que comparar.",
                 [],
                 [],
                 ["Tomá una foto nueva desde otro ángulo o con cambios visibles para evaluar la evolución."],
-                DateTimeOffset.UtcNow,
+                assessedAt,
                 string.Empty,
                 string.Empty,
                 DateTimeOffset.MinValue,
-                string.Empty)
-            : await AnalyzePhotoComparisonAsync(
+                string.Empty,
+                ContextUsed: _contextBuilder is null
+                    ? null
+                    : new EvaluationContextUsedDto(
+                        InvokedAi: false,
+                        ContextVersion: PlantEvaluationContextBuilder.CurrentContextVersion,
+                        PromptVersion: PlantEvaluationContextBuilder.CurrentPromptVersion,
+                        WindowDays: 30,
+                        CareEventsCount: 0,
+                        PreviousAssessmentsCount: 0,
+                        FeedbacksCount: 0,
+                        ObservationsCount: 0,
+                        GardenGeneralFeedbacksCount: 0,
+                        IncludedSensor: false,
+                        IncludedWeather: false,
+                        CareEventIds: [],
+                        AssessmentIds: [],
+                        FeedbackIds: [],
+                        ObservationIds: [],
+                        OmittedItems: []));
+        }
+        else
+        {
+            var species = plant.SpeciesId is { } speciesId
+                ? await _speciesRepository.GetByIdAsync(speciesId, cancellationToken)
+                : null;
+
+            if (_contextBuilder is not null)
+            {
+                evaluationContext = await _contextBuilder.BuildAsync(
+                    plant,
+                    species,
+                    referencePhoto,
+                    assessedAt,
+                    cancellationToken);
+            }
+
+            result = await AnalyzePhotoComparisonAsync(
                 plant,
+                species,
                 referencePhoto,
                 originalImage,
                 currentImage,
                 contentType,
+                evaluationContext,
                 cancellationToken);
+        }
 
-        var assessedAt = DateTimeOffset.UtcNow;
+        var persistedAt = DateTimeOffset.UtcNow;
         var assessedResult = result with
         {
-            AssessedAt = assessedAt,
+            AssessedAt = persistedAt,
             ReferencePhotoStorageKey = referencePhoto.StorageKey,
             ReferencePhotoKind = referencePhoto.Kind,
             ReferencePhotoCapturedAt = referencePhoto.CapturedAt ?? referencePhoto.CreatedAt
@@ -105,26 +153,38 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
                 currentImage,
                 contentType,
                 cancellationToken);
-            assessedResult = assessedResult with { CurrentPhotoStorageKey = storedPhotoKey };
             var aiRun = new AiRun
             {
                 PlantId = plant.Id,
+                LocationId = plant.LocationId == Guid.Empty ? null : plant.LocationId,
                 Purpose = "follow_up",
                 Provider = "LM Studio",
                 Model = "LM Studio vision model",
                 Status = "completed",
                 Confidence = result.Confidence,
-                ValidatedResult = JsonSerializer.SerializeToDocument(assessedResult),
-                CompletedAt = assessedAt
+                ContextSnapshotJson = evaluationContext is null
+                    ? null
+                    : JsonDocument.Parse(evaluationContext.CanonicalJson),
+                ContextHash = evaluationContext?.ContextHash,
+                PromptVersion = evaluationContext?.PromptVersion,
+                ContextVersion = evaluationContext?.ContextVersion,
+                CompletedAt = persistedAt
             };
+            assessedResult = assessedResult with
+            {
+                CurrentPhotoStorageKey = storedPhotoKey,
+                EvaluationId = aiRun.Id,
+                ContextUsed = assessedResult.ContextUsed ?? evaluationContext?.Metadata
+            };
+            aiRun.ValidatedResult = JsonSerializer.SerializeToDocument(assessedResult);
             var diagnosisPhoto = new PlantPhoto
             {
                 PlantId = plant.Id,
                 StorageKey = storedPhotoKey,
                 Kind = "diagnosis",
                 AltText = $"Foto para seguimiento de {plant.Name}",
-                CapturedAt = assessedAt,
-                CreatedAt = assessedAt,
+                CapturedAt = persistedAt,
+                CreatedAt = persistedAt,
                 HealthStatus = result.HealthStatus,
                 HealthSummary = result.Summary
             };
@@ -137,7 +197,7 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
                 Summary = result.Summary,
                 Source = "ai",
                 Confidence = result.Confidence,
-                AssessedAt = assessedAt,
+                AssessedAt = persistedAt,
                 ConditionLabel = ConditionLabelFor(result.HealthStatus),
                 TriggerCode = "photo_diagnosis"
             };
@@ -159,26 +219,38 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
         return assessedResult;
     }
 
-    private async Task<PlantComparisonDiagnosisDto> AnalyzePhotoComparisonAsync(
+    private Task<PlantComparisonDiagnosisDto> AnalyzePhotoComparisonAsync(
         Plant plant,
+        Species? species,
         PlantPhoto referencePhoto,
         Stream originalImage,
         Stream currentImage,
         string currentContentType,
+        PlantEvaluationContextDto? context,
         CancellationToken cancellationToken)
     {
-        var scientificName = plant.SpeciesId is { } speciesId
-            ? await _speciesRepository.GetByIdAsync(speciesId, cancellationToken)
-            : null;
         originalImage.Position = 0;
         currentImage.Position = 0;
-        return await _plantImageAnalyzer.ComparePlantPhotosAsync(
+        if (context is null)
+        {
+            return _plantImageAnalyzer.ComparePlantPhotosAsync(
+                originalImage,
+                GetImageContentType(referencePhoto.StorageKey),
+                currentImage,
+                currentContentType,
+                plant.Name,
+                species?.ScientificName ?? string.Empty,
+                cancellationToken);
+        }
+
+        return _plantImageAnalyzer.ComparePlantPhotosAsync(
             originalImage,
             GetImageContentType(referencePhoto.StorageKey),
             currentImage,
             currentContentType,
             plant.Name,
-            scientificName?.ScientificName ?? string.Empty,
+            species?.ScientificName ?? string.Empty,
+            context,
             cancellationToken);
     }
 

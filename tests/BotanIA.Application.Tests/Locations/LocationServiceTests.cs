@@ -148,6 +148,97 @@ public sealed class LocationServiceTests
         Assert.False(other.IsDefault);
     }
 
+    [Fact]
+    public async Task queAlNoEncontrarUnaUbicacionPropiaParaActualizarRetorneNull()
+    {
+        _locations.Setup(r => r.GetByIdAndOwnerAsync(It.IsAny<Guid>(), _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Location?)null);
+
+        var result = await Service.UpdateAsync(Guid.NewGuid(), _userId, new UpdateLocationRequest("Casa", "06", "2"));
+
+        Assert.Null(result);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task queAlActualizarUnaUbicacionSinNombreLanceExcepcion()
+    {
+        var current = OwnedLocation("Casa");
+        _locations.Setup(r => r.GetByIdAndOwnerAsync(current.Id, _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(current);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Service.UpdateAsync(current.Id, _userId, new UpdateLocationRequest("   ", "06", "2")));
+
+        Assert.Equal("Ingresá un nombre para el domicilio.", exception.Message);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task queAlActualizarUnaUbicacionConNombreDeOtroDomicilioLaRechace()
+    {
+        var current = OwnedLocation("Casa");
+        var other = OwnedLocation("Oficina");
+        _locations.Setup(r => r.GetByIdAndOwnerAsync(current.Id, _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(current);
+        _locations.Setup(r => r.GetByOwnerAndNameAsync(_userId, "Oficina", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(other);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Service.UpdateAsync(current.Id, _userId, new UpdateLocationRequest("Oficina", "06", "2")));
+
+        Assert.Equal("Ya existe un domicilio activo con ese nombre.", exception.Message);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task queAlActualizarLaLocalidadManteniendoElMismoNombreActualiceCiudadYCoordenadas()
+    {
+        var current = OwnedLocation("Casa");
+        _locations.Setup(r => r.GetByIdAndOwnerAsync(current.Id, _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(current);
+        _locations.Setup(r => r.GetByOwnerAndNameAsync(_userId, "Casa", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(current);
+        _geography.Setup(g => g.GetLocalityAsync("06", "2", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LocalityDto("2", "Pilar", "06", "Buenos Aires", -34.4587m, -58.9142m));
+        _unitOfWork.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var result = await Service.UpdateAsync(current.Id, _userId, new UpdateLocationRequest("Casa", "06", "2", true));
+
+        Assert.NotNull(result);
+        Assert.Equal("Casa", result.Name);
+        Assert.Equal("06", result.ProvinceGeorefId);
+        Assert.Equal("Buenos Aires", result.Province);
+        Assert.Equal("2", result.LocalityGeorefId);
+        Assert.Equal("Pilar", result.City);
+        Assert.Equal(-34.4587m, result.Latitude);
+        Assert.Equal(-58.9142m, result.Longitude);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task queAlActualizarUnaUbicacionANuevaPredeterminadaQuiteLaMarcaDeLaAnterior()
+    {
+        var current = OwnedLocation("Oficina");
+        current.IsDefault = false;
+        var previous = OwnedLocation("Casa");
+        _locations.Setup(r => r.GetByIdAndOwnerAsync(current.Id, _userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(current);
+        _locations.Setup(r => r.GetByOwnerAndNameAsync(_userId, "Oficina", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(current);
+        _locations.Setup(r => r.ListByOwnerAsync(_userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([previous, current]);
+        _geography.Setup(g => g.GetLocalityAsync("06", "2", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LocalityDto("2", "Pilar", "06", "Buenos Aires", -34.4587m, -58.9142m));
+        _unitOfWork.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var result = await Service.UpdateAsync(current.Id, _userId, new UpdateLocationRequest("Oficina", "06", "2", true));
+
+        Assert.NotNull(result);
+        Assert.True(result.IsDefault);
+        Assert.False(previous.IsDefault);
+    }
+
     private void SetupValidCreate()
     {
         _locations.Setup(r => r.GetByOwnerAndNameAsync(_userId, "Casa", It.IsAny<CancellationToken>()))

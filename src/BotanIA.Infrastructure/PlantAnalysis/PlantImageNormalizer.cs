@@ -8,10 +8,21 @@ public sealed class PlantImageNormalizer : IPlantImageNormalizer
     public const int MaximumDimension = 768;
     private const int JpegQuality = 82;
 
+    public Task<Stream> NormalizeAsync(
+        Stream image,
+        CancellationToken cancellationToken = default) =>
+        NormalizeAsync(image, MaximumDimension, JpegQuality, cancellationToken);
+
     public async Task<Stream> NormalizeAsync(
         Stream image,
+        int maximumDimension,
+        int jpegQuality,
         CancellationToken cancellationToken = default)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maximumDimension);
+        ArgumentOutOfRangeException.ThrowIfLessThan(jpegQuality, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(jpegQuality, 100);
+
         using var input = new MemoryStream();
         await image.CopyToAsync(input, cancellationToken);
         input.Position = 0;
@@ -31,7 +42,7 @@ public sealed class PlantImageNormalizer : IPlantImageNormalizer
         using var orientedBitmap = ApplyOrientation(bitmap, codec.EncodedOrigin);
         var scale = Math.Min(
             1d,
-            (double)MaximumDimension / Math.Max(orientedBitmap.Width, orientedBitmap.Height));
+            (double)maximumDimension / Math.Max(orientedBitmap.Width, orientedBitmap.Height));
         var width = Math.Max(1, (int)Math.Round(orientedBitmap.Width * scale));
         var height = Math.Max(1, (int)Math.Round(orientedBitmap.Height * scale));
         using var normalizedBitmap = orientedBitmap.Resize(
@@ -58,7 +69,7 @@ public sealed class PlantImageNormalizer : IPlantImageNormalizer
         }
 
         using var normalizedImage = SKImage.FromBitmap(flattenedBitmap);
-        using var encodedImage = normalizedImage.Encode(SKEncodedImageFormat.Jpeg, JpegQuality);
+        using var encodedImage = normalizedImage.Encode(SKEncodedImageFormat.Jpeg, jpegQuality);
         if (encodedImage is null)
         {
             throw new InvalidDataException("No se pudo convertir la imagen a JPEG.");

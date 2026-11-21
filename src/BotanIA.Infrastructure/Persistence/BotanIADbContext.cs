@@ -27,6 +27,7 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     public DbSet<DeviceCommandEvent> DeviceCommandEvents => Set<DeviceCommandEvent>();
     public DbSet<SensorReading> SensorReadings => Set<SensorReading>();
     public DbSet<AiRun> AiRuns => Set<AiRun>();
+    public DbSet<EvaluationFeedback> EvaluationFeedbacks => Set<EvaluationFeedback>();
     public DbSet<HealthAssessment> HealthAssessments => Set<HealthAssessment>();
     public DbSet<PlantObservation> PlantObservations => Set<PlantObservation>();
     public DbSet<Recommendation> Recommendations => Set<Recommendation>();
@@ -53,6 +54,7 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
         if (Database.ProviderName == "Microsoft.EntityFrameworkCore.InMemory")
         {
             modelBuilder.Entity<AiRun>().Ignore(x => x.ValidatedResult);
+            modelBuilder.Entity<AiRun>().Ignore(x => x.ContextSnapshotJson);
             modelBuilder.Entity<DeviceCommand>().Ignore(x => x.Parameters);
             modelBuilder.Entity<DeviceCommandEvent>().Ignore(x => x.Details);
             modelBuilder.Entity<Recommendation>().Ignore(x => x.Evidence);
