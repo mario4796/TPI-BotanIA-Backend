@@ -40,20 +40,32 @@ public sealed class MqttDeviceWorker(IServiceScopeFactory scopes, IOptions<MqttO
                 var message = args.ApplicationMessage;
                 if (message.Retain || message.Payload.Length > 8192) return;
                 var topic = message.Topic.Split('/');
-                if (topic.Length != 3 || topic[0] != settings.TopicPrefix ||
+                if (topic.Length is not (3 or 4) || topic[0] != settings.TopicPrefix ||
                     !Regex.IsMatch(topic[1], "^[A-Za-z0-9_-]{1,64}$")) return;
                 var payload = new UTF8Encoding(false, true).GetString(message.Payload.ToArray());
                 using var scope = scopes.CreateScope();
                 var store = scope.ServiceProvider.GetRequiredService<IDeviceStore>();
                 DeviceEvent? change = null;
                 var now = clock.GetUtcNow();
-                if (topic[2] == "telemetry")
+                if (topic.Length == 4 && topic[2] == "config" && topic[3] == "state")
                 {
-                    var telemetry = TelemetryValidator.Parse(payload, now);
+                    var report = DeviceProtocol.ParseConfiguration(payload, topic[1]);
+                    change = await scope.ServiceProvider.GetRequiredService<DeviceConfigurationStore>()
+                        .SaveAsync(topic[1], report, now, stoppingToken);
+                    if (change is not null)
+                        await client.PublishAsync(new MqttApplicationMessageBuilder()
+                            .WithTopic($"{settings.TopicPrefix}/{topic[1]}/config/ack")
+                            .WithPayload(System.Text.Json.JsonSerializer.Serialize(new { version = 2,
+                                epoch = report.Settings.Epoch, revision = report.Settings.Revision }))
+                            .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtMostOnce).WithRetainFlag(false).Build(), stoppingToken);
+                }
+                else if (topic.Length == 3 && topic[2] == "telemetry")
+                {
+                    var telemetry = DeviceProtocol.Parse(payload, topic[1], now);
                     using (telemetry.RawPayload) change = await store.IngestAsync(topic[1], telemetry, now, stoppingToken);
                 }
-                else if (topic[2] == "status")
-                    change = await store.StatusAsync(topic[1], TelemetryValidator.ParseStatus(payload), now, stoppingToken);
+                else if (topic.Length == 3 && topic[2] == "status")
+                    change = await store.StatusAsync(topic[1], DeviceProtocol.ParseStatus(payload), now, stoppingToken);
                 if (change is not null)
                     await scope.ServiceProvider.GetRequiredService<IDeviceEventPublisher>().PublishAsync(change, stoppingToken);
             }
@@ -80,6 +92,7 @@ public sealed class MqttDeviceWorker(IServiceScopeFactory scopes, IOptions<MqttO
                     await client.ConnectAsync(options, stoppingToken);
                     var subscription = factory.CreateSubscribeOptionsBuilder()
                         .WithTopicFilter(f => f.WithTopic(settings.TopicPrefix + "/+/telemetry").WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce))
+                        .WithTopicFilter(f => f.WithTopic(settings.TopicPrefix + "/+/config/state").WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtMostOnce))
                         .WithTopicFilter(f => f.WithTopic(settings.TopicPrefix + "/+/status").WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)).Build();
                     var result = await client.SubscribeAsync(subscription, stoppingToken);
                     if (result.Items.Any(i => (int)i.ResultCode >= 128))

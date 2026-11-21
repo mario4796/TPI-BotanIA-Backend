@@ -15,7 +15,7 @@ namespace BotanIA.Api.Controllers;
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
 [Route("api/devices")]
-public sealed class DevicesController(IDeviceService devices, IDeviceLighting lighting) : ControllerBase
+public sealed class DevicesController(IDeviceService devices, IDeviceSettings settings) : ControllerBase
 {
     private Guid UserId => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub"), out var id)
         && id != Guid.Empty ? id : throw new DeviceException(DeviceError.Unauthorized, "La sesion no contiene un usuario valido.");
@@ -55,14 +55,15 @@ public sealed class DevicesController(IDeviceService devices, IDeviceLighting li
     public async Task<IActionResult> Update(Guid id, UpdateDeviceRequest request, CancellationToken ct)
     { await devices.UpdateAsync(UserId, id, request, ct); return NoContent(); }
 
-    /// <summary>Aplica el brillo (15 a 50 %) y espera confirmacion del ESP32.</summary>
-    [HttpPut("{id:guid}/lighting")]
-    public async Task<IActionResult> Lighting(Guid id, LedBrightnessRequest request, CancellationToken ct)
+    /// <summary>Aplica ajustes compartidos con revisión y confirmación real del ESP32.</summary>
+    [HttpPut("{id:guid}/settings")]
+    [ProducesResponseType(typeof(DeviceSettingsResult), StatusCodes.Status200OK)]
+    public async Task<IActionResult> Settings(Guid id, DeviceSettingsRequest request, CancellationToken ct)
     {
         var device = await devices.GetAsync(UserId, id, ct);
-        if (device.Status != "online" || device.LastSeenAt is null || device.LastSeenAt < DateTimeOffset.UtcNow.AddSeconds(-90))
-            throw new DeviceException(DeviceError.Conflict, "El equipo debe estar conectado para cambiar el brillo.");
-        return Ok(await lighting.SetAsync(device.ExternalId, request.Brightness, ct));
+        if (device.Status != "online" || device.State is null)
+            throw new DeviceException(DeviceError.Conflict, "El equipo debe estar conectado y haber informado sus ajustes actuales.");
+        return Ok(await settings.SetAsync(device.ExternalId, device.State, request, ct));
     }
 
     /// <summary>PlantId=null cierra la asignacion actual sin borrar el historial.</summary>

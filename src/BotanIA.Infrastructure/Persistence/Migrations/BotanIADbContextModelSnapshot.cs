@@ -282,6 +282,14 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("ConfigurationReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("configuration_received_at");
+
+                    b.Property<string>("ReportedConfiguration")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("reported_configuration");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");

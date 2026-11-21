@@ -1,5 +1,7 @@
 -- BotanIA MVP2 - Creación del esquema PostgreSQL unificado y completo
 -- Ejecutar sobre una base vacía.
+-- Fuente: scripts/01-create-schema.sql; ScriptBDD.txt mantiene una copia sincronizada.
+-- Incluye las columnas de configuración reportada del ESP32; no aplicar después su ALTER incremental.
 
 BEGIN;
 
@@ -519,6 +521,8 @@ CREATE TABLE iot.device (
     last_seen_at timestamptz,
     current_boot_id uuid,
     last_telemetry_observed_at timestamptz,
+    reported_configuration jsonb,
+    configuration_received_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     retired_at timestamptz,
@@ -1070,6 +1074,10 @@ COMMENT ON TABLE garden.location_area IS
     'Sector dentro de un domicilio, por ejemplo Patio delantero, Patio trasero, Balcón o Living.';
 COMMENT ON TABLE iot.device_command IS
     'Una solicitud aceptada no implica ejecución física confirmada.';
+COMMENT ON COLUMN iot.device.reported_configuration IS
+    'Configuración completa reportada por el ESP32, incluidas sus calibraciones locales. Se persiste antes de confirmar la revisión al equipo.';
+COMMENT ON COLUMN iot.device.configuration_received_at IS
+    'Fecha de recepción de la configuración reportada. No acredita por sí sola una medición reciente ni conexión activa.';
 COMMENT ON TABLE iot.device_command_event IS
     'Historial auditable de transiciones y confirmaciones del dispositivo.';
 COMMENT ON TABLE inbox.notifications IS

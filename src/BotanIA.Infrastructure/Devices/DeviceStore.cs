@@ -48,8 +48,8 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
                     var r = readings.FirstOrDefault(r => r.DeviceSensorId == s.Id);
                     return new SensorValueDto(s.Id, s.SensorKey, s.MeasurementType, s.Unit, s.Enabled,
                         r?.Value, r?.ObservedAt, r?.Quality, s.Enabled && d.LastTelemetryObservedAt == message?.ObservedAt && d.LastTelemetryObservedAt is not null && r is not null && r.TelemetryMessageId == message?.Id && r.Quality == "valid");
-                }).ToList(), ReadBrightness(readings.FirstOrDefault(r => r.TelemetryMessageId == message?.Id)?.RawPayload));
-            return live.Apply(snapshot, d.LastTelemetryObservedAt);
+                }).ToList());
+            return live.Apply(snapshot, d);
         }).ToList();
     }
 
@@ -83,6 +83,8 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
         {
             // Conservar identidad, sensores e historial; esperar telemetria nueva tras reactivar.
             device.RetiredAt = null;
+            device.ReportedConfiguration = null;
+            device.ConfigurationReceivedAt = null;
             device.Status = "provisioning";
             device.Name = request.Name;
             device.LocationId = request.LocationId;
@@ -199,7 +201,9 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
             .SingleOrDefaultAsync(ct);
         if (device is null) return null;
         var e = telemetry.Envelope;
-        if (live.IsDuplicate(device.Id, e)) return null;
+        if (!live.Accepts(device.Id, telemetry)) return null;
+        if (device.LastTelemetryObservedAt > e.ObservedAt) return null;
+        if (!DeviceConfigurationStore.Stage(device, telemetry.Report.Configuration, now, true)) return null;
         if (await db.DeviceTelemetryMessages.AnyAsync(m => m.DeviceId == device.Id && m.BootId == e.BootId && m.Sequence == e.Sequence, ct)) return null;
         var lastStoredAt = await db.DeviceTelemetryMessages.Where(m => m.DeviceId == device.Id)
             .OrderByDescending(m => m.ReceivedAt).Select(m => (DateTimeOffset?)m.ReceivedAt).FirstOrDefaultAsync(ct);
@@ -236,7 +240,7 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
         if (storeHistory)
             await PlantTelemetryTimeline.StageAsync(db, device.Id, e.ObservedAt, telemetry.Samples, ct);
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
-        live.Update(device.Id, telemetry);
+        live.Update(device.Id, telemetry, now);
         return new(device.OwnerUserId, device.Id, "telemetry", now);
     }
 
@@ -261,13 +265,6 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
         foreach (var device in devices) { device.Status = "offline"; device.UpdatedAt = now; }
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
         return devices.Select(d => new DeviceEvent(d.OwnerUserId, d.Id, "status", now)).ToList();
-    }
-
-    private static int? ReadBrightness(System.Text.Json.JsonDocument? payload)
-    {
-        if (payload is not null && payload.RootElement.TryGetProperty("ledBrightness", out var value)
-            && value.ValueKind == System.Text.Json.JsonValueKind.Number && value.TryGetInt32(out var brightness) && brightness is >= 5 and <= 50) return brightness;
-        return null;
     }
 
     private static DeviceException Missing() => new(DeviceError.NotFound, "Dispositivo o planta no encontrado.");

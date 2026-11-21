@@ -10,6 +10,7 @@ public sealed class DeviceConfiguration : IEntityTypeConfiguration<Device>
     {
         builder.ToTable("device", "iot");
         builder.HasKey(x => x.Id);
+        builder.Property(x => x.ReportedConfiguration).HasColumnType("jsonb");
         
         builder.Property(x => x.Status).HasDefaultValue("provisioning");
         

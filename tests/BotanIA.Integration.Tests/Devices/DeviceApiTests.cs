@@ -71,55 +71,6 @@ public sealed class DeviceApiTests
         Assert.Equal(expected, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
-    [Theory]
-    [InlineData(0)]
-    [InlineData(14)]
-    [InlineData(51)]
-    public async Task queAlSolicitarUnBrilloFueraDelRangoPermitidoLoRechace(int brightness)
-    {
-        using var app = new DeviceApiFactory();
-        using var client = app.AuthenticatedClient(Guid.NewGuid());
-        var response = await client.PutAsJsonAsync($"/api/devices/{Guid.NewGuid()}/lighting", new { brightness });
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        app.Devices.VerifyNoOtherCalls();
-        app.Lighting.VerifyNoOtherCalls();
-    }
-
-    [Fact]
-    public async Task queAlCambiarElBrilloVerifiqueLaPropiedadAntesDeEnviarElComando()
-    {
-        using var app = new DeviceApiFactory();
-        var user = Guid.NewGuid(); var id = Guid.NewGuid();
-        app.Devices.Setup(d => d.GetAsync(user, id, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new DeviceException(DeviceError.NotFound, "Dispositivo no encontrado."));
-        using var client = app.AuthenticatedClient(user);
-        var response = await client.PutAsJsonAsync($"/api/devices/{id}/lighting", new { brightness = 20 });
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        app.Lighting.VerifyNoOtherCalls();
-    }
-
-    [Fact]
-    public async Task queAlCambiarElBrilloEspereLaConfirmacionDelDispositivoAntesDeInformarExito()
-    {
-        using var app = new DeviceApiFactory();
-        var user = Guid.NewGuid(); var id = Guid.NewGuid();
-        app.Devices.Setup(d => d.GetAsync(user, id, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new DeviceDto(id, "esp32-botania-01", "Test", null, "1.2.0", Guid.NewGuid(),
-                null, null, "online", DateTimeOffset.UtcNow, -60, []));
-        var confirmation = new TaskCompletionSource<LedBrightnessResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var sent = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        app.Lighting.Setup(l => l.SetAsync("esp32-botania-01", 25, It.IsAny<CancellationToken>()))
-            .Callback(() => sent.SetResult()).Returns(confirmation.Task);
-        using var client = app.AuthenticatedClient(user);
-        var request = client.PutAsJsonAsync($"/api/devices/{id}/lighting", new { brightness = 25 });
-        await sent.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.False(request.IsCompleted);
-        confirmation.SetResult(new(25));
-        var response = await request;
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(25, (await response.Content.ReadFromJsonAsync<LedBrightnessResult>())!.Brightness);
-    }
-
     [Fact]
     public async Task queAlActualizarUnDispositivoRetorneSinContenido()
     {
@@ -188,7 +139,7 @@ public sealed class DeviceApiTests
 internal sealed class DeviceApiFactory : WebApplicationFactory<Program>
 {
     private const string Key = "botania-tests-only-key-not-for-production-1234567890";
-    public Mock<IDeviceLighting> Lighting { get; } = new(MockBehavior.Strict);
+    public Mock<IDeviceSettings> Settings { get; } = new(MockBehavior.Strict);
     public Mock<IDeviceService> Devices { get; } = new(MockBehavior.Strict);
     public Mock<IAppUserRepository> AppUsers { get; } = new();
     protected override IHost CreateHost(IHostBuilder builder)
@@ -215,7 +166,7 @@ internal sealed class DeviceApiFactory : WebApplicationFactory<Program>
                 .ReturnsAsync(true);
             services.RemoveAll<IAppUserRepository>(); services.AddSingleton(AppUsers.Object);
             services.RemoveAll<IDeviceService>(); services.AddSingleton(Devices.Object);
-            services.RemoveAll<IDeviceLighting>(); services.AddSingleton(Lighting.Object);
+            services.RemoveAll<IDeviceSettings>(); services.AddSingleton(Settings.Object);
         });
     }
     public HttpClient AuthenticatedClient(Guid user)

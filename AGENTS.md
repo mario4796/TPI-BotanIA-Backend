@@ -32,11 +32,16 @@ Features en Application: `Users`, `Auth`, `Locations`, `Plants`, `Devices`, `Sen
 - El historial toma la primera muestra disponible y luego una cada `Mqtt:HistoryIntervalSeconds` (30 segundos por defecto), por dispositivo. El intervalo se calcula desde el ultimo guardado en la BDD y se conserva al reiniciar la API. No es un promedio ni modifica datos anteriores. La conectividad se actualiza con cada mensaje.
 - La recuperacion de contraseña todavia no tiene endpoint implementado.
 
-## Control de luces del prototipo
+## Protocolo único del ESP32
 
-- PUT /api/devices/{id}/lighting autoriza al propietario y valida brillo entero de 15 a 50 %. Solo informa exito tras ACK correlacionado del ESP32.
-- Topics lighting/set y lighting/ack bajo el prefijo y externalId del dispositivo; comandos no retenidos con vencimiento. Revisar ACL del broker para habilitar esas operaciones y clientId botania-light-*.
-- Firmware 1.2.0 agrega ledBrightness opcional a telemetria y conserva el brillo en Preferences. Backend mantiene compatibilidad con telemetria anterior.
+- El esquema completo para crear una base vacía está en `scripts/01-create-schema.sql`; `ScriptBDD.txt` es su copia sincronizada. Ambos incluyen las columnas de configuración reportada del ESP32. Al recrear desde ese esquema no volver a aplicar el ALTER incremental de esas columnas.
+
+- Firmware ESP-IDF rc5 y web usan únicamente el contrato `version: 2` sobre `telemetry`, `status`, `config/state`/`config/ack` y `command/set`/`command/ack`. No hay telemetría paralela ni endpoint `/lighting`.
+- `DeviceDto.state` contiene configuración y estado del equipo. Una única ingestión/caché alimenta ambiente, cuatro suelos, depósito, conectividad e historial. El estado es null mientras el equipo no reporta configuración; no representa soporte a otro firmware.
+- Se preservan los IDs y datos históricos. `soil_moisture` conserva la medición de la planta conectada a la bomba mediante `config.pumpPlant`. La asignación e historial de cuatro plantas siguen pendientes.
+- La configuración completa se persiste antes del ACK exacto. `PUT /api/devices/{id}/settings` verifica propiedad, frescura, bootId, epoch y revisión, y espera confirmación real. El formulario no sobrescribe conflictos automáticamente.
+- El LCD controla configuración local y servicio; no se usan pulsadores externos. MQTT se suspende en servicio y vuelve al salir.
+- Desplegar firmware, backend y frontend coordinados. Revisar `docs/device-protocol.md`, migración y ACL; no se aplican automáticamente.
 
 ## Baja y reactivacion de dispositivos
 
