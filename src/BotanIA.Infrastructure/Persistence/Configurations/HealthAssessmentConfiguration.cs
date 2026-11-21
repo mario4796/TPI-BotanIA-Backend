@@ -13,6 +13,7 @@ public sealed class HealthAssessmentConfiguration : IEntityTypeConfiguration<Hea
 
         builder.Property(x => x.Confidence).HasPrecision(5, 4);
         builder.Property(x => x.ConditionLabel).HasMaxLength(80);
+        builder.Property(x => x.ConditionCode).HasMaxLength(64);
         builder.Property(x => x.TriggerCode).HasMaxLength(32);
         builder.Property(x => x.SoilMoisture).HasPrecision(5, 2);
         builder.Property(x => x.LightPercent).HasPrecision(5, 2);
@@ -40,6 +41,16 @@ public sealed class HealthAssessmentConfiguration : IEntityTypeConfiguration<Hea
             .IsUnique()
             .HasFilter("trigger_code = 'registration'")
             .HasDatabaseName("ux_health_assessment_registration");
+        builder.HasIndex(x => new { x.ConditionCode, x.AssessedAt })
+            .IsDescending(false, true)
+            .HasFilter("condition_code IS NOT NULL")
+            .HasDatabaseName("ix_health_assessment_condition_time");
+
+        builder.HasOne<PlantCondition>()
+            .WithMany()
+            .HasForeignKey(x => x.ConditionCode)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne<Plant>()
             .WithMany()
