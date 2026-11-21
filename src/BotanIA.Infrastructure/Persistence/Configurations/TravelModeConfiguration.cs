@@ -8,7 +8,7 @@ public class TravelModeConfiguration : IEntityTypeConfiguration<TravelMode>
 {
     public void Configure(EntityTypeBuilder<TravelMode> builder)
     {
-        builder.ToTable("travel_mode");
+        builder.ToTable("travel_mode", "garden");
 
         builder.HasKey(e => e.Id);
 
@@ -42,5 +42,15 @@ public class TravelModeConfiguration : IEntityTypeConfiguration<TravelMode>
 
         builder.HasIndex(e => new { e.LocationId, e.RevokedAt, e.EndsAt })
             .HasDatabaseName("ix_travel_mode_active_by_location");
+
+        builder.HasOne<Location>()
+            .WithMany()
+            .HasForeignKey(e => e.LocationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<AppUser>()
+            .WithMany()
+            .HasForeignKey(e => e.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

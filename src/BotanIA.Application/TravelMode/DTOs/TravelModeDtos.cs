@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using BotanIA.Application.Plants.DTOs;
 
 namespace BotanIA.Application.TravelMode.DTOs;
 
@@ -24,4 +26,32 @@ public sealed record TravelModeDto(
 )
 {
     public string ShareLink => Link;
+}
+
+public sealed record CaregiverPlantDto(
+    Guid Id,
+    string Name,
+    string? ScientificName,
+    string? Category,
+    string? Image,
+    string? NextWatering,
+    decimal? Moisture,
+    string Status,
+    string LifecycleStage,
+    IReadOnlyList<PlantTaskListItemDto> Tasks
+);
+
+public sealed record CaregiverAreaDto(
+    Guid Id,
+    Guid LocationId,
+    string Name,
+    string? AreaType,
+    string? Exposure,
+    IReadOnlyList<CaregiverPlantDto> Plants
+);
+
+public sealed class CaregiverCareRequest
+{
+    public Guid? TaskId { get; set; }
+    public string? Notes { get; set; }
 }
