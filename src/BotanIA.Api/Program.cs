@@ -16,6 +16,8 @@ using BotanIA.Application.Nurseries;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Plants.Services;
 using BotanIA.Application.Telegram;
+using BotanIA.Application.TravelMode;
+using BotanIA.Application.TravelMode.Interfaces;
 using BotanIA.Application.Users;
 using BotanIA.Infrastructure;
 using BotanIA.Infrastructure.Climate;
@@ -118,6 +120,7 @@ try
     builder.Services.AddScoped<ILocationService, LocationService>();
     builder.Services.AddScoped<IPlantCompatibilityService, PlantCompatibilityService>();
     builder.Services.AddScoped<INurseriesService, NurseriesService>();
+    builder.Services.AddScoped<ITravelModeService, TravelModeService>();
     builder.Services.AddScoped<IApiUsageTracker, ApiUsageTracker>();
     builder.Services.AddScoped<IPlantTimelineService, PlantTimelineService>();
     builder.Services.AddScoped<IEvaluationFeedbackService, EvaluationFeedbackService>();

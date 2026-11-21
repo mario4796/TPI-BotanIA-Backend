@@ -124,6 +124,21 @@ CREATE UNIQUE INDEX ux_location_area_active_name
     ON garden.location_area(location_id, lower(name))
     WHERE archived_at IS NULL;
 
+CREATE TABLE garden.travel_mode (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES accounts.app_user(id) ON DELETE CASCADE,
+    location_id uuid NOT NULL REFERENCES garden.location(id) ON DELETE CASCADE,
+    token varchar(256) NOT NULL,
+    started_at timestamptz NOT NULL DEFAULT now(),
+    ends_at timestamptz NOT NULL,
+    revoked_at timestamptz,
+    CONSTRAINT uq_travel_mode_token UNIQUE (token)
+);
+
+CREATE INDEX ix_travel_mode_location_id ON garden.travel_mode(location_id);
+CREATE INDEX ix_travel_mode_user_id ON garden.travel_mode(user_id);
+CREATE INDEX ix_travel_mode_active_by_location ON garden.travel_mode(location_id, revoked_at, ends_at);
+
 CREATE TABLE garden.species (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     scientific_name text,

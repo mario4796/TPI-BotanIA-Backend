@@ -40,6 +40,7 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     public DbSet<NurseryReview> NurseryReviews => Set<NurseryReview>();
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
     public DbSet<ApiUsageDaily> ApiUsageDailies { get; set; } = null!;
+    public DbSet<TravelMode> TravelModes => Set<TravelMode>();
 
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
