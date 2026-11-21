@@ -32,7 +32,7 @@ public sealed class NotificationConfiguration : IEntityTypeConfiguration<Notific
             """);
         builder.HasCheckConstraint(
             "ck_notification_source_type",
-            "source_type IN ('task', 'sensor', 'diagnosis', 'weather', 'system')");
+            "source_type IN ('task', 'sensor', 'diagnosis', 'weather', 'system', 'outbreak')");
         builder.HasCheckConstraint(
             "ck_notification_priority",
             "priority IN ('normal', 'urgent')");
