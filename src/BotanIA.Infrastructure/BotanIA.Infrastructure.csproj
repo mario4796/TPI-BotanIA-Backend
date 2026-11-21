@@ -48,4 +48,7 @@
     <Using Include="BotanIA.Infrastructure.Repositories.Locations" />
     <Using Include="BotanIA.Infrastructure.Repositories.SensorReadings" />
   </ItemGroup>
+  <ItemGroup>
+    <Folder Include="Repositories\TravelMode\" />
+  </ItemGroup>
 </Project>
