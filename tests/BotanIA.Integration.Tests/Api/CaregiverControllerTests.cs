@@ -41,7 +41,7 @@ public class CaregiverControllerTests
     }
 
     [Fact]
-    public async Task GetGarden_WhenTokenIsValid_ReturnsOkWithAreasPlantsAndTasks()
+    public async Task queAlConsultarJardinConTokenValidoRetorneOkConAmbientesPlantasYTareas()
     {
         var token = "valid-token-123";
         var userId = Guid.NewGuid();
@@ -97,7 +97,7 @@ public class CaregiverControllerTests
     }
 
     [Fact]
-    public async Task GetGarden_WhenTokenNotFound_ReturnsNotFound()
+    public async Task queAlConsultarJardinConTokenInexistenteRetorneNoEncontrado()
     {
         var token = "non-existent-token";
         _travelModeServiceMock
@@ -112,7 +112,7 @@ public class CaregiverControllerTests
     }
 
     [Fact]
-    public async Task GetGarden_WhenTokenRevokedOrExpired_ReturnsBadRequest()
+    public async Task queAlConsultarJardinConTokenRevocadoOVencidoRetorneSolicitudIncorrecta()
     {
         var token = "revoked-token";
         _travelModeServiceMock
@@ -127,7 +127,7 @@ public class CaregiverControllerTests
     }
 
     [Fact]
-    public async Task CompleteCareTask_WhenWateringValid_CallsRecordWateringAndReturnsNoContent()
+    public async Task queAlCompletarRiegoValidoInvoqueServicioYRetorneSinContenido()
     {
         var token = "token-123";
         var userId = Guid.NewGuid();
@@ -184,7 +184,7 @@ public class CaregiverControllerTests
     }
 
     [Fact]
-    public async Task CompleteCareTask_WhenPlantDoesNotBelongToLocationArea_ReturnsNotFound()
+    public async Task queAlCompletarCuidadoDePlantaFueraDelAmbienteDelDomicilioRetorneNoEncontrado()
     {
         var token = "token-123";
         var userId = Guid.NewGuid();
@@ -203,6 +203,7 @@ public class CaregiverControllerTests
             EndsAt = DateTimeOffset.UtcNow.AddDays(5)
         };
 
+        // Plant has otherAreaId not belonging to locationId
         var plant = new Plant
         {
             Id = plantId,
@@ -239,7 +240,7 @@ public class CaregiverControllerTests
     }
 
     [Fact]
-    public async Task CompleteCareTask_WhenPlantBelongsToDifferentUser_ReturnsNotFound()
+    public async Task queAlCompletarCuidadoDePlantaDeOtroUsuarioRetorneNoEncontrado()
     {
         var token = "token-123";
         var userId = Guid.NewGuid();
@@ -283,7 +284,7 @@ public class CaregiverControllerTests
     }
 
     [Fact]
-    public async Task CompleteCareTask_WhenPlantIsArchived_ReturnsNotFound()
+    public async Task queAlCompletarCuidadoDePlantaArchivadaRetorneNoEncontrado()
     {
         var token = "token-123";
         var userId = Guid.NewGuid();
@@ -327,7 +328,7 @@ public class CaregiverControllerTests
     }
 
     [Fact]
-    public async Task CompleteCareTask_WhenTaskTypeIsInvalid_ReturnsBadRequest()
+    public async Task queAlCompletarCuidadoConTipoDeTareaInvalidoRetorneSolicitudIncorrecta()
     {
         var token = "token-123";
         var userId = Guid.NewGuid();

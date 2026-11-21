@@ -31,7 +31,7 @@ public class TravelModeServiceTests
     [InlineData(0)]
     [InlineData(-1)]
     [InlineData(-10)]
-    public async Task StartAsync_WhenDaysIsZeroOrNegative_ThrowsInvalidOperationException(int days)
+    public async Task queAlIniciarConDiasCeroONegativosLanceOperacionInvalida(int days)
     {
         var userId = Guid.NewGuid();
         var locationId = Guid.NewGuid();
@@ -43,7 +43,7 @@ public class TravelModeServiceTests
     }
 
     [Fact]
-    public async Task StartAsync_WhenLocationDoesNotBelongToUser_ThrowsInvalidOperationException()
+    public async Task queAlIniciarConDomicilioAjenooInexistenteLanceOperacionInvalida()
     {
         var userId = Guid.NewGuid();
         var locationId = Guid.NewGuid();
@@ -59,7 +59,7 @@ public class TravelModeServiceTests
     }
 
     [Fact]
-    public async Task StartAsync_WhenActiveTravelModeAlreadyExists_ThrowsActiveTravelModeAlreadyExistsException()
+    public async Task queAlIniciarCuandoYaExisteModoViajeActivoLanceExcepcion()
     {
         var userId = Guid.NewGuid();
         var locationId = Guid.NewGuid();
@@ -94,7 +94,7 @@ public class TravelModeServiceTests
     }
 
     [Fact]
-    public async Task StartAsync_WhenValid_CreatesTravelModeAndReturnsDto()
+    public async Task queAlIniciarModoViajeValidoCreeElRegistroYRetorneDto()
     {
         var userId = Guid.NewGuid();
         var locationId = Guid.NewGuid();
@@ -131,7 +131,7 @@ public class TravelModeServiceTests
     }
 
     [Fact]
-    public async Task GetActiveAsync_WhenNoActiveMode_ReturnsNull()
+    public async Task queAlConsultarModoViajeActivoInexistenteRetorneNull()
     {
         var userId = Guid.NewGuid();
         var locationId = Guid.NewGuid();
@@ -151,7 +151,7 @@ public class TravelModeServiceTests
     }
 
     [Fact]
-    public async Task GetActiveAsync_WhenActiveExists_ReturnsDto()
+    public async Task queAlConsultarModoViajeActivoExistenteRetorneDto()
     {
         var userId = Guid.NewGuid();
         var locationId = Guid.NewGuid();
@@ -184,7 +184,7 @@ public class TravelModeServiceTests
     }
 
     [Fact]
-    public async Task CancelAsync_WhenNotFound_ThrowsKeyNotFoundException()
+    public async Task queAlCancelarModoViajeInexistenteLanceNoEncontrado()
     {
         var userId = Guid.NewGuid();
         var travelModeId = Guid.NewGuid();
@@ -198,7 +198,7 @@ public class TravelModeServiceTests
     }
 
     [Fact]
-    public async Task CancelAsync_WhenNotBelongingToUser_ThrowsUnauthorizedAccessException()
+    public async Task queAlCancelarModoViajeDeOtroUsuarioLanceAccesoNoAutorizado()
     {
         var userId = Guid.NewGuid();
         var otherUserId = Guid.NewGuid();
@@ -223,7 +223,7 @@ public class TravelModeServiceTests
     }
 
     [Fact]
-    public async Task CancelAsync_WhenBelongsToUser_CallsRevokeAsync()
+    public async Task queAlCancelarModoViajePropioInvoqueRevocacion()
     {
         var userId = Guid.NewGuid();
         var travelModeId = Guid.NewGuid();
@@ -253,7 +253,7 @@ public class TravelModeServiceTests
     }
 
     [Fact]
-    public async Task ValidateTokenAsync_WhenTokenNotFound_ThrowsKeyNotFoundException()
+    public async Task queAlValidarTokenInexistenteLanceNoEncontrado()
     {
         var token = "inexistent-token";
 
@@ -268,7 +268,7 @@ public class TravelModeServiceTests
     }
 
     [Fact]
-    public async Task ValidateTokenAsync_WhenRevoked_ThrowsInvalidOperationException()
+    public async Task queAlValidarTokenRevocadoLanceOperacionInvalida()
     {
         var token = "revoked-token";
         var entity = new TravelModeEntity
@@ -293,7 +293,7 @@ public class TravelModeServiceTests
     }
 
     [Fact]
-    public async Task ValidateTokenAsync_WhenExpired_ThrowsInvalidOperationException()
+    public async Task queAlValidarTokenVencidoLanceOperacionInvalida()
     {
         var token = "expired-token";
         var entity = new TravelModeEntity
@@ -318,7 +318,7 @@ public class TravelModeServiceTests
     }
 
     [Fact]
-    public async Task ValidateTokenAsync_WhenValid_ReturnsTravelMode()
+    public async Task queAlValidarTokenValidoRetorneElModoViaje()
     {
         var token = "valid-token";
         var entity = new TravelModeEntity
