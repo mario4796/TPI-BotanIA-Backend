@@ -461,6 +461,61 @@ public sealed class LmStudioPlantImageAnalyzerTests
             () => analyzer.AnalyzeAsync(image, "image/jpeg", null, CancellationToken.None));
     }
 
+    [Fact]
+    public async Task queAlCompararFotosNormaliceConditionCodeValidoDelCatalogo()
+    {
+        var handler = new StubHttpMessageHandler((request, _) =>
+        {
+            if (request.RequestUri?.AbsolutePath == "/api/v1/models")
+            {
+                return Task.FromResult(JsonResponse(
+                    """{"models":[{"key":"vision-model","loaded_instances":[{"id":"vision-model"}]}]}"""));
+            }
+
+            return Task.FromResult(JsonResponse(
+                """{"output":[{"type":"message","content":"{\"healthStatus\":\"worsening\",\"confidence\":0.88,\"summary\":\"Aparece polvillo blanco sobre hojas superiores.\",\"visibleChanges\":[\"Polvillo blanco nuevo en hojas.\"],\"possibleIssues\":[\"Posible oídio\"],\"recommendations\":[\"Evitar mojar el follaje y ventilar mejor.\"],\"conditionCode\":\"Oídio\"}"}]}"""));
+        });
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:1234/") };
+        var analyzer = CreateAnalyzer(client, client);
+        using var originalImage = new MemoryStream([1, 2, 3]);
+        using var currentImage = new MemoryStream([4, 5, 6]);
+
+        var diagnosis = await analyzer.ComparePlantPhotosAsync(
+            originalImage, "image/jpeg", currentImage, "image/jpeg",
+            "Tomate", "Solanum lycopersicum", CancellationToken.None);
+
+        Assert.Equal("powdery_mildew", diagnosis.ConditionCode);
+        Assert.Equal("Oídio", diagnosis.ConditionName);
+    }
+
+    [Fact]
+    public async Task queAlCompararFotosIgnoreConditionCodeDesconocidoONoneSinFallar()
+    {
+        var handler = new StubHttpMessageHandler((request, _) =>
+        {
+            if (request.RequestUri?.AbsolutePath == "/api/v1/models")
+            {
+                return Task.FromResult(JsonResponse(
+                    """{"models":[{"key":"vision-model","loaded_instances":[{"id":"vision-model"}]}]}"""));
+            }
+
+            return Task.FromResult(JsonResponse(
+                """{"output":[{"type":"message","content":"{\"healthStatus\":\"healthy\",\"confidence\":0.92,\"summary\":\"La planta sigue sana y vigorosa.\",\"visibleChanges\":[],\"possibleIssues\":[],\"recommendations\":[\"Mantener el riego habitual.\"],\"conditionCode\":\"desconocido_inventado\"}"}]}"""));
+        });
+        using var client = new HttpClient(handler) { BaseAddress = new Uri("http://localhost:1234/") };
+        var analyzer = CreateAnalyzer(client, client);
+        using var originalImage = new MemoryStream([1, 2, 3]);
+        using var currentImage = new MemoryStream([4, 5, 6]);
+
+        var diagnosis = await analyzer.ComparePlantPhotosAsync(
+            originalImage, "image/jpeg", currentImage, "image/jpeg",
+            "Potus", "Epipremnum aureum", CancellationToken.None);
+
+        Assert.Equal("healthy", diagnosis.HealthStatus);
+        Assert.Null(diagnosis.ConditionCode);
+        Assert.Null(diagnosis.ConditionName);
+    }
+
     private static LmStudioPlantImageAnalyzer CreateAnalyzer(
         HttpClient primaryClient,
         HttpClient localClient,
