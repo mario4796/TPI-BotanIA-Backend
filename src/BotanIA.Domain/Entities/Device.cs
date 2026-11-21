@@ -17,4 +17,7 @@ public class Device
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? RetiredAt { get; set; }
+    // Versioned device document, including local calibration. ACK only after durable storage.
+    public string? ReportedConfiguration { get; set; }
+    public DateTimeOffset? ConfigurationReceivedAt { get; set; }
 }

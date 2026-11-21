@@ -14,8 +14,15 @@ Para aumentar el intervalo a cinco minutos en desarrollo:
 dotnet user-secrets set "Mqtt:HistoryIntervalSeconds" "300" --project src/BotanIA.Api/BotanIA.Api.csproj
 ```
 
-Reiniciar el backend despues de cambiarlo. Se permiten valores entre 1 y 86400 segundos. No requiere modificar el esquema SQL, el frontend ni el sketch. `PUBLICACION_MS` en el ESP32 sigue controlando la frecuencia de envio; no depende de este ajuste. Los registros historicos existentes se conservan.
+Reiniciar el backend despues de cambiarlo. Se permiten valores entre 1 y 86400 segundos. No requiere modificar el esquema SQL, el frontend ni el sketch. `publishMs` en el ESP32 sigue controlando la frecuencia de envio; no depende de este ajuste. Los registros historicos existentes se conservan.
 
 ## Conexion en vivo
 
 Cada cliente del broker necesita un `Mqtt:ClientId` exclusivo: no reutilizar el del ESP32 ni compartirlo entre dos backends o clientes de prueba. En esta PC se configura en User Secrets. El worker registra el ID al suscribirse y el motivo si se desconecta. Una conexion que se reinicia cada 5 segundos puede producir saltos en los datos en vivo aunque la placa publique correctamente. El reintento de conexion no es el intervalo de actualizacion normal.
+
+## Fuente única
+
+El contrato actual usa una sola publicación `telemetry` con `version: 2` para
+lecturas en vivo e historial. Se conserva el sensor histórico de la planta con
+riego y su identidad; se obtiene el canal indicado por `config.pumpPlant`.
+Ver `device-protocol.md` para la actualización coordinada.
