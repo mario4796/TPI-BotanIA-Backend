@@ -1,4 +1,5 @@
 using BotanIA.Application.Locations;
+using BotanIA.Application.Plants.Interfaces;
 using BotanIA.Application.Users;
 using BotanIA.Application.Users.DTOs;
 using BotanIA.Application.Users.Interfaces;
@@ -146,5 +147,85 @@ public sealed class UserServiceTests
         Assert.Equal("fahrenheit", updated.TemperatureUnit);
         Assert.Equal("Mi Hogar", updated.LocationName);
         Assert.Equal("Mi Hogar", location.Name);
+    }
+
+    [Fact]
+    public async Task queAlActualizarElAvatarGuardeLaNuevaFotoYElimineLaAnterior()
+    {
+        var userId = Guid.NewGuid();
+        const string oldAvatarUrl = "https://res.cloudinary.com/demo/image/upload/v1/botania_fotos/old.jpg";
+        const string newAvatarUrl = "https://res.cloudinary.com/demo/image/upload/v2/botania_fotos/new.jpg";
+        var user = new AppUser
+        {
+            Id = userId,
+            Email = "fede@botania.com",
+            PasswordHash = "hash",
+            DisplayName = "Federico Hodara",
+            AvatarUrl = oldAvatarUrl
+        };
+
+        var userRepositoryMock = new Mock<IAppUserRepository>(MockBehavior.Strict);
+        userRepositoryMock
+            .Setup(r => r.GetByIdAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(user);
+        userRepositoryMock
+            .Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var photoStorageMock = new Mock<IPlantPhotoStorage>(MockBehavior.Strict);
+        photoStorageMock
+            .Setup(s => s.SaveAsync(It.IsAny<Stream>(), "image/jpeg", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(newAvatarUrl);
+        photoStorageMock
+            .Setup(s => s.DeleteAsync(oldAvatarUrl, It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var service = new UserService(userRepositoryMock.Object, photoStorage: photoStorageMock.Object);
+        using var photoStream = new MemoryStream([1, 2, 3]);
+
+        var updated = await service.UpdateAvatarAsync(userId, photoStream, "image/jpeg");
+
+        Assert.NotNull(updated);
+        Assert.Equal(newAvatarUrl, updated.AvatarUrl);
+        Assert.Equal(newAvatarUrl, user.AvatarUrl);
+        photoStorageMock.Verify(s => s.DeleteAsync(oldAvatarUrl, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task queSiFallaElGuardadoDelAvatarEnBaseDeDatosSeElimineLaFotoRecienSubida()
+    {
+        var userId = Guid.NewGuid();
+        const string newAvatarUrl = "https://res.cloudinary.com/demo/image/upload/v2/botania_fotos/new.jpg";
+        var user = new AppUser
+        {
+            Id = userId,
+            Email = "fede@botania.com",
+            PasswordHash = "hash",
+            DisplayName = "Federico Hodara"
+        };
+
+        var userRepositoryMock = new Mock<IAppUserRepository>(MockBehavior.Strict);
+        userRepositoryMock
+            .Setup(r => r.GetByIdAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(user);
+        userRepositoryMock
+            .Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("DB error"));
+
+        var photoStorageMock = new Mock<IPlantPhotoStorage>(MockBehavior.Strict);
+        photoStorageMock
+            .Setup(s => s.SaveAsync(It.IsAny<Stream>(), "image/jpeg", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(newAvatarUrl);
+        photoStorageMock
+            .Setup(s => s.DeleteAsync(newAvatarUrl, It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var service = new UserService(userRepositoryMock.Object, photoStorage: photoStorageMock.Object);
+        using var photoStream = new MemoryStream([1, 2, 3]);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.UpdateAvatarAsync(userId, photoStream, "image/jpeg"));
+
+        photoStorageMock.Verify(s => s.DeleteAsync(newAvatarUrl, It.IsAny<CancellationToken>()), Times.Once);
     }
 }

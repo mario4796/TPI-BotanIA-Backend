@@ -1,4 +1,5 @@
 using BotanIA.Application.Locations;
+using BotanIA.Application.Plants.Interfaces;
 using BotanIA.Application.Users.DTOs;
 using BotanIA.Application.Users.Interfaces;
 using BotanIA.Domain.Entities;
@@ -9,13 +10,16 @@ public class UserService : IUserService
 {
     private readonly IAppUserRepository _userRepository;
     private readonly ILocationRepository? _locationRepository;
+    private readonly IPlantPhotoStorage? _photoStorage;
 
     public UserService(
         IAppUserRepository userRepository,
-        ILocationRepository? locationRepository = null)
+        ILocationRepository? locationRepository = null,
+        IPlantPhotoStorage? photoStorage = null)
     {
         _userRepository = userRepository;
         _locationRepository = locationRepository;
+        _photoStorage = photoStorage;
     }
 
     public async Task<UserProfileDto?> GetProfileAsync(Guid userId, CancellationToken cancellationToken = default)
@@ -26,14 +30,7 @@ public class UserService : IUserService
             return null;
         }
 
-        Location? defaultLocation = null;
-        if (_locationRepository is not null)
-        {
-            var locations = await _locationRepository.ListByOwnerAsync(userId, cancellationToken);
-            defaultLocation = locations.FirstOrDefault(x => x.IsDefault) ?? locations.FirstOrDefault();
-        }
-
-        return MapToProfileDto(user, defaultLocation);
+        return await MapWithDefaultLocationAsync(user, cancellationToken);
     }
 
     public async Task<UserProfileDto?> UpdateProfileAsync(
@@ -111,6 +108,74 @@ public class UserService : IUserService
         await _userRepository.SaveChangesAsync(cancellationToken);
 
         return MapToProfileDto(user, targetLocation);
+    }
+
+    public async Task<UserProfileDto?> UpdateAvatarAsync(
+        Guid userId,
+        Stream photo,
+        string contentType,
+        CancellationToken cancellationToken = default)
+    {
+        var user = await _userRepository.GetByIdAsync(userId, cancellationToken);
+        if (user is null || user.DisabledAt is not null)
+        {
+            return null;
+        }
+
+        var photoStorage = _photoStorage
+            ?? throw new InvalidOperationException("El almacenamiento de fotos no está configurado.");
+
+        var previousAvatarUrl = user.AvatarUrl;
+        var newAvatarUrl = await photoStorage.SaveAsync(photo, contentType, cancellationToken);
+
+        try
+        {
+            user.AvatarUrl = newAvatarUrl;
+            user.UpdatedAt = DateTimeOffset.UtcNow;
+            await _userRepository.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            await TryDeletePhotoAsync(photoStorage, newAvatarUrl, CancellationToken.None);
+            throw;
+        }
+
+        if (!string.IsNullOrWhiteSpace(previousAvatarUrl)
+            && !string.Equals(previousAvatarUrl, newAvatarUrl, StringComparison.Ordinal))
+        {
+            await TryDeletePhotoAsync(photoStorage, previousAvatarUrl, cancellationToken);
+        }
+
+        return await MapWithDefaultLocationAsync(user, cancellationToken);
+    }
+
+    private async Task<UserProfileDto> MapWithDefaultLocationAsync(
+        AppUser user,
+        CancellationToken cancellationToken)
+    {
+        Location? defaultLocation = null;
+        if (_locationRepository is not null)
+        {
+            var locations = await _locationRepository.ListByOwnerAsync(user.Id, cancellationToken);
+            defaultLocation = locations.FirstOrDefault(x => x.IsDefault) ?? locations.FirstOrDefault();
+        }
+
+        return MapToProfileDto(user, defaultLocation);
+    }
+
+    private static async Task TryDeletePhotoAsync(
+        IPlantPhotoStorage photoStorage,
+        string storageKey,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await photoStorage.DeleteAsync(storageKey, cancellationToken);
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            // No fallar la actualización del perfil si la limpieza en Cloudinary falla.
+        }
     }
 
     private static string NormalizeTemperatureUnit(string unit)
