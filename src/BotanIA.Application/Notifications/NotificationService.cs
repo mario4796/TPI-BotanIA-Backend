@@ -10,7 +10,7 @@ namespace BotanIA.Application.Notifications;
 public sealed class NotificationService : INotificationService
 {
     private static readonly HashSet<string> Kinds = ["plant", "device", "general"];
-    private static readonly HashSet<string> SourceTypes = ["task", "sensor", "diagnosis", "weather", "system"];
+    private static readonly HashSet<string> SourceTypes = ["task", "sensor", "diagnosis", "weather", "system", "outbreak"];
     private static readonly HashSet<string> Priorities = ["normal", "urgent"];
 
     private readonly INotificationRepository _notifications;
@@ -170,7 +170,7 @@ public sealed class NotificationService : INotificationService
 
         if (!SourceTypes.Contains(sourceType))
         {
-            throw new InvalidOperationException("El origen tiene que ser task, sensor, diagnosis, weather o system.");
+            throw new InvalidOperationException("El origen tiene que ser task, sensor, diagnosis, weather, system u outbreak.");
         }
 
         if (!Priorities.Contains(priority))

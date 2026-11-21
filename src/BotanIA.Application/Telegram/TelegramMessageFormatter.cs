@@ -21,6 +21,7 @@ public static class TelegramMessageFormatter
                 "weather" => "🌦️",
                 "sensor" => "📡",
                 "diagnosis" => "🩺",
+                "outbreak" => "⚠️",
                 _ => notification.Icon == "water_drop" ? "💧" : "🌱"
             };
 

@@ -12,6 +12,7 @@ public static class NotificationCategoryMapper
             "weather" => NotificationCategories.Weather,
             "sensor" => NotificationCategories.Sensors,
             "diagnosis" => NotificationCategories.PlantRisks,
+            "outbreak" => NotificationCategories.PlantRisks,
             "task" => MapTaskCategory(notification, taskActionType),
             _ => NotificationCategories.PlantRisks
         };

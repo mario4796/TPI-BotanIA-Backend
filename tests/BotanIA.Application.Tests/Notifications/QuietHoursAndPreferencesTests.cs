@@ -39,6 +39,7 @@ public sealed class QuietHoursAndPreferencesTests
         Assert.Equal(NotificationCategories.Weather, NotificationCategoryMapper.Map(WithSource("weather", "cloud", "Lluvia")));
         Assert.Equal(NotificationCategories.Sensors, NotificationCategoryMapper.Map(WithSource("sensor", "sensors", "Humedad")));
         Assert.Equal(NotificationCategories.PlantRisks, NotificationCategoryMapper.Map(WithSource("diagnosis", "warning", "Riesgo")));
+        Assert.Equal(NotificationCategories.PlantRisks, NotificationCategoryMapper.Map(WithSource("outbreak", "warning", "Posible foco de Oídio")));
         Assert.Equal(NotificationCategories.Watering, NotificationCategoryMapper.Map(WithSource("task", "water_drop", "Riego"), "water"));
         Assert.Equal(NotificationCategories.Maintenance, NotificationCategoryMapper.Map(WithSource("task", "content_cut", "Poda"), "prune"));
     }
