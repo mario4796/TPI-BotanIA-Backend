@@ -7,6 +7,7 @@ using BotanIA.Application.ApiUsage;
 using BotanIA.Application.Auth;
 using BotanIA.Application.Climate;
 using BotanIA.Application.Devices;
+using BotanIA.Application.Guidance;
 using BotanIA.Application.Guidance.Interfaces;
 using BotanIA.Application.Guidance.Services;
 using BotanIA.Application.Locations;
@@ -121,7 +122,10 @@ try
     builder.Services.AddScoped<IApiUsageTracker, ApiUsageTracker>();
     builder.Services.AddScoped<IPlantTimelineService, PlantTimelineService>();
     builder.Services.AddScoped<IEvaluationFeedbackService, EvaluationFeedbackService>();
+    builder.Services.AddScoped<IOutbreakEvaluationService, OutbreakEvaluationService>();
+    builder.Services.AddScoped<IOutbreakQueryService, OutbreakQueryService>();
 
+    builder.Services.Configure<OutbreakOptions>(builder.Configuration.GetSection(OutbreakOptions.SectionName));
     builder.Services.Configure<VapidOptions>(builder.Configuration.GetSection(VapidOptions.SectionName));
     builder.Services.Configure<TelegramOptions>(builder.Configuration.GetSection(TelegramOptions.SectionName));
     builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));

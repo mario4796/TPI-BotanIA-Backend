@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Hosting;
 using BotanIA.Application.Climate;
+using BotanIA.Application.Guidance.Interfaces;
 using BotanIA.Application.Notifications.DTOs;
 using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Plants;
@@ -35,6 +36,7 @@ public class NotificationWorker : BackgroundService
                 var db = scope.ServiceProvider.GetRequiredService<BotanIADbContext>();
                 var weatherService = scope.ServiceProvider.GetRequiredService<IWeatherService>();
                 var dispatcher = scope.ServiceProvider.GetService<INotificationDispatcher>();
+                var outbreakRepository = scope.ServiceProvider.GetService<IOutbreakRepository>();
 
                 var now = DateTimeOffset.UtcNow;
                 var pendingDispatch = new List<NotificationDispatchItem>();
@@ -43,6 +45,10 @@ public class NotificationWorker : BackgroundService
                 await ResolveCompletedTaskNotificationsAsync(db, now, stoppingToken);
                 await ProcessTaskNotificationsAsync(db, pendingDispatch, now, stoppingToken);
                 await ProcessClimateRisksAsync(db, weatherService, pendingDispatch, stoppingToken);
+                if (outbreakRepository is not null)
+                {
+                    await outbreakRepository.ExpireStaleOutbreaksAsync(now, stoppingToken);
+                }
 
                 await db.SaveChangesAsync(stoppingToken);
 
