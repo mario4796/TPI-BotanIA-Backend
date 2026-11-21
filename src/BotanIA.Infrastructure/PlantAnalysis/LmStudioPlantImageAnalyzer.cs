@@ -29,7 +29,7 @@ public sealed class LmStudioPlantImageAnalyzer(
         """;
 
     private const string ConditionCodeInstruction =
-        "Para conditionCode usá null si está sana o no hay un patrón claro; solo si hay signos visuales evidentes, elegí un único código exacto (orientativo) de esta lista cerrada: powdery_mildew, downy_mildew, rust, botrytis, leaf_spot, anthracnose, sooty_mold, blight, aphids, mealybugs, spider_mites, whiteflies, thrips, leaf_miners, caterpillars_slugs, overwatering_root_rot, underwatering, sunburn_heat_stress, cold_frost_damage, nutrient_deficiency.";
+        "Inspeccioná con atención hojas, tallos, cálices y frutos nuevos en la Imagen 2 respecto a la Imagen 1 buscando polvillo blanco o grisáceo, moho, manchas nuevas, telarañas, insectos o mordeduras; si aparecen signos nuevos evidentes, NO marques \"healthy\" aunque parte de la planta siga verde o con buenos frutos. Para conditionCode usá null si está sana o no hay un patrón claro; si hay signos visuales evidentes, elegí un único código exacto (orientativo) de esta lista cerrada: powdery_mildew (oídio/polvillo blanco), downy_mildew (mildiu/pelusa en envés), rust (roya/pústulas naranjas), botrytis (moho gris), leaf_spot (mancha foliar oscura), anthracnose (antracnosis/lesiones hundidas), sooty_mold (fumagina/hollín negro), blight (tizón foliar), aphids (pulgones), mealybugs (cochinilla algodonosa/escudos), spider_mites (arañuela/telarañas finas), whiteflies (mosca blanca), thrips (trips/manchas plateadas), leaf_miners (minador/túneles en hojas), caterpillars_slugs (orugas/babosas/hojas mordidas), overwatering_root_rot (exceso de riego/pudrición), underwatering (falta de riego), sunburn_heat_stress (quemadura solar/calor), cold_frost_damage (daño por frío/helada), nutrient_deficiency (carencia nutricional/clorosis).";
 
     private const string ComparisonDiagnosisPrompt =
         """
@@ -179,6 +179,14 @@ public sealed class LmStudioPlantImageAnalyzer(
                 var condition = PlantConditionCatalog.TryGet(diagnosis.ConditionCode, out var matchedCondition)
                     ? matchedCondition
                     : null;
+
+                logger.LogInformation(
+                    "Diagnóstico comparativo LM Studio completado con modelo {Model}: healthStatus={HealthStatus}, confidence={Confidence}, rawConditionCode={RawConditionCode}, conditionCode={ConditionCode}.",
+                    model,
+                    diagnosis.HealthStatus,
+                    diagnosis.Confidence,
+                    diagnosis.ConditionCode ?? "<null>",
+                    condition?.Code ?? "<null>");
 
                 return new PlantComparisonDiagnosisDto(
                     diagnosis.HealthStatus,
