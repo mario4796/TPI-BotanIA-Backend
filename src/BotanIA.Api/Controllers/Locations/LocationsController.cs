@@ -31,6 +31,26 @@ public sealed class LocationsController(ILocationService locations) : Controller
         }
     }
 
+    [HttpPut("{locationId:guid}")]
+    [ProducesResponseType<LocationDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<LocationDto>> Update(
+        Guid locationId,
+        UpdateLocationRequest request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var updated = await locations.UpdateAsync(locationId, GetCurrentUserId(), request, cancellationToken);
+            return updated is null ? NotFound() : Ok(updated);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return BadRequest(new ProblemDetails { Title = "No se pudo actualizar el domicilio", Detail = exception.Message });
+        }
+    }
+
     [HttpPut("{locationId:guid}/default")]
     public async Task<IActionResult> SetDefault(Guid locationId, CancellationToken cancellationToken) =>
         await locations.SetDefaultAsync(locationId, GetCurrentUserId(), cancellationToken)

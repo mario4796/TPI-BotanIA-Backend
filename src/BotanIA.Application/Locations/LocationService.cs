@@ -27,32 +27,64 @@ public sealed class LocationService(
         CreateLocationRequest request,
         CancellationToken cancellationToken = default)
     {
-        var name = request.Name.Trim();
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            throw new InvalidOperationException("Ingresá un nombre para el domicilio.");
-        }
+        var name = ValidateName(request.Name);
 
         if (await locations.GetByOwnerAndNameAsync(userId, name, cancellationToken) is not null)
         {
             throw new InvalidOperationException("Ya existe un domicilio activo con ese nombre.");
         }
 
-        var locality = await geography.GetLocalityAsync(request.ProvinceId, request.LocalityId, cancellationToken)
-            ?? throw new InvalidOperationException("La localidad seleccionada no pertenece a la provincia indicada.");
+        var locality = await ResolveLocalityAsync(request.ProvinceId, request.LocalityId, cancellationToken);
         var existing = await locations.ListByOwnerAsync(userId, cancellationToken);
         var makeDefault = request.IsDefault || existing.Count == 0;
         if (makeDefault)
         {
-            foreach (var current in existing.Where(x => x.IsDefault))
-            {
-                current.IsDefault = false;
-                current.UpdatedAt = DateTimeOffset.UtcNow;
-            }
+            ClearOtherDefaults(existing, exceptId: null);
         }
 
         var location = Build(userId, name, locality, makeDefault);
         await locations.AddAsync(location, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return ToDto(location);
+    }
+
+    public async Task<LocationDto?> UpdateAsync(
+        Guid locationId,
+        Guid userId,
+        UpdateLocationRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var location = await locations.GetByIdAndOwnerAsync(locationId, userId, cancellationToken);
+        if (location is null)
+        {
+            return null;
+        }
+
+        var name = ValidateName(request.Name);
+        var existingWithName = await locations.GetByOwnerAndNameAsync(userId, name, cancellationToken);
+        if (existingWithName is not null && existingWithName.Id != location.Id)
+        {
+            throw new InvalidOperationException("Ya existe un domicilio activo con ese nombre.");
+        }
+
+        var locality = await ResolveLocalityAsync(request.ProvinceId, request.LocalityId, cancellationToken);
+
+        if (request.IsDefault && !location.IsDefault)
+        {
+            var existing = await locations.ListByOwnerAsync(userId, cancellationToken);
+            ClearOtherDefaults(existing, exceptId: location.Id);
+            location.IsDefault = true;
+        }
+
+        location.Name = name;
+        location.ProvinceGeorefId = locality.ProvinceId;
+        location.Province = locality.ProvinceName;
+        location.LocalityGeorefId = locality.Id;
+        location.City = locality.Name;
+        location.Latitude = locality.Latitude;
+        location.Longitude = locality.Longitude;
+        location.UpdatedAt = DateTimeOffset.UtcNow;
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return ToDto(location);
     }
@@ -90,6 +122,33 @@ public sealed class LocationService(
         TimeZone = "America/Argentina/Buenos_Aires",
         IsDefault = isDefault
     };
+
+    private static string ValidateName(string name)
+    {
+        var trimmed = name.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed))
+        {
+            throw new InvalidOperationException("Ingresá un nombre para el domicilio.");
+        }
+
+        return trimmed;
+    }
+
+    private async Task<LocalityDto> ResolveLocalityAsync(
+        string provinceId,
+        string localityId,
+        CancellationToken cancellationToken) =>
+        await geography.GetLocalityAsync(provinceId, localityId, cancellationToken)
+            ?? throw new InvalidOperationException("La localidad seleccionada no pertenece a la provincia indicada.");
+
+    private static void ClearOtherDefaults(IReadOnlyList<Location> existing, Guid? exceptId)
+    {
+        foreach (var current in existing.Where(x => x.IsDefault && x.Id != exceptId))
+        {
+            current.IsDefault = false;
+            current.UpdatedAt = DateTimeOffset.UtcNow;
+        }
+    }
 
     private static LocationDto ToDto(Location location) => new(
         location.Id,

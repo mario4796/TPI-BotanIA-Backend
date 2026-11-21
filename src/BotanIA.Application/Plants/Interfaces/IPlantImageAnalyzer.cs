@@ -28,4 +28,22 @@ public interface IPlantImageAnalyzer
         string commonName,
         string scientificName,
         CancellationToken cancellationToken);
+
+    Task<PlantComparisonDiagnosisDto> ComparePlantPhotosAsync(
+        Stream originalImage,
+        string originalContentType,
+        Stream currentImage,
+        string currentContentType,
+        string commonName,
+        string scientificName,
+        PlantEvaluationContextDto? context,
+        CancellationToken cancellationToken) =>
+        ComparePlantPhotosAsync(
+            originalImage,
+            originalContentType,
+            currentImage,
+            currentContentType,
+            commonName,
+            scientificName,
+            cancellationToken);
 }

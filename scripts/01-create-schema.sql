@@ -748,6 +748,7 @@ CREATE INDEX ix_task_plant_status_due
 CREATE TABLE guidance.ai_run (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     plant_id uuid REFERENCES garden.plant(id),
+    location_id uuid REFERENCES garden.location(id),
     purpose text NOT NULL,
     provider text NOT NULL,
     model text NOT NULL,
@@ -755,22 +756,36 @@ CREATE TABLE guidance.ai_run (
     status text NOT NULL DEFAULT 'requested',
     confidence numeric(5,4),
     validated_result jsonb,
+    context_snapshot_json jsonb,
+    context_hash varchar(64),
+    prompt_version varchar(64),
+    context_version varchar(64),
     error_code text,
     requested_at timestamptz NOT NULL DEFAULT now(),
     completed_at timestamptz,
     CONSTRAINT ck_ai_run_purpose CHECK (
-        purpose IN ('species_identification', 'diagnosis', 'follow_up')
+        purpose IN ('species_identification', 'diagnosis', 'follow_up', 'garden_evaluation')
     ),
     CONSTRAINT ck_ai_run_status CHECK (
         status IN ('requested', 'running', 'completed', 'failed', 'invalid_response')
     ),
     CONSTRAINT ck_ai_run_confidence CHECK (
         confidence IS NULL OR confidence BETWEEN 0 AND 1
+    ),
+    CONSTRAINT ck_ai_run_garden_evaluation_scope CHECK (
+        purpose <> 'garden_evaluation' OR (plant_id IS NULL AND location_id IS NOT NULL)
+    ),
+    CONSTRAINT ck_ai_run_context_hash_not_blank CHECK (
+        context_hash IS NULL OR btrim(context_hash) <> ''
     )
 );
 
 CREATE INDEX ix_ai_run_plant_requested
     ON guidance.ai_run(plant_id, requested_at DESC);
+
+CREATE INDEX ix_ai_run_location_purpose_requested
+    ON guidance.ai_run(location_id, purpose, requested_at DESC)
+    WHERE location_id IS NOT NULL;
 
 CREATE TABLE guidance.health_assessment (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -836,6 +851,51 @@ CREATE TABLE guidance.recommendation (
 
 CREATE INDEX ix_recommendation_plant_status_time
     ON guidance.recommendation(plant_id, status, created_at DESC);
+
+CREATE TABLE guidance.evaluation_feedback (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    evaluation_id uuid NOT NULL REFERENCES guidance.ai_run(id) ON DELETE CASCADE,
+    author_user_id uuid NOT NULL REFERENCES accounts.app_user(id) ON DELETE RESTRICT,
+    location_id uuid NOT NULL REFERENCES garden.location(id) ON DELETE RESTRICT,
+    plant_id uuid REFERENCES garden.plant(id) ON DELETE CASCADE,
+    usefulness varchar(32),
+    action_taken varchar(32),
+    observation varchar(500),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_evaluation_feedback_usefulness CHECK (
+        usefulness IS NULL OR usefulness IN ('useful', 'partial', 'not_useful', 'unsure')
+    ),
+    CONSTRAINT ck_evaluation_feedback_action_taken CHECK (
+        action_taken IS NULL OR action_taken IN ('all', 'some', 'none', 'not_yet')
+    ),
+    CONSTRAINT ck_evaluation_feedback_observation_not_blank CHECK (
+        observation IS NULL OR btrim(observation) <> ''
+    ),
+    CONSTRAINT ck_evaluation_feedback_has_content CHECK (
+        usefulness IS NOT NULL
+        OR action_taken IS NOT NULL
+        OR (observation IS NOT NULL AND btrim(observation) <> '')
+    )
+);
+
+CREATE UNIQUE INDEX ux_evaluation_feedback_plant
+    ON guidance.evaluation_feedback(evaluation_id, author_user_id, plant_id)
+    WHERE plant_id IS NOT NULL;
+
+CREATE UNIQUE INDEX ux_evaluation_feedback_garden
+    ON guidance.evaluation_feedback(evaluation_id, author_user_id)
+    WHERE plant_id IS NULL;
+
+CREATE INDEX ix_evaluation_feedback_plant_updated
+    ON guidance.evaluation_feedback(plant_id, updated_at DESC)
+    WHERE plant_id IS NOT NULL;
+
+CREATE INDEX ix_evaluation_feedback_location_updated
+    ON guidance.evaluation_feedback(location_id, updated_at DESC);
+
+CREATE INDEX ix_evaluation_feedback_evaluation
+    ON guidance.evaluation_feedback(evaluation_id);
 
 -- Se crea después de guidance.health_assessment por su FK hacia hitos clínicos.
 CREATE TABLE garden.plant_observation (
@@ -1022,5 +1082,11 @@ COMMENT ON TABLE inbox.notification_category_preference IS
     'Matriz de canales habilitados por categoría de alerta para cada usuario.';
 COMMENT ON TABLE garden.plant_observation IS
     'Observaciones escritas por el usuario sobre hitos del historial clínico de una planta.';
+COMMENT ON TABLE guidance.evaluation_feedback IS
+    'Feedback estructurado del propietario sobre evaluaciones previas (por planta o jardín completo) reutilizado como contexto en consultas siguientes.';
+COMMENT ON COLUMN guidance.ai_run.context_snapshot_json IS
+    'Resumen mínimo del contexto enviado al modelo para trazabilidad (sin imágenes base64 ni tokens).';
+COMMENT ON COLUMN guidance.ai_run.context_hash IS
+    'Hash SHA-256 del contexto canónico y versiones de prompt/contexto para cacheo determinista de evaluaciones.';
 
 COMMIT;

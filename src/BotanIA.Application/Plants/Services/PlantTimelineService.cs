@@ -1,4 +1,8 @@
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
+using BotanIA.Application.Guidance.DTOs;
+using BotanIA.Application.Guidance.Services;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Plants.DTOs;
 using BotanIA.Application.Plants.Interfaces;
@@ -8,8 +12,17 @@ namespace BotanIA.Application.Plants.Services;
 
 public sealed class PlantTimelineService(
     IPlantTimelineRepository repository,
-    IUnitOfWork unitOfWork) : IPlantTimelineService
+    IUnitOfWork unitOfWork,
+    IPlantPhotoStorage? photoStorage = null,
+    IPlantImageNormalizer? imageNormalizer = null,
+    IPlantTimelinePdfExporter? pdfExporter = null,
+    TimeProvider? timeProvider = null) : IPlantTimelineService
 {
+    private const int MaxPhotoBytes = 8 * 1024 * 1024;
+    private const int PhotoLoadConcurrency = 4;
+    private static readonly TimeSpan PhotoLoadTimeout = TimeSpan.FromSeconds(8);
+    private static readonly TimeZoneInfo ArgentinaTimeZone = ResolveArgentinaTimeZone();
+
     public async Task<PlantTimelineDto?> GetAsync(
         Guid plantId,
         Guid userId,
@@ -19,6 +32,84 @@ public sealed class PlantTimelineService(
         if (plant is null)
             return null;
 
+        return await BuildTimelineAsync(plant, cancellationToken);
+    }
+
+    public async Task<PlantTimelinePdfExportResult> ExportPdfAsync(
+        Guid plantId,
+        Guid userId,
+        string? filter = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (!PlantTimelinePdfFilterParser.TryParse(filter, out var parsedFilter))
+        {
+            return new PlantTimelinePdfExportResult(
+                PlantTimelinePdfExportStatus.InvalidFilter,
+                ErrorDetail: "El filtro indicado no es válido. Valores permitidos: all, care, critical, photos.");
+        }
+
+        if (pdfExporter is null)
+            throw new InvalidOperationException("El exportador de PDF no está configurado.");
+
+        var plant = await repository.GetOwnedPlantAsync(plantId, userId, cancellationToken);
+        if (plant is null)
+            return new PlantTimelinePdfExportResult(PlantTimelinePdfExportStatus.NotFound);
+
+        if (plant.LifecycleStage is "seed" or "seedling")
+        {
+            return new PlantTimelinePdfExportResult(
+                PlantTimelinePdfExportStatus.UnsupportedLifecycle,
+                ErrorDetail: "La exportación en PDF está disponible solo para plantas.");
+        }
+
+        var timeline = await BuildTimelineAsync(plant, cancellationToken);
+        var currentStatus = timeline.Milestones
+            .FirstOrDefault(item => item.EntryType == "assessment")?.Status
+            ?? timeline.Milestones.FirstOrDefault()?.Status;
+
+        var filteredMilestones = FilterMilestones(timeline.Milestones, parsedFilter);
+        var photosByKey = await LoadPhotosAsync(
+            timeline.Plant.PhotoStorageKey,
+            filteredMilestones,
+            cancellationToken);
+
+        var generatedAtLocal = ToArgentinaTime((timeProvider ?? TimeProvider.System).GetUtcNow());
+        var pdfMilestones = filteredMilestones
+            .Select(milestone => ToPdfMilestone(milestone, photosByKey))
+            .ToArray();
+
+        var assessmentCount = pdfMilestones.Count(item => item.EntryType == "assessment");
+        var careAndTaskCount = pdfMilestones.Count(item => item.EntryType is "care" or "task");
+        var observationCount = pdfMilestones.Sum(item => item.Observations.Count);
+
+        byte[]? profilePhotoBytes = null;
+        if (!string.IsNullOrWhiteSpace(timeline.Plant.PhotoStorageKey))
+            photosByKey.TryGetValue(timeline.Plant.PhotoStorageKey, out profilePhotoBytes);
+
+        var document = new PlantTimelinePdfDocument(
+            timeline.Plant.Name,
+            timeline.Plant.ScientificName,
+            timeline.Plant.Location,
+            currentStatus,
+            profilePhotoBytes,
+            PlantTimelinePdfFilterParser.Code(parsedFilter),
+            PlantTimelinePdfFilterParser.Label(parsedFilter),
+            generatedAtLocal,
+            pdfMilestones.Length,
+            assessmentCount,
+            careAndTaskCount,
+            observationCount,
+            pdfMilestones);
+
+        var pdfBytes = pdfExporter.Export(document);
+        var fileName = BuildPdfFileName(timeline.Plant.Name, generatedAtLocal);
+        return new PlantTimelinePdfExportResult(PlantTimelinePdfExportStatus.Success, pdfBytes, fileName);
+    }
+
+    private async Task<PlantTimelineDto> BuildTimelineAsync(
+        Plant plant,
+        CancellationToken cancellationToken)
+    {
         await EnsureRegistrationAsync(plant, cancellationToken);
 
         var data = await repository.GetSourceDataAsync(plant, cancellationToken);
@@ -34,13 +125,28 @@ public sealed class PlantTimelineService(
             LocationLabel(data.AreaName, data.LocationName, plant.PotType),
             $"/ficha/{plant.Id}");
 
-        var milestones = data.Assessments.Select(assessment =>
+        var feedbacksByEvaluationId = (data.Feedbacks ?? [])
+            .GroupBy(feedback => feedback.EvaluationId)
+            .ToDictionary(group => group.Key, group => group.OrderByDescending(f => f.UpdatedAt).First());
+
+        var assessmentMilestones = data.Assessments.Select(assessment =>
         {
             var photo = PhotoFor(assessment, data.Photos);
             var linked = data.Recommendations
                 .Where(recommendation => recommendation.HealthAssessmentId == assessment.Id)
                 .ToList();
             var band = PlantTimelineRules.Band(assessment.HealthStatus);
+            var feedback = assessment.AiRunId is Guid aiRunId
+                && feedbacksByEvaluationId.TryGetValue(aiRunId, out var foundFeedback)
+                    ? EvaluationFeedbackService.ToDto(foundFeedback)
+                    : null;
+
+            var run = assessment.AiRunId is Guid runId
+                ? data.AiRuns.FirstOrDefault(item => item.Id == runId)
+                : null;
+            var contextualSummary = ReadContextualSummary(run?.ValidatedResult);
+            var contextualRecommendations = ReadContextualRecommendations(run?.ValidatedResult);
+            var contextUsed = ReadContextUsed(run?.ValidatedResult);
 
             return new PlantTimelineMilestoneDto(
                 assessment.Id,
@@ -64,8 +170,23 @@ public sealed class PlantTimelineService(
                         note.CreatedAt,
                         note.Note))
                     .ToArray(),
-                Placeholder(band));
-        }).ToArray();
+                Placeholder(band),
+                assessment.AiRunId,
+                feedback,
+                contextualSummary,
+                contextualRecommendations,
+                contextUsed);
+        });
+
+        var careMilestones = BuildCareAndTaskMilestones(
+            data.CareEvents ?? [],
+            data.CompletedTasks ?? []);
+
+        var milestones = assessmentMilestones
+            .Concat(careMilestones)
+            .OrderByDescending(milestone => milestone.OccurredAt)
+            .ThenByDescending(milestone => milestone.Id)
+            .ToArray();
 
         return new PlantTimelineDto(header, milestones);
     }
@@ -156,12 +277,71 @@ public sealed class PlantTimelineService(
         if (document is null)
             return null;
         var root = document.RootElement;
-        if (!root.TryGetProperty("Recommendations", out var list) && !root.TryGetProperty("recommendations", out list))
+        if (!TryGetPropertyIgnoreCase(root, "recommendations", out var list))
             return null;
         if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() == 0)
             return null;
         var text = list[0].GetString();
         return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    }
+
+    private static string? ReadContextualSummary(JsonDocument? document)
+    {
+        if (document is null || document.RootElement.ValueKind != JsonValueKind.Object)
+            return null;
+        if (!TryGetPropertyIgnoreCase(document.RootElement, "contextualSummary", out var value)
+            || value.ValueKind != JsonValueKind.String)
+            return null;
+        var text = value.GetString();
+        return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    }
+
+    private static IReadOnlyList<string>? ReadContextualRecommendations(JsonDocument? document)
+    {
+        if (document is null || document.RootElement.ValueKind != JsonValueKind.Object)
+            return null;
+        if (!TryGetPropertyIgnoreCase(document.RootElement, "contextualRecommendations", out var list)
+            || list.ValueKind != JsonValueKind.Array)
+            return null;
+        var items = list.EnumerateArray()
+            .Where(item => item.ValueKind == JsonValueKind.String)
+            .Select(item => item.GetString()?.Trim())
+            .Where(item => !string.IsNullOrWhiteSpace(item))
+            .Select(item => item!)
+            .ToArray();
+        return items.Length == 0 ? null : items;
+    }
+
+    private static EvaluationContextUsedDto? ReadContextUsed(JsonDocument? document)
+    {
+        if (document is null || document.RootElement.ValueKind != JsonValueKind.Object)
+            return null;
+        if (!TryGetPropertyIgnoreCase(document.RootElement, "contextUsed", out var element)
+            || element.ValueKind != JsonValueKind.Object)
+            return null;
+        try
+        {
+            return element.Deserialize<EvaluationContextUsedDto>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static bool TryGetPropertyIgnoreCase(JsonElement element, string name, out JsonElement value)
+    {
+        foreach (var property in element.EnumerateObject())
+        {
+            if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = property.Value;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
     }
 
     private static PlantTimelineTelemetryDto? Telemetry(HealthAssessment assessment) =>
@@ -228,6 +408,152 @@ public sealed class PlantTimelineService(
         _ => "Registrar observación sobre este estado saludable..."
     };
 
+    private static readonly CultureInfo EsArCulture = CultureInfo.GetCultureInfo("es-AR");
+
+    private static IEnumerable<PlantTimelineMilestoneDto> BuildCareAndTaskMilestones(
+        IReadOnlyList<CareEvent> careEvents,
+        IReadOnlyList<PlantTask> completedTasks)
+    {
+        var tasksByCareEventId = completedTasks
+            .Where(task => task.CompletedByCareEventId.HasValue)
+            .GroupBy(task => task.CompletedByCareEventId!.Value)
+            .ToDictionary(group => group.Key, group => group.First());
+
+        var careEventIds = careEvents.Select(care => care.Id).ToHashSet();
+
+        foreach (var careEvent in careEvents)
+        {
+            tasksByCareEventId.TryGetValue(careEvent.Id, out var linkedTask);
+            yield return ToCareMilestone(careEvent, linkedTask);
+        }
+
+        foreach (var task in completedTasks)
+        {
+            if (task.CompletedByCareEventId is Guid careId && careEventIds.Contains(careId))
+                continue;
+
+            yield return ToCompletedTaskMilestone(task);
+        }
+    }
+
+    private static PlantTimelineMilestoneDto ToCareMilestone(CareEvent careEvent, PlantTask? linkedTask)
+    {
+        var amountLabel = careEvent.Amount.HasValue && !string.IsNullOrWhiteSpace(careEvent.Unit)
+            ? $"{careEvent.Amount.Value.ToString("0.###", EsArCulture)} {careEvent.Unit.Trim()}"
+            : null;
+
+        var actionBadge = amountBadgeOrTask(amountLabel, linkedTask);
+        var extraBadge = linkedTask is not null && amountLabel is not null
+            ? "Tarea cumplida"
+            : "Realizado";
+
+        var protocol = linkedTask is not null && !string.IsNullOrWhiteSpace(linkedTask.Instructions)
+            ? new PlantTimelineProtocolDto($"Tarea: {linkedTask.Title.Trim()}", linkedTask.Instructions.Trim())
+            : null;
+
+        return new PlantTimelineMilestoneDto(
+            careEvent.Id,
+            careEvent.OccurredAt,
+            "healthy",
+            $"Cuidado registrado ({CareTypeLabel(careEvent.CareType)})",
+            CareSourceLabel(careEvent.Source),
+            actionBadge,
+            extraBadge,
+            CareDescription(careEvent, linkedTask, amountLabel),
+            protocol,
+            HasPhoto: false,
+            PhotoStorageKey: null,
+            PhotoCaption: null,
+            Telemetry: null,
+            Observations: [],
+            ObservationPlaceholder: string.Empty,
+            EntryType: "care",
+            CanAddObservation: false);
+
+        static string? amountBadgeOrTask(string? amount, PlantTask? task) =>
+            amount ?? (task is not null ? "Tarea cumplida" : null);
+    }
+
+    private static PlantTimelineMilestoneDto ToCompletedTaskMilestone(PlantTask task)
+    {
+        var protocol = !string.IsNullOrWhiteSpace(task.Instructions)
+            ? new PlantTimelineProtocolDto("Indicaciones de la tarea", task.Instructions.Trim())
+            : null;
+
+        return new PlantTimelineMilestoneDto(
+            task.Id,
+            task.CompletedAt ?? task.UpdatedAt,
+            "healthy",
+            $"Tarea cumplida ({TaskActionLabel(task.ActionType)})",
+            TaskSourceLabel(task.Source),
+            TaskActionLabel(task.ActionType),
+            "Cumplida",
+            $"Se completó la tarea «{task.Title.Trim()}».",
+            protocol,
+            HasPhoto: false,
+            PhotoStorageKey: null,
+            PhotoCaption: null,
+            Telemetry: null,
+            Observations: [],
+            ObservationPlaceholder: string.Empty,
+            EntryType: "task",
+            CanAddObservation: false);
+    }
+
+    private static string CareDescription(CareEvent careEvent, PlantTask? linkedTask, string? amountLabel)
+    {
+        var action = careEvent.CareType switch
+        {
+            "watering" => careEvent.Source == "device" ? "Se ejecutó un riego desde el dispositivo" : "Se registró un riego",
+            "fertilizing" => "Se registró una fertilización",
+            "pruning" => "Se registró una poda",
+            "repotting" => "Se registró un trasplante",
+            _ => $"Se registró un cuidado ({careEvent.CareType})"
+        };
+
+        var description = amountLabel is null ? $"{action}." : $"{action} de {amountLabel}.";
+
+        if (linkedTask is not null)
+            description = $"{description} Completó la tarea «{linkedTask.Title.Trim()}».";
+
+        if (!string.IsNullOrWhiteSpace(careEvent.Notes))
+            description = $"{description} Nota: {careEvent.Notes.Trim()}";
+
+        return description;
+    }
+
+    private static string CareTypeLabel(string careType) => careType switch
+    {
+        "watering" => "Riego",
+        "fertilizing" => "Fertilización",
+        "pruning" => "Poda",
+        "repotting" => "Trasplante",
+        _ => careType
+    };
+
+    private static string CareSourceLabel(string source) => source switch
+    {
+        "device" => "Dispositivo IoT",
+        "system" => "Sistema",
+        _ => "Cuidado manual"
+    };
+
+    private static string TaskActionLabel(string actionType) => actionType switch
+    {
+        "diagnosis" => "Diagnóstico",
+        "water" => "Riego",
+        "fertilize" => "Fertilización",
+        "climate" => "Clima",
+        _ => actionType
+    };
+
+    private static string TaskSourceLabel(string source) => source switch
+    {
+        "recommendation" => "Recomendación",
+        "rule" => "Alerta automática",
+        _ => "Tarea programada"
+    };
+
     private static string LocationLabel(string? area, string? location, string? pot)
     {
         var place = string.IsNullOrWhiteSpace(area) ? location : area;
@@ -238,5 +564,236 @@ public sealed class PlantTimelineService(
         if (!potLabel.StartsWith("En ", StringComparison.OrdinalIgnoreCase))
             potLabel = $"En {potLabel.ToLowerInvariant()}";
         return $"{place} · {potLabel}";
+    }
+
+    private static IReadOnlyList<PlantTimelineMilestoneDto> FilterMilestones(
+        IReadOnlyList<PlantTimelineMilestoneDto> milestones,
+        PlantTimelinePdfFilter filter) => filter switch
+    {
+        PlantTimelinePdfFilter.Care => milestones
+            .Where(item => item.EntryType is "care" or "task")
+            .ToArray(),
+        PlantTimelinePdfFilter.Critical => milestones
+            .Where(item => item.Status == "critical")
+            .ToArray(),
+        PlantTimelinePdfFilter.Photos => milestones
+            .Where(item => item.HasPhoto)
+            .ToArray(),
+        _ => milestones
+    };
+
+    private async Task<IReadOnlyDictionary<string, byte[]>> LoadPhotosAsync(
+        string? profileStorageKey,
+        IReadOnlyList<PlantTimelineMilestoneDto> milestones,
+        CancellationToken cancellationToken)
+    {
+        if (photoStorage is null)
+            return new Dictionary<string, byte[]>(StringComparer.Ordinal);
+
+        var keys = milestones
+            .Where(item => item.HasPhoto && !string.IsNullOrWhiteSpace(item.PhotoStorageKey))
+            .Select(item => item.PhotoStorageKey!)
+            .Prepend(profileStorageKey ?? string.Empty)
+            .Where(IsFetchableStorageKey)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (keys.Length == 0)
+            return new Dictionary<string, byte[]>(StringComparer.Ordinal);
+
+        using var throttle = new SemaphoreSlim(PhotoLoadConcurrency);
+        var tasks = keys.Select(async key =>
+        {
+            await throttle.WaitAsync(cancellationToken);
+            try
+            {
+                var bytes = await LoadSinglePhotoAsync(key, cancellationToken);
+                return (key, bytes);
+            }
+            finally
+            {
+                throttle.Release();
+            }
+        });
+
+        var loaded = await Task.WhenAll(tasks);
+        var result = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var (key, bytes) in loaded)
+        {
+            if (bytes is { Length: > 0 })
+                result[key] = bytes;
+        }
+
+        return result;
+    }
+
+    private async Task<byte[]?> LoadSinglePhotoAsync(string storageKey, CancellationToken cancellationToken)
+    {
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(PhotoLoadTimeout);
+
+        try
+        {
+            await using var rawStream = await photoStorage!.OpenReadAsync(storageKey, timeoutCts.Token);
+            if (imageNormalizer is not null)
+            {
+                await using var normalized = await imageNormalizer.NormalizeAsync(rawStream, timeoutCts.Token);
+                return await ReadBoundedAsync(normalized, MaxPhotoBytes, timeoutCts.Token);
+            }
+
+            return await ReadBoundedAsync(rawStream, MaxPhotoBytes, timeoutCts.Token);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static async Task<byte[]?> ReadBoundedAsync(
+        Stream stream,
+        int maxBytes,
+        CancellationToken cancellationToken)
+    {
+        using var memory = new MemoryStream();
+        var buffer = new byte[16 * 1024];
+        var totalRead = 0;
+
+        while (true)
+        {
+            var read = await stream.ReadAsync(buffer, cancellationToken);
+            if (read == 0)
+                return memory.ToArray();
+
+            totalRead += read;
+            if (totalRead > maxBytes)
+                return null;
+
+            memory.Write(buffer, 0, read);
+        }
+    }
+
+    private static bool IsFetchableStorageKey(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return false;
+        var trimmed = value.Trim();
+        return !trimmed.StartsWith("demo/", StringComparison.OrdinalIgnoreCase)
+            && !trimmed.StartsWith("/", StringComparison.Ordinal);
+    }
+
+    private static PlantTimelinePdfMilestone ToPdfMilestone(
+        PlantTimelineMilestoneDto milestone,
+        IReadOnlyDictionary<string, byte[]> photosByKey)
+    {
+        byte[]? photoBytes = null;
+        if (milestone.HasPhoto && !string.IsNullOrWhiteSpace(milestone.PhotoStorageKey))
+            photosByKey.TryGetValue(milestone.PhotoStorageKey, out photoBytes);
+
+        var observations = milestone.Observations
+            .Select(note => new PlantTimelinePdfObservation(
+                note.Author,
+                ToArgentinaTime(note.CreatedAt),
+                note.Text))
+            .ToArray();
+
+        return new PlantTimelinePdfMilestone(
+            milestone.Id,
+            ToArgentinaTime(milestone.OccurredAt),
+            milestone.EntryType,
+            milestone.Status,
+            milestone.Title,
+            milestone.Source,
+            milestone.ActionBadge,
+            milestone.ExtraBadge,
+            milestone.Description,
+            milestone.Protocol,
+            photoBytes,
+            milestone.PhotoCaption,
+            milestone.Telemetry,
+            observations,
+            milestone.ContextualSummary,
+            milestone.ContextualRecommendations,
+            FormatFeedbackSummary(milestone.Feedback));
+    }
+
+    private static string? FormatFeedbackSummary(EvaluationFeedbackDto? feedback)
+    {
+        if (feedback is null)
+            return null;
+
+        var parts = new List<string>();
+        var usefulness = feedback.Usefulness switch
+        {
+            "useful" => "Útil",
+            "partially_useful" => "Parcialmente útil",
+            "not_useful" => "Poco útil",
+            _ => feedback.Usefulness
+        };
+        if (!string.IsNullOrWhiteSpace(usefulness))
+            parts.Add($"Utilidad: {usefulness}");
+
+        var action = feedback.ActionTaken switch
+        {
+            "all" => "Se aplicaron todas las sugerencias",
+            "some" => "Se aplicaron algunas sugerencias",
+            "none" => "No se aplicaron sugerencias",
+            _ => feedback.ActionTaken
+        };
+        if (!string.IsNullOrWhiteSpace(action))
+            parts.Add(action);
+
+        if (!string.IsNullOrWhiteSpace(feedback.Observation))
+            parts.Add($"Comentario: {feedback.Observation.Trim()}");
+
+        return parts.Count == 0 ? null : string.Join(" · ", parts);
+    }
+
+    private static DateTimeOffset ToArgentinaTime(DateTimeOffset utcOrOffset) =>
+        TimeZoneInfo.ConvertTime(utcOrOffset, ArgentinaTimeZone);
+
+    private static TimeZoneInfo ResolveArgentinaTimeZone()
+    {
+        foreach (var id in new[] { "America/Argentina/Buenos_Aires", "Argentina Standard Time" })
+        {
+            if (TimeZoneInfo.TryFindSystemTimeZoneById(id, out var tz))
+                return tz;
+        }
+
+        return TimeZoneInfo.CreateCustomTimeZone("ART", TimeSpan.FromHours(-3), "Argentina", "Argentina");
+    }
+
+    private static string BuildPdfFileName(string plantName, DateTimeOffset generatedAt)
+    {
+        var normalized = plantName.Normalize(NormalizationForm.FormD);
+        var builder = new StringBuilder();
+        var previousDash = false;
+
+        foreach (var ch in normalized)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark)
+                continue;
+
+            var lower = char.ToLowerInvariant(ch);
+            if (lower is (>= 'a' and <= 'z') or (>= '0' and <= '9'))
+            {
+                builder.Append(lower);
+                previousDash = false;
+            }
+            else if (!previousDash && builder.Length > 0)
+            {
+                builder.Append('-');
+                previousDash = true;
+            }
+        }
+
+        var slug = builder.ToString().Trim('-');
+        if (string.IsNullOrEmpty(slug))
+            slug = "planta";
+
+        return $"botania-historial-{slug}-{generatedAt:yyyyMMdd}.pdf";
     }
 }

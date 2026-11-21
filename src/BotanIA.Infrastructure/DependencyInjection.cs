@@ -26,6 +26,7 @@ using BotanIA.Infrastructure.Notifications;
 using BotanIA.Infrastructure.Persistence;
 using BotanIA.Infrastructure.Repositories;
 using BotanIA.Infrastructure.PlantAnalysis;
+using BotanIA.Infrastructure.Plants;
 using BotanIA.Infrastructure.Repositories.Store;
 using BotanIA.Infrastructure.Repositories.ApiUsage;
 using BotanIA.Infrastructure.Repositories.Interests;
@@ -73,6 +74,8 @@ public static class DependencyInjection
         services.AddScoped<IPlantRepository, PlantRepository>();
         services.AddScoped<IPlantReadRepository, PlantReadRepository>();
         services.AddScoped<IPlantTimelineRepository, PlantTimelineRepository>();
+        services.AddSingleton<IPlantTimelinePdfExporter, QuestPdfPlantTimelineExporter>();
+        services.AddScoped<IPlantEvaluationContextRepository, PlantEvaluationContextRepository>();
         services.AddScoped<IInterestRepository, InterestRepository>();
         services.AddScoped<IInterestService, InterestService>();
         services.AddScoped<IPlantPhotoRepository, PlantPhotoRepository>();
@@ -142,6 +145,7 @@ public static class DependencyInjection
         services.AddScoped<ISpeciesResolver, DatabaseSpeciesResolver>();
 
         services.AddScoped<IAiRunRepository, AiRunRepository>();
+        services.AddScoped<IEvaluationFeedbackRepository, EvaluationFeedbackRepository>();
         services.AddScoped<IHealthAssessmentRepository, HealthAssessmentRepository>();
         services.AddScoped<IRecommendationRepository, RecommendationRepository>();
 
