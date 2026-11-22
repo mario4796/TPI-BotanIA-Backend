@@ -53,7 +53,7 @@ public class AuthController : ControllerBase
         return Ok(new AuthSessionDto { User = response.User });
     }
 
-    /// <summary>Registra una cuenta de usuario.</summary>
+    /// <summary>Registra una cuenta de usuario y guarda el JWT en una cookie HttpOnly.</summary>
     [HttpPost("register")]
     [ProducesResponseType<AuthSessionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -63,6 +63,7 @@ public class AuthController : ControllerBase
         try
         {
             var response = await _authService.RegisterAsync(request, cancellationToken);
+            AppendAuthCookie(response.Token, rememberMe: true);
             return Ok(new AuthSessionDto { User = response.User });
         }
         catch (InvalidOperationException ex)
