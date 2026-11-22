@@ -182,8 +182,9 @@ public sealed partial class PlantReadRepository : IPlantReadRepository
                     from a in _db.DevicePlantAssignments
                     where a.PlantId == plant.Id && a.UnassignedAt == null
                     join sensor in _db.DeviceSensors on a.DeviceId equals sensor.DeviceId
-                    where sensor.MeasurementType == "soil_moisture"
+                    where sensor.SensorKey == "soil_moisture_" + (a.Channel + 1)
                     join reading in _db.SensorReadings on sensor.Id equals reading.DeviceSensorId
+                    where reading.ObservedAt >= a.AssignedAt && reading.Quality == "valid"
                     orderby reading.ObservedAt descending
                     select (decimal?)reading.Value
                 ).FirstOrDefault()

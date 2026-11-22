@@ -11,6 +11,19 @@ public sealed class DeviceTelemetryValidationTests
     private static ValidatedTelemetry Parse(JsonNode payload) => DeviceProtocol.Parse(payload.ToJsonString(), "esp32-botania-01", Now);
 
     [Fact]
+    public void SoilHistoryKeysAlwaysFollowPhysicalChannelsRegardlessOfPumpSelection()
+    {
+        var payload = Payload(); payload["config"]!["pumpPlant"] = 2;
+        var report = Parse(payload); using var raw = report.RawPayload;
+        for (var channel = 0; channel < 4; channel++)
+            Assert.Equal(40m + channel, report.Samples.Single(s => s.Key == $"soil_moisture_{channel + 1}").Value);
+        payload["readings"]!["soil"]![1]!["valid"] = false;
+        report = Parse(payload); using var invalid = report.RawPayload;
+        Assert.DoesNotContain(report.Samples, s => s.Key == "soil_moisture_2");
+        Assert.Contains(report.Samples, s => s.Key == "soil_moisture_3");
+    }
+
+    [Fact]
     public void OneDocumentProvidesEnvironmentFourSoilsTankAndHistoricalSamples()
     {
         var report = Parse(Payload()); using var raw = report.RawPayload;
@@ -42,6 +55,31 @@ public sealed class DeviceTelemetryValidationTests
         payload["sampleAgeMs"] = 9000;
         report = Parse(payload); using var staleRaw = report.RawPayload;
         Assert.Empty(report.Samples); Assert.Null(report.Report.TankPercent);
+    }
+
+    [Fact]
+    public void ConnectedDeviceWithoutSensorsStillReportsSettingsAndAcceptsControlRequests()
+    {
+        var payload = Payload();
+        foreach (var key in new[] { "temperature", "airHumidity", "light", "tankPercent", "distanceCm" })
+            payload["readings"]![key] = null;
+        foreach (var soil in payload["readings"]!["soil"]!.AsArray())
+        {
+            soil!["calibrated"] = false; soil["valid"] = false; soil["percent"] = null;
+        }
+        var report = Parse(payload); using var raw = report.RawPayload;
+        Assert.Empty(report.Samples);
+        Assert.All(report.Report.Soil, soil => { Assert.False(soil.Valid); Assert.Null(soil.Percent); });
+        Assert.Null(report.Report.TankPercent);
+        var configuration = report.Report.Configuration;
+        var state = new DeviceState(configuration.BootId, configuration.Settings, Now, Now,
+            report.Report.Soil, null, null, false, false, report.Report.PumpReason, false);
+        var request = new DeviceSettingsRequest(configuration.BootId, configuration.Settings.Epoch,
+            configuration.Settings.Revision, new(ScreenBrightness: 40, LedBrightness: 15, Buzzer: false));
+        var patch = DeviceProtocol.ValidateRequest(state, request, Now);
+        Assert.Equal(40, patch.GetProperty("screenBrightness").GetInt32());
+        Assert.Equal(15, patch.GetProperty("ledBrightness").GetInt32());
+        Assert.False(patch.GetProperty("buzzer").GetBoolean());
     }
 
     [Theory]

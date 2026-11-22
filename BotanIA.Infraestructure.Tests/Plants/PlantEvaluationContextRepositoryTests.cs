@@ -106,7 +106,7 @@ public sealed class PlantEvaluationContextRepositoryTests : IDisposable
         {
             Id = sensorId,
             DeviceId = deviceId,
-            SensorKey = "soil",
+            SensorKey = "soil_moisture_1",
             MeasurementType = "soil_moisture",
             Unit = "%",
             Enabled = true

@@ -50,12 +50,13 @@ public sealed class DeviceService(IDeviceStore store, IAppUserRepository users,
         await events.PublishAsync(new(user, id, "updated", now), ct);
     }
 
-    public async Task AssignAsync(Guid user, Guid id, Guid? plantId, CancellationToken ct)
+    public async Task AssignAsync(Guid user, Guid id, Guid? plantId, int channel, CancellationToken ct)
     {
         await EnsureAccessAsync(user, ct);
         if (plantId == Guid.Empty) throw Invalid("Planta invalida.");
         var now = clock.GetUtcNow();
-        await store.AssignAsync(user, id, plantId, now, ct);
+        if (channel is < 0 or > 3) throw Invalid("Elegí una posición de planta del 1 al 4.");
+        await store.AssignAsync(user, id, plantId, channel, now, ct);
         await events.PublishAsync(new(user, id, "assignment", now), ct);
     }
 

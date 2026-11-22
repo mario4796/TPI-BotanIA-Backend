@@ -66,11 +66,11 @@ public sealed class DevicesController(IDeviceService devices, IDeviceSettings se
         return Ok(await settings.SetAsync(device.ExternalId, device.State, request, ct));
     }
 
-    /// <summary>PlantId=null cierra la asignacion actual sin borrar el historial.</summary>
+    /// <summary>Asigna una posición (Channel 0..3). PlantId=null libera solo esa posición.</summary>
     [HttpPut("{id:guid}/plant")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Assign(Guid id, AssignDeviceRequest request, CancellationToken ct)
-    { await devices.AssignAsync(UserId, id, request.PlantId, ct); return NoContent(); }
+    { await devices.AssignAsync(UserId, id, request.PlantId, request.Channel, ct); return NoContent(); }
 
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

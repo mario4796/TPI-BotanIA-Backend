@@ -574,16 +574,21 @@ CREATE TABLE iot.device_plant_assignment (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     device_id uuid NOT NULL REFERENCES iot.device(id),
     plant_id uuid NOT NULL REFERENCES garden.plant(id),
+    channel integer NOT NULL DEFAULT 0,
     assigned_at timestamptz NOT NULL DEFAULT now(),
     unassigned_at timestamptz,
+    CONSTRAINT ck_assignment_channel CHECK (channel BETWEEN 0 AND 3),
     CONSTRAINT ck_assignment_dates CHECK (
         unassigned_at IS NULL OR unassigned_at >= assigned_at
     )
 );
 
 CREATE UNIQUE INDEX ux_device_active_assignment
-    ON iot.device_plant_assignment(device_id)
+    ON iot.device_plant_assignment(device_id, channel)
     WHERE unassigned_at IS NULL;
+
+CREATE UNIQUE INDEX ux_plant_active_assignment
+    ON iot.device_plant_assignment(plant_id) WHERE unassigned_at IS NULL;
 
 CREATE INDEX ix_assignment_plant_history
     ON iot.device_plant_assignment(plant_id, assigned_at DESC);

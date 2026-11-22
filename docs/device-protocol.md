@@ -34,7 +34,8 @@ No se borran ni reinterpretan los registros históricos. Se mantienen los IDs de
 sensores, páginas e intervalos de muestreo. El sensor histórico `soil_moisture`
 sigue representando la planta conectada a la bomba: se extrae exclusivamente el
 canal `config.pumpPlant` del documento actual, nunca otra maceta como reemplazo.
-La asociación de cuatro plantas y su historial independiente sigue pendiente.
+La asociación de cuatro plantas y el historial por canal están implementados;
+ver `device-plant-channels.md`, incluida su actualización de base de datos.
 
 El documento completo de configuración se conserva en JSONB antes de enviar
 `config/ack`; incluye las calibraciones locales que no se editan desde HTTP.
@@ -52,7 +53,9 @@ haberse aplicado aunque se pierda su confirmación.
 
 Los cambios LCD → web siguen publicándose por SignalR al propietario. El
 formulario conserva borradores y bloquea conflictos hasta que el usuario recarga.
-La asignación por canal, perfiles y riego remoto en la web son una etapa posterior.
+La asignación por canal y los nombres del LCD se sincronizan según
+`device-plant-channels.md`. Los perfiles y el riego remoto en la web son una
+etapa posterior.
 
 ## Actualización coordinada
 

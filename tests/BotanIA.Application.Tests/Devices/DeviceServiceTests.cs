@@ -18,6 +18,27 @@ public sealed class DeviceServiceTests
         .ReturnsAsync(new AppUser { Id = user, PlanTier = "premium" });
 
     [Theory]
+    [InlineData(0)] [InlineData(1)] [InlineData(2)] [InlineData(3)]
+    public async Task AssignmentPreservesSelectedChannel(int channel)
+    {
+        var device = Guid.NewGuid(); var plant = Guid.NewGuid();
+        store.Setup(s => s.AssignAsync(user, device, plant, channel, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        await Service.AssignAsync(user, device, plant, channel, default);
+        store.VerifyAll();
+        events.Verify(e => e.PublishAsync(It.Is<DeviceEvent>(change => change.Kind == "assignment"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(-1)] [InlineData(4)]
+    public async Task InvalidChannelDoesNotMutateAssignments(int channel)
+    {
+        var error = await Assert.ThrowsAsync<DeviceException>(() => Service.AssignAsync(user, Guid.NewGuid(), Guid.NewGuid(), channel, default));
+        Assert.Equal(DeviceError.Invalid, error.Error);
+        store.VerifyNoOtherCalls(); events.VerifyNoOtherCalls();
+    }
+
+    [Theory]
     [InlineData("freemium", true)]
     [InlineData("premium", true)]
     public async Task queAlNoTenerAccesoNoConsulteLosDispositivos(string plan, bool disabled)
@@ -89,9 +110,9 @@ public sealed class DeviceServiceTests
     public async Task queAlFallarLaAsignacionNoPubliquePorSignalR()
     {
         var device = Guid.NewGuid(); var plant = Guid.NewGuid();
-        store.Setup(s => s.AssignAsync(user, device, plant, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+        store.Setup(s => s.AssignAsync(user, device, plant, 0, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new DeviceException(DeviceError.NotFound, "No encontrado"));
-        await Assert.ThrowsAsync<DeviceException>(() => Service.AssignAsync(user, device, plant, default));
+        await Assert.ThrowsAsync<DeviceException>(() => Service.AssignAsync(user, device, plant, 0, default));
         events.VerifyNoOtherCalls();
     }
 
@@ -99,13 +120,13 @@ public sealed class DeviceServiceTests
     public async Task queAlAsignarUnDispositivoPubliqueDespuesDePersistir()
     {
         var device = Guid.NewGuid(); bool saved = false;
-        store.Setup(s => s.AssignAsync(user, device, null, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
+        store.Setup(s => s.AssignAsync(user, device, null, 0, It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()))
             .Callback(() => saved = true).Returns(Task.CompletedTask);
         events.Setup(e => e.PublishAsync(It.IsAny<DeviceEvent>(), It.IsAny<CancellationToken>()))
             .Callback<DeviceEvent, CancellationToken>((change, _) => {
                 Assert.True(saved); Assert.Equal(user, change.OwnerUserId); Assert.Equal(device, change.DeviceId);
             }).Returns(Task.CompletedTask);
-        await Service.AssignAsync(user, device, null, default);
+        await Service.AssignAsync(user, device, null, 0, default);
         events.Verify(e => e.PublishAsync(It.IsAny<DeviceEvent>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 

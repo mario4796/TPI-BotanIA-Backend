@@ -93,6 +93,7 @@ public static class DeviceProtocol
         Add("light", report.Light);
         // Keep the existing plant history's sensor identity; it follows the channel connected to the pump.
         Add("soil_moisture", report.Soil[report.PumpPlant].Percent);
+        foreach (var soil in report.Soil) Add($"soil_moisture_{soil.Channel + 1}", soil.Percent);
         var header = new TelemetryEnvelope(2, report.Configuration.BootId, report.Sequence,
             report.ObservedAt, report.FirmwareVersion, report.Rssi);
         return new(header, samples, JsonDocument.Parse(payload), report);
@@ -118,10 +119,7 @@ public static class DeviceProtocol
 
     public static JsonElement ValidateRequest(DeviceState state, DeviceSettingsRequest request, DateTimeOffset now)
     {
-        if (state.TelemetryAt is null || now - state.TelemetryAt > TimeSpan.FromSeconds(15) || state.Service || state.PersistenceFault)
-            throw new DeviceException(DeviceError.Conflict, "El equipo debe estar conectado y fuera del modo servicio para aplicar ajustes.");
-        if (request.BootId != state.BootId || request.Epoch != state.Settings.Epoch || request.ExpectedRevision != state.Settings.Revision)
-            throw new DeviceException(DeviceError.Conflict, "Los ajustes cambiaron en el equipo. Revisá los valores actuales antes de volver a aplicar.");
+        ValidateRevision(state, request, now);
         var p = request.Patch;
         if (p is null || p.LedBrightness is < 0 or > 50 || p.LogoBrightness is < 0 or > 50
             || p.ScreenBrightness is < 5 or > 100 || p.LogoColor is < 0 or > 0xffffff
@@ -129,6 +127,22 @@ public static class DeviceProtocol
         var patch = JsonSerializer.SerializeToElement(p, Web);
         if (!patch.EnumerateObject().Any()) throw Invalid();
         return patch;
+    }
+
+    public static JsonElement ValidateNames(DeviceState state, DeviceSettingsRequest request, string[] names, DateTimeOffset now)
+    {
+        ValidateRevision(state, request, now);
+        if (names.Length != 4 || names.Any(name => string.IsNullOrWhiteSpace(name)
+            || Encoding.UTF8.GetByteCount(name) > 24 || name.Any(char.IsControl))) throw Invalid();
+        return JsonSerializer.SerializeToElement(new { names }, Web);
+    }
+
+    private static void ValidateRevision(DeviceState state, DeviceSettingsRequest request, DateTimeOffset now)
+    {
+        if (state.TelemetryAt is null || now - state.TelemetryAt > TimeSpan.FromSeconds(15) || state.Service || state.PersistenceFault)
+            throw new DeviceException(DeviceError.Conflict, "El equipo debe estar conectado y fuera del modo servicio para aplicar ajustes.");
+        if (request.BootId != state.BootId || request.Epoch != state.Settings.Epoch || request.ExpectedRevision != state.Settings.Revision)
+            throw new DeviceException(DeviceError.Conflict, "Los ajustes cambiaron en el equipo. Revisá los valores actuales antes de volver a aplicar.");
     }
 
     public static DeviceSettingsResult? ReadAcknowledgement(string payload, string id, DeviceSettingsRequest request)

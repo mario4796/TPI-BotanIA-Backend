@@ -8,7 +8,7 @@ public interface IDeviceService
     Task<BotanIA.Application.Devices.DeviceDto> GetAsync(Guid user, Guid id, CancellationToken ct);
     Task<BotanIA.Application.Devices.DeviceDto> RegisterAsync(Guid user, BotanIA.Application.Devices.RegisterDeviceRequest request, CancellationToken ct);
     Task UpdateAsync(Guid user, Guid id, BotanIA.Application.Devices.UpdateDeviceRequest request, CancellationToken ct);
-    Task AssignAsync(Guid user, Guid id, Guid? plantId, CancellationToken ct);
+    Task AssignAsync(Guid user, Guid id, Guid? plantId, int channel, CancellationToken ct);
     Task RetireAsync(Guid user, Guid id, CancellationToken ct);
     Task<BotanIA.Application.Devices.ReadingPage> HistoryAsync(Guid user, Guid? deviceId, Guid? plantId, Guid? sensorId,
         DateTimeOffset from, DateTimeOffset to, long? beforeId, int limit, CancellationToken ct);

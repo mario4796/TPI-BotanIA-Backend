@@ -72,11 +72,10 @@ public sealed class PlantEvaluationContextRepository(BotanIADbContext db) : IPla
             .Take(5)
             .ToListAsync(cancellationToken);
 
-        var activeDeviceId = await db.DevicePlantAssignments
+        var activeAssignment = await db.DevicePlantAssignments
             .AsNoTracking()
             .Where(assignment => assignment.PlantId == plant.Id && assignment.UnassignedAt == null)
             .OrderByDescending(assignment => assignment.AssignedAt)
-            .Select(assignment => (Guid?)assignment.DeviceId)
             .FirstOrDefaultAsync(cancellationToken);
 
         DateTimeOffset? sensorObservedAt = null;
@@ -84,13 +83,17 @@ public sealed class PlantEvaluationContextRepository(BotanIADbContext db) : IPla
         decimal? lightPercent = null;
         decimal? temperatureC = null;
 
-        if (activeDeviceId is Guid deviceId)
+        if (activeAssignment is not null)
         {
+            var deviceId = activeAssignment.DeviceId;
+            var soilKey = $"soil_moisture_{activeAssignment.Channel + 1}";
             var latestReadings = await (
                 from sensor in db.DeviceSensors.AsNoTracking()
                 where sensor.DeviceId == deviceId && sensor.Enabled
+                    && (sensor.MeasurementType != "soil_moisture" || sensor.SensorKey == soilKey)
                 join reading in db.SensorReadings.AsNoTracking() on sensor.Id equals reading.DeviceSensorId
                 where reading.Quality == "valid" && reading.ObservedAt >= sensorSince
+                    && reading.ObservedAt >= activeAssignment.AssignedAt
                 orderby reading.ObservedAt descending
                 select new
                 {
