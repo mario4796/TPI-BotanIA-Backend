@@ -28,6 +28,8 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     public DbSet<SensorReading> SensorReadings => Set<SensorReading>();
     public DbSet<AiRun> AiRuns => Set<AiRun>();
     public DbSet<EvaluationFeedback> EvaluationFeedbacks => Set<EvaluationFeedback>();
+    public DbSet<PlantCondition> PlantConditions => Set<PlantCondition>();
+    public DbSet<InfectionOutbreak> InfectionOutbreaks => Set<InfectionOutbreak>();
     public DbSet<HealthAssessment> HealthAssessments => Set<HealthAssessment>();
     public DbSet<PlantObservation> PlantObservations => Set<PlantObservation>();
     public DbSet<Recommendation> Recommendations => Set<Recommendation>();
