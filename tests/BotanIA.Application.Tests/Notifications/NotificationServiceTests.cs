@@ -249,6 +249,44 @@ public async Task queAlResolverUnaNotificacionInexistenteRetorneFalseSinGuardar(
     unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
 }
 
+[Fact]
+public async Task queAlCrearUnaNotificacionDeFocoConserveElOrigenOutbreakYDespache()
+{
+    var userId = Guid.NewGuid();
+    var plantId = Guid.NewGuid();
+    var outbreakId = Guid.NewGuid();
+    Notification? added = null;
+
+    var repository = new Mock<INotificationRepository>();
+    repository
+        .Setup(r => r.AddAsync(It.IsAny<Notification>(), It.IsAny<CancellationToken>()))
+        .Callback<Notification, CancellationToken>((n, _) => added = n)
+        .Returns(Task.CompletedTask);
+
+    var unitOfWork = new Mock<IUnitOfWork>();
+    var dispatcher = new Mock<INotificationDispatcher>();
+    var service = new NotificationService(repository.Object, unitOfWork.Object, dispatcher: dispatcher.Object);
+
+    var dto = await service.CreateAsync(new CreateNotificationCommand(
+        UserId: userId,
+        Title: "Posible foco de Oídio en tu zona",
+        Body: "Se detectaron casos recientes en tu localidad. Revisá tus plantas.",
+        Kind: "plant",
+        TargetId: plantId,
+        Icon: "warning",
+        SourceType: "outbreak",
+        SourceId: outbreakId,
+        Priority: "normal",
+        ActionLabel: "Revisar planta"));
+
+    Assert.Equal("outbreak", dto.SourceType);
+    Assert.Equal($"/ficha/{plantId}", dto.Route);
+    Assert.NotNull(added);
+    Assert.Equal("outbreak", added!.SourceType);
+    Assert.Equal(outbreakId, added.SourceId);
+    dispatcher.Verify(d => d.DispatchAsync(added, null, It.IsAny<CancellationToken>()), Times.Once);
+}
+
 private static Notification NotificationFor(Guid userId) => new()
 {
     Id = Guid.NewGuid(),

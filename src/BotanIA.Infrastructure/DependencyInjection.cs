@@ -3,6 +3,7 @@ using BotanIA.Application.Auth;
 using BotanIA.Application.Climate;
 using BotanIA.Application.Devices;
 using BotanIA.Application.Guidance;
+using BotanIA.Application.Guidance.Interfaces;
 using BotanIA.Application.Interests;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
@@ -25,6 +26,7 @@ using BotanIA.Infrastructure.Geography;
 using BotanIA.Infrastructure.Notifications;
 using BotanIA.Infrastructure.Persistence;
 using BotanIA.Infrastructure.Repositories;
+using BotanIA.Infrastructure.Repositories.Guidance;
 using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Infrastructure.Plants;
 using BotanIA.Infrastructure.Repositories.Store;
@@ -148,6 +150,7 @@ public static class DependencyInjection
         services.AddScoped<IAiRunRepository, AiRunRepository>();
         services.AddScoped<IEvaluationFeedbackRepository, EvaluationFeedbackRepository>();
         services.AddScoped<IHealthAssessmentRepository, HealthAssessmentRepository>();
+        services.AddScoped<IOutbreakRepository, OutbreakRepository>();
         services.AddScoped<IRecommendationRepository, RecommendationRepository>();
 
         services.AddSingleton(openWeatherOptions);

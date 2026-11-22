@@ -57,6 +57,7 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
     public Mock<IPlantCareTaskService> PlantCare { get; } = new(MockBehavior.Strict);
     public Mock<IPlantDiagnosisService> PlantDiagnosis { get; } = new(MockBehavior.Strict);
     public Mock<IEvaluationFeedbackService> EvaluationFeedback { get; } = new(MockBehavior.Strict);
+    public Mock<IOutbreakQueryService> OutbreakQuery { get; } = new(MockBehavior.Strict);
     public Mock<IPlantPhotoService> PlantPhotos { get; } = new(MockBehavior.Strict);
     public Mock<IPlantCompatibilityService> Compatibility { get; } = new(MockBehavior.Strict);
     public Mock<IPlantImageNormalizer> ImageNormalizer { get; } = new(MockBehavior.Strict);
@@ -135,6 +136,7 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
             Replace(services, PlantCare);
             Replace(services, PlantDiagnosis);
             Replace(services, EvaluationFeedback);
+            Replace(services, OutbreakQuery);
             Replace(services, PlantPhotos);
             Replace(services, Compatibility);
             Replace(services, ImageNormalizer);

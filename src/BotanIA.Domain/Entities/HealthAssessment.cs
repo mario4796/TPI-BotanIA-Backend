@@ -10,6 +10,7 @@ public class HealthAssessment
     public string Summary { get; set; } = null!;
     public string Source { get; set; } = null!;
     public string? ConditionLabel { get; set; }
+    public string? ConditionCode { get; set; }
     public string? TriggerCode { get; set; }
     public decimal? SoilMoisture { get; set; }
     public decimal? LightPercent { get; set; }

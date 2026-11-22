@@ -15,5 +15,7 @@ public sealed record PlantComparisonDiagnosisDto(
     Guid? EvaluationId = null,
     string? ContextualSummary = null,
     IReadOnlyList<string>? ContextualRecommendations = null,
-    EvaluationContextUsedDto? ContextUsed = null
+    EvaluationContextUsedDto? ContextUsed = null,
+    string? ConditionCode = null,
+    string? ConditionName = null
 );

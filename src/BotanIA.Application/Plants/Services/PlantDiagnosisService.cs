@@ -3,7 +3,9 @@ using BotanIA.Application.Guidance.Interfaces;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Plants.DTOs;
 using BotanIA.Application.Plants.Interfaces;
+using BotanIA.Domain.Constants;
 using BotanIA.Domain.Entities;
+using Microsoft.Extensions.Logging;
 
 namespace BotanIA.Application.Plants.Services;
 
@@ -18,6 +20,8 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
     private readonly IPlantImageAnalyzer _plantImageAnalyzer;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPlantEvaluationContextBuilder? _contextBuilder;
+    private readonly IOutbreakEvaluationService? _outbreakEvaluationService;
+    private readonly ILogger<PlantDiagnosisService>? _logger;
 
     public PlantDiagnosisService(
         IPlantRepository plantRepository,
@@ -28,7 +32,9 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
         IHealthAssessmentRepository healthAssessmentRepository,
         IPlantImageAnalyzer plantImageAnalyzer,
         IUnitOfWork unitOfWork,
-        IPlantEvaluationContextBuilder? contextBuilder = null)
+        IPlantEvaluationContextBuilder? contextBuilder = null,
+        IOutbreakEvaluationService? outbreakEvaluationService = null,
+        ILogger<PlantDiagnosisService>? logger = null)
     {
         _plantRepository = plantRepository;
         _speciesRepository = speciesRepository;
@@ -39,6 +45,8 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
         _plantImageAnalyzer = plantImageAnalyzer;
         _unitOfWork = unitOfWork;
         _contextBuilder = contextBuilder;
+        _outbreakEvaluationService = outbreakEvaluationService;
+        _logger = logger;
     }
 
     public async Task<PlantComparisonDiagnosisDto?> DiagnoseByPhotoComparisonAsync(
@@ -73,6 +81,7 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
         var assessedAt = DateTimeOffset.UtcNow;
         var imagesIdentical = ImagesAreIdentical(originalImage, currentImage);
         PlantEvaluationContextDto? evaluationContext = null;
+        Species? species = null;
 
         PlantComparisonDiagnosisDto result;
         if (imagesIdentical)
@@ -111,7 +120,7 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
         }
         else
         {
-            var species = plant.SpeciesId is { } speciesId
+            species = plant.SpeciesId is { } speciesId
                 ? await _speciesRepository.GetByIdAsync(speciesId, cancellationToken)
                 : null;
 
@@ -136,16 +145,22 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
                 cancellationToken);
         }
 
+        var normalizedCondition = PlantConditionCatalog.TryGet(result.ConditionCode, out var matchedCondition)
+            ? matchedCondition
+            : null;
         var persistedAt = DateTimeOffset.UtcNow;
         var assessedResult = result with
         {
             AssessedAt = persistedAt,
             ReferencePhotoStorageKey = referencePhoto.StorageKey,
             ReferencePhotoKind = referencePhoto.Kind,
-            ReferencePhotoCapturedAt = referencePhoto.CapturedAt ?? referencePhoto.CreatedAt
+            ReferencePhotoCapturedAt = referencePhoto.CapturedAt ?? referencePhoto.CreatedAt,
+            ConditionCode = normalizedCondition?.Code,
+            ConditionName = normalizedCondition?.DisplayName
         };
 
         string? storedPhotoKey = null;
+        HealthAssessment healthAssessment;
         try
         {
             currentImage.Position = 0;
@@ -188,7 +203,7 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
                 HealthStatus = result.HealthStatus,
                 HealthSummary = result.Summary
             };
-            var healthAssessment = new HealthAssessment
+            healthAssessment = new HealthAssessment
             {
                 PlantId = plant.Id,
                 AiRunId = aiRun.Id,
@@ -199,6 +214,7 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
                 Confidence = result.Confidence,
                 AssessedAt = persistedAt,
                 ConditionLabel = ConditionLabelFor(result.HealthStatus),
+                ConditionCode = normalizedCondition?.Code,
                 TriggerCode = "photo_diagnosis"
             };
             await _plantPhotoRepository.AddAsync(diagnosisPhoto, cancellationToken);
@@ -214,6 +230,31 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
             }
 
             throw;
+        }
+
+        if (!imagesIdentical
+            && _outbreakEvaluationService is not null
+            && normalizedCondition is { IsOutbreakEligible: true })
+        {
+            try
+            {
+                await _outbreakEvaluationService.EvaluateAfterDiagnosisAsync(
+                    plant,
+                    species,
+                    healthAssessment,
+                    cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(
+                    ex,
+                    "No se pudo evaluar posibles focos de infección tras el diagnóstico de la planta {PlantId}.",
+                    plant.Id);
+            }
         }
 
         return assessedResult;
