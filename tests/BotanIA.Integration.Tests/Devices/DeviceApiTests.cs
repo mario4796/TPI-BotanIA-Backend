@@ -23,6 +23,38 @@ namespace BotanIA.Integration.Tests.Devices;
 public sealed class DeviceApiTests
 {
     [Theory]
+    [InlineData(1)] [InlineData(2)] [InlineData(3)]
+    public async Task AssignmentPassesTheRequestedPositionToTheService(int channel)
+    {
+        using var app = new DeviceApiFactory();
+        var user = Guid.NewGuid(); var id = Guid.NewGuid(); var plantId = Guid.NewGuid();
+        app.Devices.Setup(d => d.AssignAsync(user, id, plantId, channel, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        using var client = app.AuthenticatedClient(user);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"/api/devices/{id}/plant", new { plantId, channel })).StatusCode);
+        app.Devices.VerifyAll();
+    }
+
+    [Theory]
+    [InlineData(-1)] [InlineData(4)]
+    public async Task AssignmentRejectsOutOfRangePositions(int channel)
+    {
+        using var app = new DeviceApiFactory(); using var client = app.AuthenticatedClient(Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/devices/{Guid.NewGuid()}/plant", new { plantId = Guid.NewGuid(), channel })).StatusCode);
+        app.Devices.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task PlacementValidationIsReturnedAsAnActionableError()
+    {
+        using var app = new DeviceApiFactory(); var user = Guid.NewGuid(); var id = Guid.NewGuid();
+        app.Devices.Setup(d => d.AssignAsync(user, id, It.IsAny<Guid?>(), 0, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DeviceException(DeviceError.Invalid, "Elegí una planta del domicilio del dispositivo."));
+        using var client = app.AuthenticatedClient(user);
+        var response = await client.PutAsJsonAsync($"/api/devices/{id}/plant", new { plantId = Guid.NewGuid() });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Elegí una planta", await response.Content.ReadAsStringAsync());
+    }
+    [Theory]
     [InlineData("/api/devices")]
     [InlineData("/api/devices/11111111-1111-1111-1111-111111111111")]
     [InlineData("/hubs/devices/negotiate?negotiateVersion=1")]
@@ -95,8 +127,8 @@ public sealed class DeviceApiTests
         var user = Guid.NewGuid();
         var id = Guid.NewGuid();
         var plantId = Guid.NewGuid();
-        app.Devices.Setup(d => d.AssignAsync(user, id, plantId, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-        app.Devices.Setup(d => d.AssignAsync(user, id, null, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        app.Devices.Setup(d => d.AssignAsync(user, id, plantId, 0, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        app.Devices.Setup(d => d.AssignAsync(user, id, null, 0, It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         using var client = app.AuthenticatedClient(user);
 
         Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync($"/api/devices/{id}/plant", new { plantId })).StatusCode);

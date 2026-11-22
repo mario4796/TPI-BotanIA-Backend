@@ -586,6 +586,9 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("assigned_at");
 
+                    b.Property<int>("Channel").ValueGeneratedOnAdd().HasColumnType("integer")
+                        .HasColumnName("channel").HasDefaultValue(0);
+
                     b.Property<Guid>("DeviceId")
                         .HasColumnType("uuid")
                         .HasColumnName("device_id");
@@ -601,9 +604,12 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_device_plant_assignment");
 
-                    b.HasIndex("DeviceId")
+                    b.HasIndex("DeviceId", "Channel")
                         .IsUnique()
                         .HasDatabaseName("ux_device_active_assignment")
+                        .HasFilter("unassigned_at IS NULL");
+
+                    b.HasIndex("PlantId").IsUnique().HasDatabaseName("ux_plant_active_assignment")
                         .HasFilter("unassigned_at IS NULL");
 
                     b.HasIndex("PlantId", "AssignedAt")
@@ -612,6 +618,7 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
 
                     b.ToTable("device_plant_assignment", "iot", t =>
                         {
+                            t.HasCheckConstraint("ck_assignment_channel", "channel BETWEEN 0 AND 3");
                             t.HasCheckConstraint("ck_assignment_dates", "unassigned_at IS NULL OR unassigned_at >= assigned_at");
                         });
                 });

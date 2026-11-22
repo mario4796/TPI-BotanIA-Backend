@@ -60,11 +60,15 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<DeviceLiveTelemetry>();
         services.AddScoped<DeviceConfigurationStore>();
-        services.AddSingleton<IDeviceSettings, MqttDeviceSettings>();
+        services.AddSingleton<MqttDeviceSettings>();
+        services.AddSingleton<IDeviceSettings>(provider => provider.GetRequiredService<MqttDeviceSettings>());
+        services.AddSingleton<IDeviceNames>(provider => provider.GetRequiredService<MqttDeviceSettings>());
+        services.AddScoped<DeviceNameSynchronizer>();
         services.AddScoped<IDeviceStore, DeviceStore>();
         services.AddScoped<IDeviceService, DeviceService>();
         services.AddHostedService<MqttDeviceWorker>();
         services.AddHostedService<DeviceConnectivityWorker>();
+        services.AddHostedService<DeviceNameSyncWorker>();
         services.AddScoped<ICheckoutService, CheckoutService>();
         services.AddScoped<IShippingService, ShippingService>();
 

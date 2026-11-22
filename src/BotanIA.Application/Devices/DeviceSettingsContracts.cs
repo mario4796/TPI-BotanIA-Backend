@@ -20,3 +20,9 @@ public interface IDeviceSettings
 {
     Task<DeviceSettingsResult> SetAsync(string externalId, DeviceState state, DeviceSettingsRequest request, CancellationToken ct);
 }
+
+// Internal synchronization, not an editable field in the public settings API.
+public interface IDeviceNames
+{
+    Task<DeviceSettingsResult> SetNamesAsync(string externalId, DeviceState state, string[] names, CancellationToken ct);
+}

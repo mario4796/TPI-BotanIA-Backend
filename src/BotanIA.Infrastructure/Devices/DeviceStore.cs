@@ -38,18 +38,22 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
         var messages = await db.DeviceTelemetryMessages.AsNoTracking().Where(m => ids.Contains(m.DeviceId))
             .GroupBy(m => m.DeviceId).Select(g => g.OrderByDescending(m => m.ObservedAt).ThenByDescending(m => m.Id).First()).ToListAsync(ct);
         var assignments = await db.DevicePlantAssignments.AsNoTracking().Where(a => ids.Contains(a.DeviceId) && a.UnassignedAt == null).ToListAsync(ct);
+        var plantIds = assignments.Select(a => a.PlantId).ToArray();
+        var plantNames = await db.Plants.AsNoTracking().Where(p => plantIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
         return devices.Select(d =>
         {
             var message = messages.FirstOrDefault(m => m.DeviceId == d.Id);
             var snapshot = new DeviceDto(d.Id, d.ExternalId, d.Name, d.Model, d.FirmwareVersion, d.LocationId, d.LocationAreaId,
-                assignments.FirstOrDefault(a => a.DeviceId == d.Id)?.PlantId, d.Status, d.LastSeenAt, message?.Rssi,
+                assignments.FirstOrDefault(a => a.DeviceId == d.Id && a.Channel == 0)?.PlantId, d.Status, d.LastSeenAt, message?.Rssi,
                 sensors.Where(s => s.DeviceId == d.Id).Select(s =>
                 {
                     var r = readings.FirstOrDefault(r => r.DeviceSensorId == s.Id);
                     return new SensorValueDto(s.Id, s.SensorKey, s.MeasurementType, s.Unit, s.Enabled,
                         r?.Value, r?.ObservedAt, r?.Quality, s.Enabled && d.LastTelemetryObservedAt == message?.ObservedAt && d.LastTelemetryObservedAt is not null && r is not null && r.TelemetryMessageId == message?.Id && r.Quality == "valid");
-                }).ToList());
-            return live.Apply(snapshot, d);
+                }).ToList(), Assignments: assignments.Where(a => a.DeviceId == d.Id).OrderBy(a => a.Channel)
+                    .Select(a => new DevicePlantAssignmentDto(a.Channel, a.PlantId, plantNames[a.PlantId])).ToArray());
+            var current = live.Apply(snapshot, d);
+            return current with { NamesSync = DevicePlantNames.Describe(current) };
         }).ToList();
     }
 
@@ -63,7 +67,8 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
             throw Conflict("Este dispositivo ya está registrado. Si es tuyo, cambiá la planta desde su configuración o dalo de baja antes de volver a registrarlo.");
         await ValidatePlacement(owner, request.LocationId, request.LocationAreaId, ct);
         if (request.PlantId is not null && !await db.Plants.AnyAsync(p => p.Id == request.PlantId && p.OwnerUserId == owner
-            && p.ArchivedAt == null && p.LocationId == request.LocationId && p.LocationAreaId == request.LocationAreaId, ct))
+            && p.ArchivedAt == null && p.LocationId == request.LocationId
+            && (request.LocationAreaId == null || p.LocationAreaId == request.LocationAreaId), ct))
             throw Invalid("La planta debe pertenecer a tu cuenta y compartir domicilio y sector con el dispositivo.");
         if (request.PlantId is not null)
             await EnsurePlantAvailable(request.PlantId.Value, device?.Id, ct);
@@ -75,7 +80,9 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
             db.Devices.Add(device);
             foreach (var (key, type, unit) in new[] {
                 ("temperature", "temperature", "°C"), ("air_humidity", "air_humidity", "%"),
-                ("soil_moisture", "soil_moisture", "%"), ("light", "relative_light", "%") })
+                ("soil_moisture", "soil_moisture", "%"), ("light", "relative_light", "%"),
+                ("soil_moisture_1", "soil_moisture", "%"), ("soil_moisture_2", "soil_moisture", "%"),
+                ("soil_moisture_3", "soil_moisture", "%"), ("soil_moisture_4", "soil_moisture", "%") })
                 db.DeviceSensors.Add(new DeviceSensor { DeviceId = device.Id, SensorKey = key,
                     MeasurementType = type, Unit = unit, CreatedAt = now, CalibrationVersion = "uncalibrated" });
         }
@@ -120,31 +127,35 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var device = await LockDevice(owner, id, ct);
         await ValidatePlacement(owner, request.LocationId, request.LocationAreaId, ct);
-        var assignedPlant = await (from a in db.DevicePlantAssignments join p in db.Plants on a.PlantId equals p.Id
-            where a.DeviceId == id && a.UnassignedAt == null select p).SingleOrDefaultAsync(ct);
-        if (assignedPlant is not null && (assignedPlant.LocationId != request.LocationId || assignedPlant.LocationAreaId != request.LocationAreaId))
-            throw Conflict("Desvincula la planta antes de trasladar el dispositivo.");
+        var incompatible = await (from a in db.DevicePlantAssignments join p in db.Plants on a.PlantId equals p.Id
+            where a.DeviceId == id && a.UnassignedAt == null
+                && (p.LocationId != request.LocationId || (request.LocationAreaId != null && p.LocationAreaId != request.LocationAreaId)) select a).AnyAsync(ct);
+        if (incompatible) throw Conflict("Desvinculá las plantas antes de trasladar el dispositivo a otra ubicación.");
         device.Name = request.Name; device.LocationId = request.LocationId;
         device.LocationAreaId = request.LocationAreaId; device.UpdatedAt = now;
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
     }
 
-    public async Task AssignAsync(Guid owner, Guid id, Guid? plantId, DateTimeOffset now, CancellationToken ct)
+    public async Task AssignAsync(Guid owner, Guid id, Guid? plantId, int channel, DateTimeOffset now, CancellationToken ct)
     {
+        if (channel is < 0 or > 3) throw Invalid("Elegí una posición de planta del 1 al 4.");
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var device = await LockDevice(owner, id, ct);
         if (plantId is not null)
         {
             var plant = await db.Plants.SingleOrDefaultAsync(p => p.Id == plantId && p.OwnerUserId == owner && p.ArchivedAt == null, ct)
                 ?? throw Missing();
-            if (plant.LocationId != device.LocationId || plant.LocationAreaId != device.LocationAreaId)
-                throw Invalid("La planta y el dispositivo deben compartir domicilio y sector.");
+            if (plant.LocationId != device.LocationId || (device.LocationAreaId != null && plant.LocationAreaId != device.LocationAreaId))
+                throw Invalid("Elegí una planta del domicilio y, si está indicado, del sector del dispositivo.");
             await EnsurePlantAvailable(plantId.Value, id, ct);
+            if (await db.DevicePlantAssignments.AnyAsync(a => a.DeviceId == id && a.PlantId == plantId
+                && a.Channel != channel && a.UnassignedAt == null, ct))
+                throw Conflict("Esta planta ya está asignada a otra posición. Desvinculala antes de moverla.");
         }
-        var active = await db.DevicePlantAssignments.SingleOrDefaultAsync(a => a.DeviceId == id && a.UnassignedAt == null, ct);
+        var active = await db.DevicePlantAssignments.SingleOrDefaultAsync(a => a.DeviceId == id && a.Channel == channel && a.UnassignedAt == null, ct);
         if (active?.PlantId == plantId) return;
         if (active is not null) { active.UnassignedAt = now; await db.SaveChangesAsync(ct); }
-        if (plantId is not null) db.DevicePlantAssignments.Add(new DevicePlantAssignment { DeviceId = id, PlantId = plantId.Value, AssignedAt = now });
+        if (plantId is not null) db.DevicePlantAssignments.Add(new DevicePlantAssignment { DeviceId = id, PlantId = plantId.Value, Channel = channel, AssignedAt = now });
         device.UpdatedAt = now;
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
     }
@@ -154,8 +165,8 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var device = await LockDevice(owner, id, ct);
         device.RetiredAt = now; device.UpdatedAt = now; device.Status = "retired";
-        var active = await db.DevicePlantAssignments.SingleOrDefaultAsync(a => a.DeviceId == id && a.UnassignedAt == null, ct);
-        if (active is not null) active.UnassignedAt = now;
+        var active = await db.DevicePlantAssignments.Where(a => a.DeviceId == id && a.UnassignedAt == null).ToListAsync(ct);
+        foreach (var assignment in active) assignment.UnassignedAt = now;
         await db.SaveChangesAsync(ct); await tx.CommitAsync(ct);
     }
 
@@ -186,7 +197,8 @@ public sealed class DeviceStore(BotanIADbContext db, IOptions<MqttOptions> optio
             select new { r, s, d };
         if (plantId is not null)
             query = query.Where(x => db.DevicePlantAssignments.Any(a => a.DeviceId == x.d.Id && a.PlantId == plantId
-                && a.AssignedAt <= x.r.ObservedAt && (a.UnassignedAt == null || x.r.ObservedAt < a.UnassignedAt)));
+                && a.AssignedAt <= x.r.ObservedAt && (a.UnassignedAt == null || x.r.ObservedAt < a.UnassignedAt)
+                && (x.s.MeasurementType != "soil_moisture" || x.s.SensorKey == "soil_moisture_" + (a.Channel + 1))));
         var rows = await query.OrderByDescending(x => x.r.Id).Take(limit + 1)
             .Select(x => new ReadingDto(x.r.Id, x.s.Id, x.s.SensorKey, x.s.Unit, x.r.ObservedAt, x.r.ReceivedAt, x.r.Value, x.r.Quality)).ToListAsync(ct);
         var more = rows.Count > limit;

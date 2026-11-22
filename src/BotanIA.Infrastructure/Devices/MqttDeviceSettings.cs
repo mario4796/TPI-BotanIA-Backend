@@ -8,11 +8,23 @@ using MQTTnet.Protocol;
 
 namespace BotanIA.Infrastructure.Devices;
 
-public sealed class MqttDeviceSettings(IOptions<MqttOptions> configuration, TimeProvider clock) : IDeviceSettings
+public sealed class MqttDeviceSettings(IOptions<MqttOptions> configuration, TimeProvider clock) : IDeviceSettings, IDeviceNames
 {
-    public async Task<DeviceSettingsResult> SetAsync(string externalId, DeviceState state, DeviceSettingsRequest request, CancellationToken ct)
+    public Task<DeviceSettingsResult> SetAsync(string externalId, DeviceState state, DeviceSettingsRequest request, CancellationToken ct)
     {
         var patch = DeviceProtocol.ValidateRequest(state, request, clock.GetUtcNow());
+        return SendAsync(externalId, request, patch, ct);
+    }
+
+    public Task<DeviceSettingsResult> SetNamesAsync(string externalId, DeviceState state, string[] names, CancellationToken ct)
+    {
+        var request = new DeviceSettingsRequest(state.BootId, state.Settings.Epoch, state.Settings.Revision, new());
+        var patch = DeviceProtocol.ValidateNames(state, request, names, clock.GetUtcNow());
+        return SendAsync(externalId, request, patch, ct);
+    }
+
+    private async Task<DeviceSettingsResult> SendAsync(string externalId, DeviceSettingsRequest request, JsonElement patch, CancellationToken ct)
+    {
         var settings = configuration.Value;
         if (!settings.Enabled) throw new DeviceException(DeviceError.Conflict, "La comunicación con el equipo está deshabilitada.");
         string id = Guid.NewGuid().ToString(), topic = $"{settings.TopicPrefix}/{externalId}";

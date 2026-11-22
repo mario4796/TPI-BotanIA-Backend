@@ -10,13 +10,15 @@ public sealed record RegisterDeviceRequest(
     Guid LocationId, Guid? LocationAreaId, Guid? PlantId = null);
 public sealed record UpdateDeviceRequest(
     [Required, StringLength(100)] string Name, Guid LocationId, Guid? LocationAreaId);
-public sealed record AssignDeviceRequest(Guid? PlantId);
+public sealed record AssignDeviceRequest(Guid? PlantId, [Range(0, 3)] int Channel = 0);
+public sealed record DevicePlantAssignmentDto(int Channel, Guid PlantId, string PlantName);
 public sealed record SensorValueDto(Guid Id, string SensorKey, string MeasurementType, string Unit,
     bool Enabled, decimal? Value, DateTimeOffset? ObservedAt, string? Quality, bool Available);
 public sealed record DeviceDto(Guid Id, string ExternalId, string Name, string? Model,
     string? FirmwareVersion, Guid LocationId, Guid? LocationAreaId, Guid? PlantId,
     string Status, DateTimeOffset? LastSeenAt, int? Rssi, IReadOnlyList<SensorValueDto> Sensors,
-    DeviceState? State = null);
+    DeviceState? State = null, IReadOnlyList<DevicePlantAssignmentDto>? Assignments = null,
+    DeviceNameSync? NamesSync = null);
 public sealed record ReadingDto(long Id, Guid SensorId, string SensorKey, string Unit,
     DateTimeOffset ObservedAt, DateTimeOffset ReceivedAt, decimal Value, string Quality);
 public sealed record ReadingPage(IReadOnlyList<ReadingDto> Items, long? NextBeforeId);
@@ -48,7 +50,7 @@ public interface IDeviceStore
     Task<DeviceDto?> GetAsync(Guid owner, Guid id, CancellationToken ct);
     Task<DeviceDto> RegisterAsync(Guid owner, RegisterDeviceRequest request, DateTimeOffset now, CancellationToken ct);
     Task UpdateAsync(Guid owner, Guid id, UpdateDeviceRequest request, DateTimeOffset now, CancellationToken ct);
-    Task AssignAsync(Guid owner, Guid id, Guid? plantId, DateTimeOffset now, CancellationToken ct);
+    Task AssignAsync(Guid owner, Guid id, Guid? plantId, int channel, DateTimeOffset now, CancellationToken ct);
     Task RetireAsync(Guid owner, Guid id, DateTimeOffset now, CancellationToken ct);
     Task<ReadingPage> HistoryAsync(Guid owner, Guid? deviceId, Guid? plantId, Guid? sensorId,
         DateTimeOffset from, DateTimeOffset to, long? beforeId, int limit, CancellationToken ct);
