@@ -223,7 +223,7 @@ public static class EmailNotificationFormatter
             return null;
         }
 
-        return uri.ToString();
+        return uri.AbsoluteUri;
     }
 
     private static string RouteFor(Notification notification) => notification.Kind switch
@@ -239,11 +239,12 @@ public static class EmailNotificationFormatter
     private static string SanitizeInlineText(string? value) =>
         (value ?? string.Empty).Replace("\r", " ").Replace("\n", " ").Trim();
 
-    private static string WrapLayout(string preheader, string bodyHtml, string? preferencesUrl)
+    internal static string WrapLayout(string preheader, string bodyHtml, string? preferencesUrl, string? customFooterHtml = null)
     {
-        var footerLink = preferencesUrl is null
-            ? "Podés administrar qué correos recibís desde <strong>Perfil → Notificaciones</strong>."
-            : $"Podés ajustar o pausar estos avisos desde <a href=\"{Encode(preferencesUrl)}\" style=\"color:#0f766e;\">Perfil → Notificaciones</a>.";
+        var footerLink = customFooterHtml
+            ?? (preferencesUrl is null
+                ? "Podés administrar qué correos recibís desde <strong>Perfil → Notificaciones</strong>."
+                : $"Podés ajustar o pausar estos avisos desde <a href=\"{Encode(preferencesUrl)}\" style=\"color:#0f766e;\">Perfil → Notificaciones</a>.");
 
         return $"""
             <!DOCTYPE html>
