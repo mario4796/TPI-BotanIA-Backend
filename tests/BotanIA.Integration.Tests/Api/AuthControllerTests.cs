@@ -135,4 +135,68 @@ public sealed class AuthControllerTests
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync("/api/accounts/logout", null)).StatusCode);
     }
+
+    [Fact]
+    public async Task queAlSolicitarRecuperacionRetorneAcceptedYApliqueRateLimit()
+    {
+        using var app = new ApiTestFactory();
+        app.Auth.Setup(s => s.RecoverPasswordAsync("ana@botania.test", It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        using var client = app.Client();
+
+        for (var i = 0; i < 3; i++)
+        {
+            var res = await client.PostAsJsonAsync("/api/accounts/recover-password", new RecoverPasswordRequestDto
+            {
+                Email = "ana@botania.test"
+            });
+            Assert.Equal(HttpStatusCode.Accepted, res.StatusCode);
+        }
+
+        var throttled = await client.PostAsJsonAsync("/api/accounts/recover-password", new RecoverPasswordRequestDto
+        {
+            Email = "ana@botania.test"
+        });
+        Assert.Equal(HttpStatusCode.TooManyRequests, throttled.StatusCode);
+    }
+
+    [Fact]
+    public async Task queAlRestablecerContrasenaValideContratoYRetorneEstadoCorrecto()
+    {
+        using var app = new ApiTestFactory();
+        app.Auth.Setup(s => s.ResetPasswordAsync(
+                It.Is<ResetPasswordRequestDto>(r => r.Token == "valido"),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        app.Auth.Setup(s => s.ResetPasswordAsync(
+                It.Is<ResetPasswordRequestDto>(r => r.Token == "expirado"),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        using var client = app.Client();
+
+        var ok = await client.PostAsJsonAsync("/api/accounts/reset-password", new ResetPasswordRequestDto
+        {
+            Token = "valido",
+            NewPassword = "BotanIA#987!Segura",
+            ConfirmPassword = "BotanIA#987!Segura"
+        });
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+
+        var expired = await client.PostAsJsonAsync("/api/accounts/reset-password", new ResetPasswordRequestDto
+        {
+            Token = "expirado",
+            NewPassword = "BotanIA#987!Segura",
+            ConfirmPassword = "BotanIA#987!Segura"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, expired.StatusCode);
+
+        var mismatch = await client.PostAsJsonAsync("/api/accounts/reset-password", new ResetPasswordRequestDto
+        {
+            Token = "valido",
+            NewPassword = "BotanIA#987!Segura",
+            ConfirmPassword = "OtraClave#987!Segura"
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, mismatch.StatusCode);
+    }
 }

@@ -56,6 +56,7 @@ public class NotificationWorker : BackgroundService
                 {
                     await dispatcher.DispatchBatchAsync(pendingDispatch, stoppingToken);
                     await dispatcher.FlushPendingTelegramAsync(stoppingToken);
+                    await dispatcher.FlushPendingEmailAsync(stoppingToken);
                 }
             }
             catch (Exception ex)
@@ -360,6 +361,9 @@ public class NotificationWorker : BackgroundService
                     notification.SentViaTelegram = false;
                     notification.TelegramAttempts = 0;
                     notification.TelegramLastError = null;
+                    notification.SentViaEmail = false;
+                    notification.EmailAttempts = 0;
+                    notification.EmailLastError = null;
                     pendingDispatch.Add(new NotificationDispatchItem(notification));
                 }
                 else
@@ -494,6 +498,9 @@ public class NotificationWorker : BackgroundService
                     existing.SentViaTelegram = false;
                     existing.TelegramAttempts = 0;
                     existing.TelegramLastError = null;
+                    existing.SentViaEmail = false;
+                    existing.EmailAttempts = 0;
+                    existing.EmailLastError = null;
                     pendingDispatch.Add(new NotificationDispatchItem(existing, taskActionType));
                 }
             }
