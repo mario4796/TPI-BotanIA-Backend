@@ -337,7 +337,8 @@ public sealed class PlantTimelineServiceTests
         Assert.Equal("350 ml", second.ActionBadge);
         Assert.Equal("Tarea cumplida", second.ExtraBadge);
         Assert.Contains("Regar albahaca", second.Description);
-        Assert.Contains("Sustrato húmedo parejo.", second.Description);
+        Assert.DoesNotContain("Sustrato húmedo parejo.", second.Description);
+        Assert.Equal("Sustrato húmedo parejo.", second.CareNote);
         Assert.Equal("Tarea: Regar albahaca", second.Protocol?.Title);
 
         var third = result.Milestones[2];
