@@ -51,6 +51,23 @@ CREATE INDEX ix_app_user_telegram_link_code
     ON accounts.app_user (telegram_link_code) 
     WHERE telegram_link_code IS NOT NULL;
 
+CREATE TABLE accounts.password_reset_token (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES accounts.app_user(id) ON DELETE CASCADE,
+    token_hash text NOT NULL,
+    expires_at timestamptz NOT NULL,
+    used_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_password_reset_token_hash_not_blank CHECK (btrim(token_hash) <> ''),
+    CONSTRAINT ck_password_reset_token_expiry CHECK (expires_at > created_at)
+);
+
+CREATE UNIQUE INDEX ux_password_reset_token_hash
+    ON accounts.password_reset_token (token_hash);
+
+CREATE INDEX ix_password_reset_token_user_created
+    ON accounts.password_reset_token (user_id, created_at DESC);
+
 -- ============================================================================
 -- 2. GARDEN (Ubicaciones, especies, plantas, fotos, cuidados y tareas)
 -- ============================================================================
@@ -1157,6 +1174,10 @@ CREATE TABLE inbox.notifications (
     telegram_sent_at timestamptz,
     telegram_attempts integer NOT NULL DEFAULT 0,
     telegram_last_error text,
+    sent_via_email boolean NOT NULL DEFAULT false,
+    email_sent_at timestamptz,
+    email_attempts integer NOT NULL DEFAULT 0,
+    email_last_error text,
     read_at timestamptz,
     resolved_at timestamptz,
     expected_at timestamptz,
@@ -1179,7 +1200,8 @@ CREATE TABLE inbox.notifications (
     CONSTRAINT ck_notification_action_label CHECK (
         action_label IS NULL OR btrim(action_label) <> ''
     ),
-    CONSTRAINT ck_notification_telegram_attempts CHECK (telegram_attempts >= 0)
+    CONSTRAINT ck_notification_telegram_attempts CHECK (telegram_attempts >= 0),
+    CONSTRAINT ck_notification_email_attempts CHECK (email_attempts >= 0)
 );
 
 CREATE INDEX ix_notification_user_created
@@ -1194,6 +1216,17 @@ CREATE INDEX ix_notification_telegram_pending
     WHERE resolved_at IS NULL
       AND sent_via_telegram = false
       AND telegram_attempts < 3;
+
+CREATE INDEX ix_notification_email_pending
+    ON inbox.notifications (user_id, created_at DESC)
+    WHERE resolved_at IS NULL
+      AND sent_via_email = false
+      AND email_attempts < 3;
+
+CREATE INDEX ix_notification_user_email_sent
+    ON inbox.notifications (user_id, email_sent_at DESC)
+    WHERE sent_via_email = true
+      AND email_sent_at IS NOT NULL;
 
 CREATE UNIQUE INDEX ux_notification_user_source
     ON inbox.notifications (user_id, source_type, source_id)
@@ -1233,7 +1266,7 @@ COMMENT ON TABLE iot.device_command IS
 COMMENT ON TABLE iot.device_command_event IS
     'Historial auditable de transiciones y confirmaciones del dispositivo.';
 COMMENT ON TABLE inbox.notifications IS
-    'Bandeja de entrada unificada de notificaciones (Web Push, Telegram y centro de alertas in-app).';
+    'Bandeja de entrada unificada de notificaciones (Web Push, Telegram, Email y centro de alertas in-app).';
 COMMENT ON TABLE inbox.push_subscription IS
     'Suscripciones Web Push (VAPID) por dispositivo/navegador.';
 COMMENT ON TABLE inbox.notification_preferences IS

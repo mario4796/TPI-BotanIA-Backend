@@ -15,6 +15,8 @@ public sealed class NotificationConfiguration : IEntityTypeConfiguration<Notific
         builder.Property(x => x.SentViaPush).HasDefaultValue(false);
         builder.Property(x => x.SentViaTelegram).HasDefaultValue(false);
         builder.Property(x => x.TelegramAttempts).HasDefaultValue(0);
+        builder.Property(x => x.SentViaEmail).HasDefaultValue(false);
+        builder.Property(x => x.EmailAttempts).HasDefaultValue(0);
         builder.Property(x => x.CreatedAt).HasDefaultValueSql("now()");
 
         builder.HasCheckConstraint("ck_notification_title_not_blank", "btrim(title) <> ''");
@@ -42,6 +44,9 @@ public sealed class NotificationConfiguration : IEntityTypeConfiguration<Notific
         builder.HasCheckConstraint(
             "ck_notification_telegram_attempts",
             "telegram_attempts >= 0");
+        builder.HasCheckConstraint(
+            "ck_notification_email_attempts",
+            "email_attempts >= 0");
 
         builder.HasIndex(x => new { x.UserId, x.CreatedAt })
             .IsDescending(false, true)
@@ -55,6 +60,16 @@ public sealed class NotificationConfiguration : IEntityTypeConfiguration<Notific
             .IsDescending(false, true)
             .HasFilter("resolved_at IS NULL AND sent_via_telegram = false AND telegram_attempts < 3")
             .HasDatabaseName("ix_notification_telegram_pending");
+
+        builder.HasIndex(x => new { x.UserId, x.CreatedAt })
+            .IsDescending(false, true)
+            .HasFilter("resolved_at IS NULL AND sent_via_email = false AND email_attempts < 3")
+            .HasDatabaseName("ix_notification_email_pending");
+
+        builder.HasIndex(x => new { x.UserId, x.EmailSentAt })
+            .IsDescending(false, true)
+            .HasFilter("sent_via_email = true AND email_sent_at IS NOT NULL")
+            .HasDatabaseName("ix_notification_user_email_sent");
 
         builder.HasIndex(x => new { x.UserId, x.SourceType, x.SourceId })
             .IsUnique()

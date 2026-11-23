@@ -32,7 +32,10 @@ public sealed class AppUserRepository : IAppUserRepository
     }
 
     public Task<AppUser?> GetByEmailAsync(string email, CancellationToken cancellationToken = default)
-        => _db.Users.FirstOrDefaultAsync(x => x.Email == email, cancellationToken);
+    {
+        var normalized = email.Trim().ToLowerInvariant();
+        return _db.Users.FirstOrDefaultAsync(x => x.Email.ToLower() == normalized, cancellationToken);
+    }
 
     public Task<AppUser?> GetByTelegramChatIdAsync(long telegramChatId, CancellationToken cancellationToken = default)
         => _db.Users.FirstOrDefaultAsync(x => x.TelegramChatId == telegramChatId, cancellationToken);
@@ -41,7 +44,10 @@ public sealed class AppUserRepository : IAppUserRepository
         => _db.Users.FirstOrDefaultAsync(x => x.TelegramLinkCode == code, cancellationToken);
 
     public Task<bool> ExistsByEmailAsync(string email, CancellationToken cancellationToken = default)
-        => _db.Users.AnyAsync(x => x.Email == email, cancellationToken);
+    {
+        var normalized = email.Trim().ToLowerInvariant();
+        return _db.Users.AnyAsync(x => x.Email.ToLower() == normalized, cancellationToken);
+    }
 
     public Task<bool> IsEnabledAsync(Guid id, CancellationToken cancellationToken = default)
         => _db.Users

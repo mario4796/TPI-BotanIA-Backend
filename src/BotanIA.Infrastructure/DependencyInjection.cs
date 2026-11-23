@@ -2,6 +2,8 @@ using BotanIA.Application.ApiUsage.Interfaces;
 using BotanIA.Application.Auth;
 using BotanIA.Application.Climate;
 using BotanIA.Application.Devices;
+using BotanIA.Application.Email;
+using BotanIA.Application.Email.Interfaces;
 using BotanIA.Application.Guidance;
 using BotanIA.Application.Guidance.Interfaces;
 using BotanIA.Application.Interests;
@@ -22,10 +24,12 @@ using BotanIA.Application.Users;
 using BotanIA.Infrastructure.Authentication;
 using BotanIA.Infrastructure.Climate;
 using BotanIA.Infrastructure.Devices;
+using BotanIA.Infrastructure.Email;
 using BotanIA.Infrastructure.Geography;
 using BotanIA.Infrastructure.Notifications;
 using BotanIA.Infrastructure.Persistence;
 using BotanIA.Infrastructure.Repositories;
+using BotanIA.Infrastructure.Repositories.Auth;
 using BotanIA.Infrastructure.Repositories.Guidance;
 using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Infrastructure.Plants;
@@ -69,6 +73,7 @@ public static class DependencyInjection
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<BotanIADbContext>());
         services.AddScoped<IAppUserRepository, AppUserRepository>();
+        services.AddScoped<IPasswordResetTokenRepository, PasswordResetTokenRepository>();
         services.AddScoped<ILocationRepository, LocationRepository>();
         services.AddScoped<ILocationAreaRepository, LocationAreaRepository>();
         services.AddScoped<ILocationAreaService, LocationAreaService>();
@@ -98,10 +103,16 @@ public static class DependencyInjection
         services.AddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();
         services.AddScoped<IPushNotificationService, WebPushNotificationService>();
         services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
+        services.AddScoped<IEmailNotificationService, EmailNotificationService>();
         services.AddScoped<ITelegramService, TelegramService>();
         services.AddHttpClient<ITelegramBotClient, TelegramBotClient>(client =>
         {
             client.Timeout = TimeSpan.FromSeconds(35);
+        });
+        services.AddHttpClient<IEmailSender, ResendEmailSender>((serviceProvider, client) =>
+        {
+            var emailOptions = serviceProvider.GetRequiredService<IOptions<EmailOptions>>().Value;
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(emailOptions.TimeoutSeconds, 1, 60));
         });
         services.AddScoped<INurseryRepository, NurseryRepository>();
         services.AddHostedService<NotificationWorker>();
