@@ -24,10 +24,11 @@ public sealed class DevicePlantNamesTests
     {
         var device = Device(); var names = DevicePlantNames.Describe(device);
         Assert.Equal(new[] { "Planta 1", "Planta 2", "Menta", "Planta 4" }, names.LcdNames);
+        Assert.Equal(new[] { false, false, true, false }, names.Enabled);
         Assert.True(names.Pending);
         Assert.Equal("Menta", device.Assignments![0].PlantName);
         Assert.False(DevicePlantNames.Describe(device with
-        { State = device.State! with { Settings = device.State.Settings with { Names = names.LcdNames.ToArray() } } }).Pending);
+        { State = device.State! with { Settings = device.State.Settings with { Names = names.LcdNames.ToArray(), Enabled = names.Enabled.ToArray() } } }).Pending);
     }
 
     [Theory]
@@ -50,13 +51,15 @@ public sealed class DevicePlantNamesTests
     }
 
     [Fact]
-    public void NamePatchesCarryOnlyNamesAndStillRequireFreshMatchingRevision()
+    public void NamePatchesCarryNamesAndActivationAndStillRequireFreshMatchingRevision()
     {
         var device = Device(); var state = device.State!;
         var request = new DeviceSettingsRequest(state.BootId, 7, 3, new());
         var names = DevicePlantNames.Describe(device).LcdNames.ToArray();
         var patch = DeviceProtocol.ValidateNames(state, request, names, Now);
-        Assert.Equal(new[] { "names" }, patch.EnumerateObject().Select(p => p.Name));
+        Assert.Equal(new[] { "names", "enabled" }, patch.EnumerateObject().Select(p => p.Name));
+        Assert.Throws<DeviceException>(() => DeviceProtocol.ValidateNames(state, request, names, Now, [true]));
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<DeviceSettingsPatch>("{\"enabled\":[true,false,false,false]}", new JsonSerializerOptions(JsonSerializerDefaults.Web)));
         Assert.Throws<DeviceException>(() => DeviceProtocol.ValidateNames(state, request with { ExpectedRevision = 2 }, names, Now));
         Assert.Throws<DeviceException>(() => DeviceProtocol.ValidateNames(state with { TelemetryAt = Now.AddSeconds(-16) }, request, names, Now));
         Assert.Throws<DeviceException>(() => DeviceProtocol.ValidateNames(state, request, ["one"], Now));
@@ -71,17 +74,17 @@ public sealed class DevicePlantNamesTests
         var remote = new Mock<IDeviceNames>(MockBehavior.Strict); var users = Users();
         store.Setup(s => s.GetAsync(Owner, device.Id, It.IsAny<CancellationToken>())).ReturnsAsync(() => device);
         var desired = DevicePlantNames.Describe(device).LcdNames.ToArray();
-        remote.Setup(r => r.SetNamesAsync(device.ExternalId, device.State!, It.Is<string[]>(n => n.SequenceEqual(desired)), It.IsAny<CancellationToken>()))
+        remote.Setup(r => r.SetNamesAsync(device.ExternalId, device.State!, It.Is<string[]>(n => n.SequenceEqual(desired)), It.Is<bool[]>(e => e.SequenceEqual(new[] {false,false,true,false})), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new DeviceSettingsResult("ack", 7, 4));
         var service = new DeviceNameSynchronizer(store.Object, remote.Object, users.Object, new Clock());
         Assert.True(await service.SynchronizeAsync(Owner, device.Id, default));
         Assert.True(DevicePlantNames.Describe(device).Pending);
-        device = device with { State = device.State! with { Settings = device.State.Settings with { Names = desired, Revision = 4 } } };
+        device = device with { State = device.State! with { Settings = device.State.Settings with { Names = desired, Enabled = [false, false, true, false], Revision = 4 } } };
         // Reconstructing the synchronizer models an API restart: desired names
         // come from persisted assignments, not an in-memory pending-command flag.
         service = new(store.Object, remote.Object, users.Object, new Clock());
         Assert.False(await service.SynchronizeAsync(Owner, device.Id, default));
-        remote.Verify(r => r.SetNamesAsync(It.IsAny<string>(), It.IsAny<DeviceState>(), It.IsAny<string[]>(), It.IsAny<CancellationToken>()), Times.Once);
+        remote.Verify(r => r.SetNamesAsync(It.IsAny<string>(), It.IsAny<DeviceState>(), It.IsAny<string[]>(), It.IsAny<bool[]>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Theory]
@@ -114,7 +117,7 @@ public sealed class DevicePlantNamesTests
         var service = new DeviceNameSynchronizer(store.Object, remote.Object, Users().Object, new Clock());
         await service.SynchronizeAsync(Owner, device.Id, default);
         remote.Verify(r => r.SetNamesAsync(device.ExternalId, device.State!, It.Is<string[]>(n =>
-            n.SequenceEqual(new[] { "Albahaca nueva", "Planta 2", "Planta 3", "Planta 4" })), It.IsAny<CancellationToken>()), Times.Once);
+            n.SequenceEqual(new[] { "Albahaca nueva", "Planta 2", "Planta 3", "Planta 4" })), It.Is<bool[]>(e => e.SequenceEqual(new[] {true,false,false,false})), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -126,6 +129,19 @@ public sealed class DevicePlantNamesTests
         var service = new DeviceNameSynchronizer(store.Object, remote.Object, users.Object, new Clock());
         Assert.False(await service.SynchronizeAsync(Owner, Guid.NewGuid(), default));
         store.VerifyNoOtherCalls(); remote.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public void ActivationIsExplicitEvenWhenAnAssignedPlantHasTheDefaultLabel()
+    {
+        var device = Device() with { Assignments = [new(0, Guid.NewGuid(), "Planta 1")] };
+        device = device with { State = device.State! with { Settings = device.State.Settings with { Enabled = [false,false,false,false] } } };
+        Assert.True(DevicePlantNames.Describe(device).Pending);
+        Assert.Equal(new[] {true,false,false,false}, DevicePlantNames.Describe(device).Enabled);
+        device = device with { Assignments = [] };
+        Assert.False(DevicePlantNames.Describe(device).Pending);
+        device = device with { State = device.State! with { Settings = device.State.Settings with { Enabled = [true,false,false,false] } } };
+        Assert.True(DevicePlantNames.Describe(device).Pending);
     }
 
     private static Mock<IAppUserRepository> Users()

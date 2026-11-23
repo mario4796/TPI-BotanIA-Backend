@@ -41,6 +41,18 @@ public sealed class DeviceProtocolTests
     }
 
     [Fact]
+    public void DisabledChannelsCannotPublishSamplesEvenIfTheirSensorReportsAValue()
+    {
+        var p = Payload(); p["config"]!["enabled"] = new JsonArray(false,true,false,true);
+        var report = DeviceProtocol.ParseTelemetry(p.ToJsonString(), ExternalId);
+        Assert.Equal(new[] {false,true,false,true}, report.Configuration.Settings.Enabled);
+        Assert.Equal(new decimal?[] {null,41,null,43}, report.Soil.Select(s => s.Percent));
+        Assert.False(report.Soil[0].Valid);
+        p["config"]!["enabled"] = new JsonArray(true);
+        Assert.Throws<DeviceException>(() => DeviceProtocol.ParseConfiguration(p.ToJsonString(), ExternalId));
+    }
+
+    [Fact]
     public void DuplicatedChannelsWrongIdentityAndInvalidValuesAreRejected()
     {
         var p = Payload(); p["readings"]!["soil"]![1]!["channel"] = 0;

@@ -31,10 +31,13 @@ public static class DeviceProtocol
             var names = c.GetProperty("names").EnumerateArray().Select(n => n.GetString() ?? "").ToArray();
             if (names.Length != 4 || names.Any(n => n.Length == 0 || Encoding.UTF8.GetByteCount(n) > 24 || n.Any(char.IsControl)))
                 throw Invalid();
+            bool[]? enabled = c.TryGetProperty("enabled", out var active)
+                ? active.EnumerateArray().Select(e => e.GetBoolean()).ToArray() : null;
+            if (enabled is not null && enabled.Length != 4) throw Invalid();
             var settings = new DeviceSettings(c.GetProperty("epoch").GetUInt32(), c.GetProperty("revision").GetUInt32(),
                 Integer(c, "ledBrightness", 0, 50), Integer(c, "logoBrightness", 0, 50),
                 Integer(c, "screenBrightness", 5, 100), Integer(c, "logoColor", 0, 0xffffff),
-                Integer(c, "logoEffect", 0, 3), c.GetProperty("buzzer").GetBoolean(), Integer(c, "dimSec", 10, 3600), names);
+                Integer(c, "logoEffect", 0, 3), c.GetProperty("buzzer").GetBoolean(), Integer(c, "dimSec", 10, 3600), names, enabled);
             // Persist the complete configuration, not just editable web fields.
             var document = JsonSerializer.SerializeToElement(new { version = 2, deviceId = externalId, bootId = boot, config = c });
             return new(boot, settings, document);
@@ -60,6 +63,7 @@ public static class DeviceProtocol
                 bool calibrated = s.GetProperty("calibrated").GetBoolean(), valid = s.GetProperty("valid").GetBoolean();
                 var percent = OptionalNumber(s, "percent", 0, 100);
                 if (valid && (!calibrated || percent is null)) throw Invalid();
+                valid &= config.Settings.Enabled?[channel] ?? true;
                 return new SoilChannel(channel, config.Settings.Names[channel], raw, calibrated, valid && fresh,
                     valid && fresh ? percent : null);
             }).OrderBy(s => s.Channel).ToArray();
@@ -129,12 +133,14 @@ public static class DeviceProtocol
         return patch;
     }
 
-    public static JsonElement ValidateNames(DeviceState state, DeviceSettingsRequest request, string[] names, DateTimeOffset now)
+    public static JsonElement ValidateNames(DeviceState state, DeviceSettingsRequest request, string[] names, DateTimeOffset now, bool[]? enabled = null)
     {
         ValidateRevision(state, request, now);
         if (names.Length != 4 || names.Any(name => string.IsNullOrWhiteSpace(name)
             || Encoding.UTF8.GetByteCount(name) > 24 || name.Any(char.IsControl))) throw Invalid();
-        return JsonSerializer.SerializeToElement(new { names }, Web);
+        enabled ??= state.Settings.Enabled ?? new bool[4];
+        if (enabled.Length != 4) throw Invalid();
+        return JsonSerializer.SerializeToElement(new { names, enabled }, Web);
     }
 
     private static void ValidateRevision(DeviceState state, DeviceSettingsRequest request, DateTimeOffset now)

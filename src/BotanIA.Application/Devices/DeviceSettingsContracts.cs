@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace BotanIA.Application.Devices;
 
 public sealed record DeviceSettings(uint Epoch, uint Revision, int LedBrightness, int LogoBrightness,
-    int ScreenBrightness, int LogoColor, int LogoEffect, bool Buzzer, int DimSec, string[] Names);
+    int ScreenBrightness, int LogoColor, int LogoEffect, bool Buzzer, int DimSec, string[] Names, bool[]? Enabled = null);
 public sealed record SoilChannel(int Channel, string Name, int Raw, bool Calibrated, bool Valid, decimal? Percent);
 public sealed record DeviceState(Guid BootId, DeviceSettings Settings, DateTimeOffset ConfigurationAt,
     DateTimeOffset? TelemetryAt, IReadOnlyList<SoilChannel> Soil, decimal? TankPercent,
@@ -24,5 +24,5 @@ public interface IDeviceSettings
 // Internal synchronization, not an editable field in the public settings API.
 public interface IDeviceNames
 {
-    Task<DeviceSettingsResult> SetNamesAsync(string externalId, DeviceState state, string[] names, CancellationToken ct);
+    Task<DeviceSettingsResult> SetNamesAsync(string externalId, DeviceState state, string[] names, bool[] enabled, CancellationToken ct);
 }
