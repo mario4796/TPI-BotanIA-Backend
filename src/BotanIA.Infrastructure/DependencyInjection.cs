@@ -29,6 +29,7 @@ using BotanIA.Infrastructure.Geography;
 using BotanIA.Infrastructure.Notifications;
 using BotanIA.Infrastructure.Persistence;
 using BotanIA.Infrastructure.Repositories;
+using BotanIA.Infrastructure.Repositories.Auth;
 using BotanIA.Infrastructure.Repositories.Guidance;
 using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Infrastructure.Plants;
@@ -72,6 +73,7 @@ public static class DependencyInjection
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<BotanIADbContext>());
         services.AddScoped<IAppUserRepository, AppUserRepository>();
+        services.AddScoped<IPasswordResetTokenRepository, PasswordResetTokenRepository>();
         services.AddScoped<ILocationRepository, LocationRepository>();
         services.AddScoped<ILocationAreaRepository, LocationAreaRepository>();
         services.AddScoped<ILocationAreaService, LocationAreaService>();

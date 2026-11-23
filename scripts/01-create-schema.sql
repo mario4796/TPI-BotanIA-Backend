@@ -51,6 +51,23 @@ CREATE INDEX ix_app_user_telegram_link_code
     ON accounts.app_user (telegram_link_code) 
     WHERE telegram_link_code IS NOT NULL;
 
+CREATE TABLE accounts.password_reset_token (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES accounts.app_user(id) ON DELETE CASCADE,
+    token_hash text NOT NULL,
+    expires_at timestamptz NOT NULL,
+    used_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_password_reset_token_hash_not_blank CHECK (btrim(token_hash) <> ''),
+    CONSTRAINT ck_password_reset_token_expiry CHECK (expires_at > created_at)
+);
+
+CREATE UNIQUE INDEX ux_password_reset_token_hash
+    ON accounts.password_reset_token (token_hash);
+
+CREATE INDEX ix_password_reset_token_user_created
+    ON accounts.password_reset_token (user_id, created_at DESC);
+
 -- ============================================================================
 -- 2. GARDEN (Ubicaciones, especies, plantas, fotos, cuidados y tareas)
 -- ============================================================================
