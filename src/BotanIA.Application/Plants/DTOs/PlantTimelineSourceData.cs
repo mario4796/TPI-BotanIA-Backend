@@ -18,4 +18,7 @@ public sealed record PlantTimelineSourceData(
     IReadOnlyList<HealthAssessment> Assessments,
     IReadOnlyList<Recommendation> Recommendations,
     IReadOnlyList<AiRun> AiRuns,
-    IReadOnlyList<PlantTimelineObservationRecord> Observations);
+    IReadOnlyList<PlantTimelineObservationRecord> Observations,
+    IReadOnlyList<EvaluationFeedback>? Feedbacks = null,
+    IReadOnlyList<CareEvent>? CareEvents = null,
+    IReadOnlyList<PlantTask>? CompletedTasks = null);

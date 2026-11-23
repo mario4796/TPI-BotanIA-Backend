@@ -458,6 +458,10 @@ public sealed class PlantServiceTests
         Assert.Equal("diagnosis.png", diagnosis?.CurrentPhotoStorageKey);
         Assert.NotNull(savedAiRun);
         Assert.Equal("follow_up", savedAiRun.Purpose);
+        Assert.Equal(savedAiRun.Id, diagnosis?.EvaluationId);
+        Assert.Equal(
+            savedAiRun.Id.ToString(),
+            savedAiRun.ValidatedResult?.RootElement.GetProperty("EvaluationId").GetString());
         Assert.Equal(
             "diagnosis.png",
             savedAiRun.ValidatedResult?.RootElement.GetProperty("CurrentPhotoStorageKey").GetString());
@@ -468,6 +472,154 @@ public sealed class PlantServiceTests
         Assert.Equal(savedAiRun.Id, savedAssessment.AiRunId);
         Assert.Equal(result.HealthStatus, savedAssessment.HealthStatus);
         unitOfWork.Verify(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task queAlDiagnosticarConContextBuilderGuardeSnapshotYExpongaMetadataContextual()
+    {
+        var plantId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        var plant = new Plant
+        {
+            Id = plantId,
+            OwnerUserId = userId,
+            LocationId = locationId,
+            Name = "Albahaca"
+        };
+        var originalPhoto = new PlantPhoto
+        {
+            PlantId = plantId,
+            StorageKey = "original.jpg",
+            Kind = "profile",
+            CreatedAt = DateTimeOffset.UtcNow.AddDays(-5)
+        };
+        var contextUsed = new EvaluationContextUsedDto(
+            true,
+            "v1",
+            "follow-up-contextual-v1",
+            30,
+            2,
+            1,
+            1,
+            1,
+            0,
+            false,
+            true,
+            [Guid.NewGuid(), Guid.NewGuid()],
+            [Guid.NewGuid()],
+            [Guid.NewGuid()],
+            [Guid.NewGuid()],
+            []);
+        var builtContext = new PlantEvaluationContextDto(
+            "v1",
+            "follow-up-contextual-v1",
+            DateTimeOffset.UtcNow,
+            plantId,
+            locationId,
+            null,
+            null,
+            "Albahaca",
+            null,
+            null,
+            true,
+            "mature",
+            "outdoor",
+            null,
+            null,
+            originalPhoto.CreatedAt,
+            "created_at",
+            DateTimeOffset.UtcNow,
+            [],
+            [],
+            [],
+            null,
+            null,
+            """{"plant":{"name":"Albahaca"}}""",
+            "hash-sha256",
+            contextUsed);
+        var analyzerResult = new PlantComparisonDiagnosisDto(
+            "recovering",
+            0.88m,
+            "Brotes nuevos.",
+            ["Más hojas."],
+            [],
+            ["Seguir observando."],
+            DateTimeOffset.UtcNow,
+            string.Empty,
+            string.Empty,
+            DateTimeOffset.MinValue,
+            string.Empty,
+            ContextualSummary: "Respondió bien a los cambios recientes.",
+            ContextualRecommendations: ["Mantener exposición actual."],
+            ContextUsed: contextUsed);
+        AiRun? savedAiRun = null;
+
+        var plantRepository = new Mock<IPlantRepository>(MockBehavior.Strict);
+        plantRepository.Setup(r => r.GetByIdAsync(plantId, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
+        var speciesRepository = new Mock<ISpeciesRepository>(MockBehavior.Strict);
+        var photoRepository = new Mock<IPlantPhotoRepository>(MockBehavior.Strict);
+        photoRepository.Setup(r => r.GetComparisonReferencePhotoAsync(plantId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(originalPhoto);
+        photoRepository.Setup(r => r.AddAsync(It.IsAny<PlantPhoto>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var photoStorage = new Mock<IPlantPhotoStorage>(MockBehavior.Strict);
+        photoStorage.Setup(s => s.OpenReadAsync("original.jpg", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MemoryStream([1, 2, 3]));
+        photoStorage.Setup(s => s.SaveAsync(It.IsAny<Stream>(), "image/jpeg", It.IsAny<CancellationToken>()))
+            .ReturnsAsync("current.jpg");
+        var aiRunRepository = new Mock<IAiRunRepository>(MockBehavior.Strict);
+        aiRunRepository.Setup(r => r.AddAsync(It.IsAny<AiRun>(), It.IsAny<CancellationToken>()))
+            .Callback<AiRun, CancellationToken>((run, _) => savedAiRun = run)
+            .Returns(Task.CompletedTask);
+        var assessmentRepository = new Mock<IHealthAssessmentRepository>(MockBehavior.Strict);
+        assessmentRepository.Setup(r => r.AddAsync(It.IsAny<HealthAssessment>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var contextBuilder = new Mock<IPlantEvaluationContextBuilder>(MockBehavior.Strict);
+        contextBuilder.Setup(b => b.BuildAsync(
+                plant,
+                null,
+                originalPhoto,
+                It.IsAny<DateTimeOffset>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(builtContext);
+        var imageAnalyzer = new Mock<IPlantImageAnalyzer>(MockBehavior.Strict);
+        imageAnalyzer.Setup(a => a.ComparePlantPhotosAsync(
+                It.IsAny<Stream>(),
+                "image/jpeg",
+                It.IsAny<Stream>(),
+                "image/jpeg",
+                "Albahaca",
+                string.Empty,
+                builtContext,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(analyzerResult);
+        var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
+        unitOfWork.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var service = new PlantDiagnosisService(
+            plantRepository.Object,
+            speciesRepository.Object,
+            photoRepository.Object,
+            photoStorage.Object,
+            aiRunRepository.Object,
+            assessmentRepository.Object,
+            imageAnalyzer.Object,
+            unitOfWork.Object,
+            contextBuilder.Object);
+
+        using var currentPhoto = new MemoryStream([4, 5, 6]);
+        var diagnosis = await service.DiagnoseByPhotoComparisonAsync(plantId, userId, currentPhoto, "image/jpeg");
+
+        Assert.NotNull(diagnosis);
+        Assert.NotNull(savedAiRun);
+        Assert.Equal(locationId, savedAiRun!.LocationId);
+        Assert.Equal("hash-sha256", savedAiRun.ContextHash);
+        Assert.Equal("follow-up-contextual-v1", savedAiRun.PromptVersion);
+        Assert.Equal("v1", savedAiRun.ContextVersion);
+        Assert.NotNull(savedAiRun.ContextSnapshotJson);
+        Assert.Equal(2, diagnosis!.ContextUsed?.CareEventsCount);
+        Assert.Equal("Respondió bien a los cambios recientes.", diagnosis.ContextualSummary);
     }
 
     [Fact]

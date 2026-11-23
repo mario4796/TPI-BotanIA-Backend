@@ -53,7 +53,7 @@ public class AuthController : ControllerBase
         return Ok(new AuthSessionDto { User = response.User });
     }
 
-    /// <summary>Registra una cuenta de usuario.</summary>
+    /// <summary>Registra una cuenta de usuario y guarda el JWT en una cookie HttpOnly.</summary>
     [HttpPost("register")]
     [ProducesResponseType<AuthSessionDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -63,6 +63,7 @@ public class AuthController : ControllerBase
         try
         {
             var response = await _authService.RegisterAsync(request, cancellationToken);
+            AppendAuthCookie(response.Token, rememberMe: true);
             return Ok(new AuthSessionDto { User = response.User });
         }
         catch (InvalidOperationException ex)
@@ -72,6 +73,48 @@ public class AuthController : ControllerBase
                 return Conflict(new { mensaje = ex.Message });
             }
 
+            return BadRequest(new { mensaje = ex.Message });
+        }
+    }
+
+    /// <summary>Solicita un correo para restablecer la contraseña de la cuenta.</summary>
+    [AllowAnonymous]
+    [EnableRateLimiting("recover-password")]
+    [HttpPost("recover-password")]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> RecoverPassword(
+        [FromBody] RecoverPasswordRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        await _authService.RecoverPasswordAsync(request.Email, cancellationToken);
+        return Accepted(new { mensaje = "Si el correo está registrado, te enviamos un enlace para recuperar tu cuenta." });
+    }
+
+    /// <summary>Restablece la contraseña utilizando un token temporal válido.</summary>
+    [AllowAnonymous]
+    [EnableRateLimiting("reset-password")]
+    [HttpPost("reset-password")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> ResetPassword(
+        [FromBody] ResetPasswordRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var updated = await _authService.ResetPasswordAsync(request, cancellationToken);
+            if (!updated)
+            {
+                return BadRequest(new { mensaje = "El enlace de recuperación es inválido o ya expiró." });
+            }
+
+            return Ok(new { mensaje = "Contraseña actualizada correctamente." });
+        }
+        catch (InvalidOperationException ex)
+        {
             return BadRequest(new { mensaje = ex.Message });
         }
     }

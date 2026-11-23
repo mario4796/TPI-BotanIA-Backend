@@ -1,3 +1,5 @@
+using BotanIA.Application.Email;
+using BotanIA.Application.Email.Interfaces;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Notifications.DTOs;
 using BotanIA.Application.Notifications.Interfaces;
@@ -85,11 +87,13 @@ public sealed class NotificationDispatcherTests
 
         var uow = new Mock<IUnitOfWork>();
         var opts = Options.Create(new TelegramOptions { Enabled = true, BotToken = "tok", FrontendBaseUrl = "http://localhost:4200" });
+        var emailSender = Mock.Of<IEmailSender>();
+        var emailOpts = Options.Create(new EmailOptions { Enabled = false });
 
         // 02:00 UTC = 23:00 ART (horario tranquilo)
         var nightClock = new FixedClock(new DateTimeOffset(2026, 11, 13, 2, 0, 0, TimeSpan.Zero));
         var nightDispatcher = new NotificationDispatcher(
-            users.Object, notifs.Object, prefsRepo.Object, push.Object, telegram.Object, uow.Object, opts, nightClock, NullLogger<NotificationDispatcher>.Instance);
+            users.Object, notifs.Object, prefsRepo.Object, push.Object, telegram.Object, emailSender, uow.Object, opts, emailOpts, nightClock, NullLogger<NotificationDispatcher>.Instance);
 
         await nightDispatcher.DispatchAsync(notification, "water");
 
@@ -100,7 +104,7 @@ public sealed class NotificationDispatcherTests
         // 13:00 UTC = 10:00 ART (fuera de horario tranquilo) -> flush pendiente
         var morningClock = new FixedClock(new DateTimeOffset(2026, 11, 13, 13, 0, 0, TimeSpan.Zero));
         var morningDispatcher = new NotificationDispatcher(
-            users.Object, notifs.Object, prefsRepo.Object, push.Object, telegram.Object, uow.Object, opts, morningClock, NullLogger<NotificationDispatcher>.Instance);
+            users.Object, notifs.Object, prefsRepo.Object, push.Object, telegram.Object, emailSender, uow.Object, opts, emailOpts, morningClock, NullLogger<NotificationDispatcher>.Instance);
 
         var flushed = await morningDispatcher.FlushPendingTelegramAsync();
 

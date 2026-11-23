@@ -51,6 +51,23 @@ CREATE INDEX ix_app_user_telegram_link_code
     ON accounts.app_user (telegram_link_code) 
     WHERE telegram_link_code IS NOT NULL;
 
+CREATE TABLE accounts.password_reset_token (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES accounts.app_user(id) ON DELETE CASCADE,
+    token_hash text NOT NULL,
+    expires_at timestamptz NOT NULL,
+    used_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_password_reset_token_hash_not_blank CHECK (btrim(token_hash) <> ''),
+    CONSTRAINT ck_password_reset_token_expiry CHECK (expires_at > created_at)
+);
+
+CREATE UNIQUE INDEX ux_password_reset_token_hash
+    ON accounts.password_reset_token (token_hash);
+
+CREATE INDEX ix_password_reset_token_user_created
+    ON accounts.password_reset_token (user_id, created_at DESC);
+
 -- ============================================================================
 -- 2. GARDEN (Ubicaciones, especies, plantas, fotos, cuidados y tareas)
 -- ============================================================================
@@ -123,6 +140,21 @@ CREATE INDEX ix_location_area_location
 CREATE UNIQUE INDEX ux_location_area_active_name
     ON garden.location_area(location_id, lower(name))
     WHERE archived_at IS NULL;
+
+CREATE TABLE garden.travel_mode (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES accounts.app_user(id) ON DELETE CASCADE,
+    location_id uuid NOT NULL REFERENCES garden.location(id) ON DELETE CASCADE,
+    token varchar(256) NOT NULL,
+    started_at timestamptz NOT NULL DEFAULT now(),
+    ends_at timestamptz NOT NULL,
+    revoked_at timestamptz,
+    CONSTRAINT uq_travel_mode_token UNIQUE (token)
+);
+
+CREATE INDEX ix_travel_mode_location_id ON garden.travel_mode(location_id);
+CREATE INDEX ix_travel_mode_user_id ON garden.travel_mode(user_id);
+CREATE INDEX ix_travel_mode_active_by_location ON garden.travel_mode(location_id, revoked_at, ends_at);
 
 CREATE TABLE garden.species (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -733,6 +765,7 @@ CREATE INDEX ix_task_plant_status_due
 CREATE TABLE guidance.ai_run (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     plant_id uuid REFERENCES garden.plant(id),
+    location_id uuid REFERENCES garden.location(id),
     purpose text NOT NULL,
     provider text NOT NULL,
     model text NOT NULL,
@@ -740,22 +773,145 @@ CREATE TABLE guidance.ai_run (
     status text NOT NULL DEFAULT 'requested',
     confidence numeric(5,4),
     validated_result jsonb,
+    context_snapshot_json jsonb,
+    context_hash varchar(64),
+    prompt_version varchar(64),
+    context_version varchar(64),
     error_code text,
     requested_at timestamptz NOT NULL DEFAULT now(),
     completed_at timestamptz,
     CONSTRAINT ck_ai_run_purpose CHECK (
-        purpose IN ('species_identification', 'diagnosis', 'follow_up')
+        purpose IN ('species_identification', 'diagnosis', 'follow_up', 'garden_evaluation')
     ),
     CONSTRAINT ck_ai_run_status CHECK (
         status IN ('requested', 'running', 'completed', 'failed', 'invalid_response')
     ),
     CONSTRAINT ck_ai_run_confidence CHECK (
         confidence IS NULL OR confidence BETWEEN 0 AND 1
+    ),
+    CONSTRAINT ck_ai_run_garden_evaluation_scope CHECK (
+        purpose <> 'garden_evaluation' OR (plant_id IS NULL AND location_id IS NOT NULL)
+    ),
+    CONSTRAINT ck_ai_run_context_hash_not_blank CHECK (
+        context_hash IS NULL OR btrim(context_hash) <> ''
     )
 );
 
 CREATE INDEX ix_ai_run_plant_requested
     ON guidance.ai_run(plant_id, requested_at DESC);
+
+CREATE INDEX ix_ai_run_location_purpose_requested
+    ON guidance.ai_run(location_id, purpose, requested_at DESC)
+    WHERE location_id IS NOT NULL;
+
+CREATE TABLE guidance.plant_condition (
+    code varchar(64) PRIMARY KEY,
+    display_name varchar(120) NOT NULL,
+    kind varchar(24) NOT NULL,
+    is_outbreak_eligible boolean NOT NULL DEFAULT false,
+    visual_hint varchar(240) NOT NULL,
+    affected_categories varchar(160) NOT NULL DEFAULT '',
+    environment_scope varchar(64) NOT NULL DEFAULT '',
+    preventive_tips text NOT NULL DEFAULT '',
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_plant_condition_code_not_blank CHECK (btrim(code) <> ''),
+    CONSTRAINT ck_plant_condition_display_name_not_blank CHECK (btrim(display_name) <> ''),
+    CONSTRAINT ck_plant_condition_kind CHECK (kind IN ('fungal', 'pest', 'abiotic'))
+);
+
+INSERT INTO guidance.plant_condition (
+    code,
+    display_name,
+    kind,
+    is_outbreak_eligible,
+    visual_hint,
+    affected_categories,
+    environment_scope,
+    preventive_tips
+)
+VALUES
+    ('powdery_mildew', 'Oídio', 'fungal', true,
+     'polvillo o felpa blanco-grisácea sobre hojas o tallos',
+     'vegetable,aromatic,fruit,flower,indoor', 'outdoor,covered,indoor',
+     E'Regá directo al sustrato sin mojar las hojas, preferentemente por la mañana.\nMejorá la ventilación y dejá espacio entre macetas para bajar la humedad estancada.\nRetirá las hojas muy afectadas con tijera limpia para frenar la propagación.'),
+    ('downy_mildew', 'Mildiu', 'fungal', true,
+     'manchas amarillas arriba y pelusa gris o violácea en el envés de las hojas',
+     'vegetable,aromatic,fruit,flower', 'outdoor,covered',
+     E'Evitá mojar el follaje y suspendé riegos si hubo lluvias recientes.\nAsegurá buena circulación de aire y luz natural en plantas de exterior o balcón.\nRevisá el envés de las hojas inferiores y quitá las que muestren manchas húmedas.'),
+    ('rust', 'Roya', 'fungal', true,
+     'pústulas o puntitos anaranjados, amarillos o color óxido en el envés de las hojas',
+     'vegetable,aromatic,fruit,flower', 'outdoor,covered',
+     E'Evitá el riego por aspersión y mantené seco el follaje durante la noche.\nRetirá hojas caídas o con pústulas anaranjadas y no las uses para compost.\nRevisá tus plantas cercanas cada 2 o 3 días mientras siga el clima húmedo.'),
+    ('botrytis', 'Moho gris (Botrytis)', 'fungal', true,
+     'podredumbre blanda cubierta por moho gris afelpado en flores, frutos o tallos',
+     'vegetable,aromatic,fruit,flower,indoor', 'outdoor,covered,indoor',
+     E'Retirá flores marchitas, frutos dañados y restos húmedos sobre el sustrato.\nVentilá bien el sector y reducí el exceso de humedad ambiental.\nEvitá encharcamientos y riegos tardíos en días frescos y nublados.'),
+    ('leaf_spot', 'Mancha foliar', 'fungal', true,
+     'manchas circulares marrones o negras, a veces con borde amarillo en las hojas',
+     'vegetable,aromatic,fruit,flower,indoor', 'outdoor,covered,indoor',
+     E'Regá solo la base de la planta para evitar salpicaduras entre hojas.\nRetirá hojas muy manchadas y limpiá la tijera después de podar.\nRevisá que el sustrato drene bien y evitá amontonar macetas.'),
+    ('anthracnose', 'Antracnosis', 'fungal', true,
+     'lesiones oscuras hundidas en hojas, tallos jóvenes o frutos',
+     'vegetable,fruit,flower,indoor', 'outdoor,covered',
+     E'Evitá mojar hojas y frutos al regar, sobre todo en jornadas cálidas y húmedas.\nQuitá partes dañadas y restos vegetales de la superficie de la maceta.\nMantené buena ventilación y separá ejemplares con lesiones visibles.'),
+    ('sooty_mold', 'Fumagina (negrilla)', 'fungal', true,
+     'capa negra parecida a hollín sobre hojas o tallos, a menudo pegajosa',
+     'vegetable,aromatic,fruit,flower,indoor', 'outdoor,covered,indoor',
+     E'Revisá brotes y envés de hojas: suele aparecer junto con pulgones, cochinillas o mosca blanca.\nLimpiá suavemente las hojas con un paño húmedo con agua limpia para recuperar luz.\nControlá la presencia de hormigas en tallos y mejorá la aireación.'),
+    ('blight', 'Tizón foliar', 'fungal', true,
+     'manchas oscuras irregulares que avanzan rápido y secan hojas y tallos',
+     'vegetable,fruit', 'outdoor,covered',
+     E'Revisá tomates, papas y hortalizas tras lluvias o noches húmedas.\nRetirá cuanto antes las hojas inferiores con manchas oscuras y evitá mojar el follaje.\nColocá acolchado seco sobre la tierra para evitar salpicaduras al regar.'),
+    ('aphids', 'Pulgones', 'pest', true,
+     'pequeños insectos blandos verdes, negros o amarillos agrupados en brotes tiernos',
+     'vegetable,aromatic,fruit,flower,indoor,succulent', 'outdoor,covered,indoor',
+     E'Revisá brotes nuevos, pimpollos y el envés de las hojas tiernas.\nSi ves pocos ejemplares, retiralos con agua a presión suave o un paño húmedo.\nEvitá excesos de fertilizante rico en nitrógeno y observá si suben hormigas.'),
+    ('mealybugs', 'Cochinilla', 'pest', true,
+     'copitos blancos algodonosos o escuditos marrones pegados en tallos y axilas',
+     'vegetable,aromatic,fruit,flower,indoor,succulent', 'outdoor,covered,indoor',
+     E'Inspeccioná axilas de hojas, tallos, nervaduras y base de suculentas o cactus.\nAislá preventivamente las plantas que muestren copos algodonosos o melaza pegajosa.\nRetirá ejemplares visibles de forma manual con un hisopo o paño húmedo.'),
+    ('spider_mites', 'Arañuela roja', 'pest', true,
+     'punteado amarillento o plateado muy fino en hojas y telarañas tenues en el envés',
+     'vegetable,aromatic,fruit,flower,indoor,succulent', 'outdoor,covered,indoor',
+     E'Revisá el envés de las hojas, especialmente en ambientes secos o días de mucho calor.\nAumentá la humedad ambiental si la especie lo tolera y limpiá el polvo de las hojas.\nEvitá el estrés hídrico prolongado y aislá plantas con telarañas finas.'),
+    ('whiteflies', 'Mosca blanca', 'pest', true,
+     'pequeños insectos blancos en el envés que revolotean al mover la planta',
+     'vegetable,aromatic,fruit,flower,indoor', 'outdoor,covered,indoor',
+     E'Sacudí suavemente las hojas y revisá el envés en busca de insectos blancos o escamas diminutas.\nMejorá la ventilación y revisá plantas recién traídas antes de juntarlas con las demás.\nLimpiá hojas pegajosas con agua para evitar que aparezca fumagina.'),
+    ('thrips', 'Trips', 'pest', true,
+     'manchas plateadas con puntitos negros diminutos y deformación en hojas o flores',
+     'vegetable,aromatic,fruit,flower,indoor', 'outdoor,covered,indoor',
+     E'Inspeccioná flores, brotes tiernos y envés de hojas en busca de manchas plateadas.\nRetirá flores muy dañadas y separá las plantas sospechosas de las sanas.\nMantené limpio el entorno de macetas y evitá el estrés por calor seco.'),
+    ('leaf_miners', 'Minador de hojas', 'pest', true,
+     'túneles o caminitos blanquecinos serpenteantes dibujados dentro de las hojas',
+     'vegetable,aromatic,fruit,flower', 'outdoor,covered',
+     E'Revisá hojas jóvenes de cítricos, tomates, acelga y aromáticas en busca de galerías claras.\nRetirá las hojas más afectadas para cortar el ciclo de la larva dentro del tejido.\nMantené revisiones semanales mientras continúen las temperaturas templadas.'),
+    ('caterpillars_slugs', 'Orugas, babosas o caracoles', 'pest', true,
+     'hojas comidas con agujeros irregulares, bordes mordidos o rastros brillantes',
+     'vegetable,aromatic,fruit,flower', 'outdoor,covered',
+     E'Revisá debajo de las macetas, bordes húmedos y envés de hojas al atardecer o tras la lluvia.\nRetirá manualmente orugas, babosas o caracoles y evitá dejar restos vegetales húmedos.\nRegá por la mañana para que la superficie del sustrato llegue seca a la noche.'),
+    ('overwatering_root_rot', 'Exceso de riego o pudrición radicular', 'abiotic', false,
+     'amarilleo generalizado, tallo blando u oscuro en la base o marchitez con tierra húmeda',
+     '', '',
+     E'Comprobá la humedad del sustrato en profundidad antes de volver a regar.\nVerificá que la maceta drene bien y vaciá el agua acumulada en el plato.'),
+    ('underwatering', 'Déficit de riego o deshidratación', 'abiotic', false,
+     'hojas decaídas, arrugadas o bordes secos con sustrato muy seco',
+     '', '',
+     E'Revisá la humedad del sustrato y rehidratá de forma gradual sin encharcar.\nAjustá la frecuencia de riego según el calor y la exposición de la planta.'),
+    ('sunburn_heat_stress', 'Quemadura solar o estrés por calor', 'abiotic', false,
+     'manchas secas blanquecinas o marrones en zonas expuestas al sol directo intenso',
+     '', '',
+     E'Protegé la planta del sol directo en las horas de mayor radiación.\nEvitá mojar las hojas al sol y revisá si necesita media sombra.'),
+    ('cold_frost_damage', 'Daño por frío o helada', 'abiotic', false,
+     'hojas oscurecidas, traslúcidas o quemadas tras noches frías',
+     '', '',
+     E'Resguardá las plantas sensibles durante madrugadas frías o con alerta de helada.\nEvitá podar de inmediato tejido afectado hasta confirmar qué brotes se recuperan.'),
+    ('nutrient_deficiency', 'Carencia nutricional (clorosis)', 'abiotic', false,
+     'hojas amarillentas con nervaduras verdes o crecimiento débil sin signos de plaga',
+     '', '',
+     E'Revisá cuándo renovaste el sustrato o abonaste por última vez.\nDescartá primero problemas de riego o drenaje antes de incorporar abono.')
+ON CONFLICT (code) DO NOTHING;
 
 CREATE TABLE guidance.health_assessment (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -766,6 +922,7 @@ CREATE TABLE guidance.health_assessment (
     summary text NOT NULL,
     source text NOT NULL,
     condition_label varchar(80),
+    condition_code varchar(64) REFERENCES guidance.plant_condition(code) ON DELETE RESTRICT,
     trigger_code varchar(32),
     soil_moisture numeric(5,2),
     light_percent numeric(5,2),
@@ -796,6 +953,56 @@ CREATE UNIQUE INDEX ux_health_assessment_registration
     ON guidance.health_assessment(plant_id)
     WHERE trigger_code = 'registration';
 
+CREATE INDEX ix_health_assessment_condition_time
+    ON guidance.health_assessment(condition_code, assessed_at DESC)
+    WHERE condition_code IS NOT NULL;
+
+CREATE TABLE guidance.infection_outbreak (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    locality_georef_id varchar(64) NOT NULL,
+    province_georef_id varchar(64) NOT NULL,
+    locality_name varchar(160) NOT NULL,
+    province_name varchar(120) NOT NULL,
+    condition_code varchar(64) NOT NULL
+        REFERENCES guidance.plant_condition(code) ON DELETE RESTRICT,
+    affected_users_count integer NOT NULL,
+    cases_count integer NOT NULL,
+    primary_species_name varchar(160),
+    weather_context varchar(240),
+    status varchar(24) NOT NULL DEFAULT 'active',
+    window_start timestamptz NOT NULL,
+    detected_at timestamptz NOT NULL DEFAULT now(),
+    last_case_at timestamptz NOT NULL DEFAULT now(),
+    expires_at timestamptz NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_infection_outbreak_locality_not_blank CHECK (
+        btrim(locality_georef_id) <> '' AND btrim(locality_name) <> ''
+    ),
+    CONSTRAINT ck_infection_outbreak_province_not_blank CHECK (
+        btrim(province_georef_id) <> '' AND btrim(province_name) <> ''
+    ),
+    CONSTRAINT ck_infection_outbreak_counts CHECK (
+        affected_users_count >= 1 AND cases_count >= affected_users_count
+    ),
+    CONSTRAINT ck_infection_outbreak_status CHECK (
+        status IN ('active', 'expired')
+    ),
+    CONSTRAINT ck_infection_outbreak_dates CHECK (
+        expires_at > window_start
+    )
+);
+
+CREATE UNIQUE INDEX ux_infection_outbreak_active_locality_condition
+    ON guidance.infection_outbreak(locality_georef_id, condition_code)
+    WHERE status = 'active';
+
+CREATE INDEX ix_infection_outbreak_status_expires
+    ON guidance.infection_outbreak(status, expires_at);
+
+CREATE INDEX ix_infection_outbreak_locality_status_time
+    ON guidance.infection_outbreak(locality_georef_id, status, last_case_at DESC);
+
 CREATE TABLE guidance.recommendation (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     plant_id uuid NOT NULL REFERENCES garden.plant(id),
@@ -821,6 +1028,51 @@ CREATE TABLE guidance.recommendation (
 
 CREATE INDEX ix_recommendation_plant_status_time
     ON guidance.recommendation(plant_id, status, created_at DESC);
+
+CREATE TABLE guidance.evaluation_feedback (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    evaluation_id uuid NOT NULL REFERENCES guidance.ai_run(id) ON DELETE CASCADE,
+    author_user_id uuid NOT NULL REFERENCES accounts.app_user(id) ON DELETE RESTRICT,
+    location_id uuid NOT NULL REFERENCES garden.location(id) ON DELETE RESTRICT,
+    plant_id uuid REFERENCES garden.plant(id) ON DELETE CASCADE,
+    usefulness varchar(32),
+    action_taken varchar(32),
+    observation varchar(500),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_evaluation_feedback_usefulness CHECK (
+        usefulness IS NULL OR usefulness IN ('useful', 'partial', 'not_useful', 'unsure')
+    ),
+    CONSTRAINT ck_evaluation_feedback_action_taken CHECK (
+        action_taken IS NULL OR action_taken IN ('all', 'some', 'none', 'not_yet')
+    ),
+    CONSTRAINT ck_evaluation_feedback_observation_not_blank CHECK (
+        observation IS NULL OR btrim(observation) <> ''
+    ),
+    CONSTRAINT ck_evaluation_feedback_has_content CHECK (
+        usefulness IS NOT NULL
+        OR action_taken IS NOT NULL
+        OR (observation IS NOT NULL AND btrim(observation) <> '')
+    )
+);
+
+CREATE UNIQUE INDEX ux_evaluation_feedback_plant
+    ON guidance.evaluation_feedback(evaluation_id, author_user_id, plant_id)
+    WHERE plant_id IS NOT NULL;
+
+CREATE UNIQUE INDEX ux_evaluation_feedback_garden
+    ON guidance.evaluation_feedback(evaluation_id, author_user_id)
+    WHERE plant_id IS NULL;
+
+CREATE INDEX ix_evaluation_feedback_plant_updated
+    ON guidance.evaluation_feedback(plant_id, updated_at DESC)
+    WHERE plant_id IS NOT NULL;
+
+CREATE INDEX ix_evaluation_feedback_location_updated
+    ON guidance.evaluation_feedback(location_id, updated_at DESC);
+
+CREATE INDEX ix_evaluation_feedback_evaluation
+    ON guidance.evaluation_feedback(evaluation_id);
 
 -- Se crea después de guidance.health_assessment por su FK hacia hitos clínicos.
 CREATE TABLE garden.plant_observation (
@@ -922,6 +1174,10 @@ CREATE TABLE inbox.notifications (
     telegram_sent_at timestamptz,
     telegram_attempts integer NOT NULL DEFAULT 0,
     telegram_last_error text,
+    sent_via_email boolean NOT NULL DEFAULT false,
+    email_sent_at timestamptz,
+    email_attempts integer NOT NULL DEFAULT 0,
+    email_last_error text,
     read_at timestamptz,
     resolved_at timestamptz,
     expected_at timestamptz,
@@ -936,7 +1192,7 @@ CREATE TABLE inbox.notifications (
         OR (kind = 'general' AND target_id IS NULL)
     ),
     CONSTRAINT ck_notification_source_type CHECK (
-        source_type IN ('task', 'sensor', 'diagnosis', 'weather', 'system')
+        source_type IN ('task', 'sensor', 'diagnosis', 'weather', 'system', 'outbreak')
     ),
     CONSTRAINT ck_notification_priority CHECK (
         priority IN ('normal', 'urgent')
@@ -944,7 +1200,8 @@ CREATE TABLE inbox.notifications (
     CONSTRAINT ck_notification_action_label CHECK (
         action_label IS NULL OR btrim(action_label) <> ''
     ),
-    CONSTRAINT ck_notification_telegram_attempts CHECK (telegram_attempts >= 0)
+    CONSTRAINT ck_notification_telegram_attempts CHECK (telegram_attempts >= 0),
+    CONSTRAINT ck_notification_email_attempts CHECK (email_attempts >= 0)
 );
 
 CREATE INDEX ix_notification_user_created
@@ -959,6 +1216,17 @@ CREATE INDEX ix_notification_telegram_pending
     WHERE resolved_at IS NULL
       AND sent_via_telegram = false
       AND telegram_attempts < 3;
+
+CREATE INDEX ix_notification_email_pending
+    ON inbox.notifications (user_id, created_at DESC)
+    WHERE resolved_at IS NULL
+      AND sent_via_email = false
+      AND email_attempts < 3;
+
+CREATE INDEX ix_notification_user_email_sent
+    ON inbox.notifications (user_id, email_sent_at DESC)
+    WHERE sent_via_email = true
+      AND email_sent_at IS NOT NULL;
 
 CREATE UNIQUE INDEX ux_notification_user_source
     ON inbox.notifications (user_id, source_type, source_id)
@@ -998,7 +1266,7 @@ COMMENT ON TABLE iot.device_command IS
 COMMENT ON TABLE iot.device_command_event IS
     'Historial auditable de transiciones y confirmaciones del dispositivo.';
 COMMENT ON TABLE inbox.notifications IS
-    'Bandeja de entrada unificada de notificaciones (Web Push, Telegram y centro de alertas in-app).';
+    'Bandeja de entrada unificada de notificaciones (Web Push, Telegram, Email y centro de alertas in-app).';
 COMMENT ON TABLE inbox.push_subscription IS
     'Suscripciones Web Push (VAPID) por dispositivo/navegador.';
 COMMENT ON TABLE inbox.notification_preferences IS
@@ -1007,5 +1275,17 @@ COMMENT ON TABLE inbox.notification_category_preference IS
     'Matriz de canales habilitados por categoría de alerta para cada usuario.';
 COMMENT ON TABLE garden.plant_observation IS
     'Observaciones escritas por el usuario sobre hitos del historial clínico de una planta.';
+COMMENT ON TABLE guidance.evaluation_feedback IS
+    'Feedback estructurado del propietario sobre evaluaciones previas (por planta o jardín completo) reutilizado como contexto en consultas siguientes.';
+COMMENT ON COLUMN guidance.ai_run.context_snapshot_json IS
+    'Resumen mínimo del contexto enviado al modelo para trazabilidad (sin imágenes base64 ni tokens).';
+COMMENT ON COLUMN guidance.ai_run.context_hash IS
+    'Hash SHA-256 del contexto canónico y versiones de prompt/contexto para cacheo determinista de evaluaciones.';
+COMMENT ON TABLE guidance.plant_condition IS
+    'Catálogo normalizado de las 20 afecciones visuales más comunes (15 contagiosas/plagas y 5 abióticas no contagiosas).';
+COMMENT ON COLUMN guidance.health_assessment.condition_code IS
+    'Código normalizado opcional de la posible afección visual detectada (FK a guidance.plant_condition). NULL si no se detecta o no es concluyente.';
+COMMENT ON TABLE guidance.infection_outbreak IS
+    'Resumen agregado y anónimo de focos comunitarios por localidad y afección. Nunca almacena IDs de usuarios, plantas ni direcciones.';
 
 COMMIT;

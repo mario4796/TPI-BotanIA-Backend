@@ -10,4 +10,9 @@ public interface IPlantIdentificationWorkflowService
         string? suggestedName,
         bool detailed,
         CancellationToken cancellationToken = default);
+
+    Task<PlantIdentificationResult> CompleteManualSheetAsync(
+        string commonName,
+        string? scientificName,
+        CancellationToken cancellationToken = default);
 }

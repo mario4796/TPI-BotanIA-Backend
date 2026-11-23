@@ -24,13 +24,17 @@ public sealed class QuietHoursAndPreferencesTests
         var nightArtUtc = new DateTimeOffset(2026, 11, 13, 2, 30, 0, TimeSpan.Zero);
         Assert.True(QuietHoursEvaluator.ShouldDeferTelegram(prefs, "America/Argentina/Buenos_Aires", "normal", nightArtUtc));
         Assert.False(QuietHoursEvaluator.ShouldDeferTelegram(prefs, "America/Argentina/Buenos_Aires", "urgent", nightArtUtc));
+        Assert.True(QuietHoursEvaluator.ShouldDefer(prefs, "America/Argentina/Buenos_Aires", "normal", nightArtUtc));
+        Assert.False(QuietHoursEvaluator.ShouldDefer(prefs, "America/Argentina/Buenos_Aires", "urgent", nightArtUtc));
 
         // 15:00 UTC -> 12:00 ART (fuera del horario tranquilo)
         var noonArtUtc = new DateTimeOffset(2026, 11, 13, 15, 0, 0, TimeSpan.Zero);
         Assert.False(QuietHoursEvaluator.ShouldDeferTelegram(prefs, "America/Argentina/Buenos_Aires", "normal", noonArtUtc));
+        Assert.False(QuietHoursEvaluator.ShouldDefer(prefs, "America/Argentina/Buenos_Aires", "normal", noonArtUtc));
 
         prefs.UrgentOverride = false;
         Assert.True(QuietHoursEvaluator.ShouldDeferTelegram(prefs, "America/Argentina/Buenos_Aires", "urgent", nightArtUtc));
+        Assert.True(QuietHoursEvaluator.ShouldDefer(prefs, "America/Argentina/Buenos_Aires", "urgent", nightArtUtc));
     }
 
     [Fact]
@@ -39,6 +43,7 @@ public sealed class QuietHoursAndPreferencesTests
         Assert.Equal(NotificationCategories.Weather, NotificationCategoryMapper.Map(WithSource("weather", "cloud", "Lluvia")));
         Assert.Equal(NotificationCategories.Sensors, NotificationCategoryMapper.Map(WithSource("sensor", "sensors", "Humedad")));
         Assert.Equal(NotificationCategories.PlantRisks, NotificationCategoryMapper.Map(WithSource("diagnosis", "warning", "Riesgo")));
+        Assert.Equal(NotificationCategories.PlantRisks, NotificationCategoryMapper.Map(WithSource("outbreak", "warning", "Posible foco de Oídio")));
         Assert.Equal(NotificationCategories.Watering, NotificationCategoryMapper.Map(WithSource("task", "water_drop", "Riego"), "water"));
         Assert.Equal(NotificationCategories.Maintenance, NotificationCategoryMapper.Map(WithSource("task", "content_cut", "Poda"), "prune"));
     }

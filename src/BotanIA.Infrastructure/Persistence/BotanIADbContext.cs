@@ -11,6 +11,7 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     }
 
     public DbSet<AppUser> Users => Set<AppUser>();
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<Location> Locations => Set<Location>();
     public DbSet<LocationArea> LocationAreas => Set<LocationArea>();
     public DbSet<Species> Species => Set<Species>();
@@ -27,6 +28,9 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     public DbSet<DeviceCommandEvent> DeviceCommandEvents => Set<DeviceCommandEvent>();
     public DbSet<SensorReading> SensorReadings => Set<SensorReading>();
     public DbSet<AiRun> AiRuns => Set<AiRun>();
+    public DbSet<EvaluationFeedback> EvaluationFeedbacks => Set<EvaluationFeedback>();
+    public DbSet<PlantCondition> PlantConditions => Set<PlantCondition>();
+    public DbSet<InfectionOutbreak> InfectionOutbreaks => Set<InfectionOutbreak>();
     public DbSet<HealthAssessment> HealthAssessments => Set<HealthAssessment>();
     public DbSet<PlantObservation> PlantObservations => Set<PlantObservation>();
     public DbSet<Recommendation> Recommendations => Set<Recommendation>();
@@ -39,6 +43,7 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     public DbSet<NurseryReview> NurseryReviews => Set<NurseryReview>();
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
     public DbSet<ApiUsageDaily> ApiUsageDailies { get; set; } = null!;
+    public DbSet<TravelMode> TravelModes => Set<TravelMode>();
 
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
@@ -52,6 +57,7 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
         if (Database.ProviderName == "Microsoft.EntityFrameworkCore.InMemory")
         {
             modelBuilder.Entity<AiRun>().Ignore(x => x.ValidatedResult);
+            modelBuilder.Entity<AiRun>().Ignore(x => x.ContextSnapshotJson);
             modelBuilder.Entity<DeviceCommand>().Ignore(x => x.Parameters);
             modelBuilder.Entity<DeviceCommandEvent>().Ignore(x => x.Details);
             modelBuilder.Entity<Recommendation>().Ignore(x => x.Evidence);

@@ -55,6 +55,49 @@ public sealed class NotificationRepository : INotificationRepository
         ).Take(100).ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Notification>> ListPendingEmailAsync(
+        int maxAttempts,
+        CancellationToken cancellationToken = default)
+    {
+        return await (
+            from n in _db.Notifications
+            join u in _db.Users on n.UserId equals u.Id
+            where n.ResolvedAt == null
+                  && !n.SentViaEmail
+                  && n.EmailAttempts < maxAttempts
+                  && u.Email != null
+                  && u.Email.Trim() != string.Empty
+                  && u.DisabledAt == null
+            orderby n.Priority == "urgent" descending, n.CreatedAt ascending
+            select n
+        ).Take(100).ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, int>> GetRecentEmailCountsByUserIdsAsync(
+        IReadOnlyCollection<Guid> userIds,
+        DateTimeOffset sinceUtc,
+        CancellationToken cancellationToken = default)
+    {
+        if (userIds.Count == 0)
+        {
+            return new Dictionary<Guid, int>();
+        }
+
+        var rows = await _db.Notifications
+            .Where(n => userIds.Contains(n.UserId)
+                        && n.SentViaEmail
+                        && n.EmailSentAt != null
+                        && n.EmailSentAt >= sinceUtc)
+            .Select(n => new { n.UserId, n.EmailSentAt })
+            .ToListAsync(cancellationToken);
+
+        return rows
+            .GroupBy(x => x.UserId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(x => x.EmailSentAt).Distinct().Count());
+    }
+
     public async Task<IReadOnlyDictionary<Guid, PlantNotificationContext>> GetPlantContextByIdsAsync(
        IReadOnlyCollection<Guid> plantIds,
         CancellationToken cancellationToken = default)

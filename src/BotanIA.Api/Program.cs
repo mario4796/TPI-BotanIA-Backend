@@ -7,6 +7,10 @@ using BotanIA.Application.ApiUsage;
 using BotanIA.Application.Auth;
 using BotanIA.Application.Climate;
 using BotanIA.Application.Devices;
+using BotanIA.Application.Email;
+using BotanIA.Application.Guidance;
+using BotanIA.Application.Guidance.Interfaces;
+using BotanIA.Application.Guidance.Services;
 using BotanIA.Application.Locations;
 using BotanIA.Application.Notifications;
 using BotanIA.Application.Notifications.Interfaces;
@@ -14,6 +18,8 @@ using BotanIA.Application.Nurseries;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Plants.Services;
 using BotanIA.Application.Telegram;
+using BotanIA.Application.TravelMode;
+using BotanIA.Application.TravelMode.Interfaces;
 using BotanIA.Application.Users;
 using BotanIA.Infrastructure;
 using BotanIA.Infrastructure.Climate;
@@ -73,6 +79,15 @@ try
         options.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(
             context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+        options.AddPolicy("email-test", context => RateLimitPartition.GetFixedWindowLimiter(
+            context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 3, Window = TimeSpan.FromMinutes(5), QueueLimit = 0 }));
+        options.AddPolicy("recover-password", context => RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 3, Window = TimeSpan.FromMinutes(5), QueueLimit = 0 }));
+        options.AddPolicy("reset-password", context => RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(5), QueueLimit = 0 }));
     });
     builder.Services.AddEndpointsApiExplorer();
     builder.Services.AddSwaggerGen(options =>
@@ -108,6 +123,7 @@ try
     builder.Services.AddScoped<IPlantLifecycleService, PlantLifecycleService>();
     builder.Services.AddScoped<ISeedlingLifecycleService, SeedlingLifecycleService>();
     builder.Services.AddScoped<IPlantCareTaskService, PlantCareTaskService>();
+    builder.Services.AddScoped<IPlantEvaluationContextBuilder, PlantEvaluationContextBuilder>();
     builder.Services.AddScoped<IPlantDiagnosisService, PlantDiagnosisService>();
     builder.Services.AddScoped<IPlantPhotoService, PlantPhotoService>();
     builder.Services.AddScoped<IPlantIdentificationWorkflowService, PlantIdentificationWorkflowService>();
@@ -115,11 +131,32 @@ try
     builder.Services.AddScoped<ILocationService, LocationService>();
     builder.Services.AddScoped<IPlantCompatibilityService, PlantCompatibilityService>();
     builder.Services.AddScoped<INurseriesService, NurseriesService>();
+    builder.Services.AddScoped<ITravelModeService, TravelModeService>();
     builder.Services.AddScoped<IApiUsageTracker, ApiUsageTracker>();
     builder.Services.AddScoped<IPlantTimelineService, PlantTimelineService>();
+    builder.Services.AddScoped<IEvaluationFeedbackService, EvaluationFeedbackService>();
+    builder.Services.AddScoped<IOutbreakEvaluationService, OutbreakEvaluationService>();
+    builder.Services.AddScoped<IOutbreakQueryService, OutbreakQueryService>();
 
+    builder.Services.Configure<OutbreakOptions>(builder.Configuration.GetSection(OutbreakOptions.SectionName));
     builder.Services.Configure<VapidOptions>(builder.Configuration.GetSection(VapidOptions.SectionName));
     builder.Services.Configure<TelegramOptions>(builder.Configuration.GetSection(TelegramOptions.SectionName));
+    builder.Services.AddOptions<EmailOptions>()
+        .Bind(builder.Configuration.GetSection(EmailOptions.SectionName))
+        .Validate(o => o.TimeoutSeconds is >= 1 and <= 60, "Email:TimeoutSeconds debe estar entre 1 y 60.")
+        .Validate(o => o.MaxAutomaticEmailsPerWindow is >= 1 and <= 50, "Email:MaxAutomaticEmailsPerWindow debe estar entre 1 y 50.")
+        .Validate(o => o.AntiSpamWindowMinutes is >= 1 and <= 1440, "Email:AntiSpamWindowMinutes debe estar entre 1 y 1440.")
+        .Validate(o => !o.Enabled
+            || (Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out var apiUri)
+                && string.Equals(apiUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(o.ApiKey)
+                && !string.IsNullOrWhiteSpace(o.FromAddress)
+                && (!o.RequireHttpsLinks
+                    || (Uri.TryCreate(o.FrontendBaseUrl, UriKind.Absolute, out var feUri)
+                        && string.Equals(feUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                        && !feUri.IsLoopback))),
+            "Configuración Email inválida: cuando Email:Enabled es true requiere BaseUrl HTTPS, ApiKey, FromAddress y FrontendBaseUrl HTTPS público si RequireHttpsLinks está activo.")
+        .ValidateOnStart();
     builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
     builder.Services.Configure<PlantNetOptions>(builder.Configuration.GetSection(PlantNetOptions.SectionName));
     builder.Services.Configure<ApiLimitsOptions>(builder.Configuration.GetSection(ApiLimitsOptions.SectionName));
@@ -184,6 +221,7 @@ try
             policy.WithOrigins(builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [])
                 .AllowAnyHeader()
                 .AllowAnyMethod()
+                .WithExposedHeaders("Content-Disposition")
                 .AllowCredentials());
     });
 

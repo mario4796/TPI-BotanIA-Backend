@@ -11,6 +11,13 @@ public static class QuietHoursEvaluator
         NotificationPreferences? preferences,
         string? userTimeZoneId,
         string priority,
+        DateTimeOffset utcNow) =>
+        ShouldDefer(preferences, userTimeZoneId, priority, utcNow);
+
+    public static bool ShouldDefer(
+        NotificationPreferences? preferences,
+        string? userTimeZoneId,
+        string priority,
         DateTimeOffset utcNow)
     {
         if (preferences is null || !preferences.QuietHoursEnabled)

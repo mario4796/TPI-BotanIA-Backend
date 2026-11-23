@@ -24,6 +24,7 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.12" />
     <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.12" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+    <PackageReference Include="QuestPDF" Version="2026.9.2" />
     <PackageReference Include="SkiaSharp" Version="4.153.1" />
     <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="4.153.1" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
@@ -46,5 +47,8 @@
     <Using Include="BotanIA.Infrastructure.Repositories.Users" />
     <Using Include="BotanIA.Infrastructure.Repositories.Locations" />
     <Using Include="BotanIA.Infrastructure.Repositories.SensorReadings" />
+  </ItemGroup>
+  <ItemGroup>
+    <Folder Include="Repositories\TravelMode\" />
   </ItemGroup>
 </Project>

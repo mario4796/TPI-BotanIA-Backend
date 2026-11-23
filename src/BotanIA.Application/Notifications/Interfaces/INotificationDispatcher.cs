@@ -2,7 +2,7 @@ using BotanIA.Domain.Entities;
 
 namespace BotanIA.Application.Notifications.Interfaces;
 
-/// <summary>Despacha notificaciones a canales externos (Web Push y Telegram) respetando preferencias y horario tranquilo.</summary>
+/// <summary>Despacha notificaciones a canales externos (Web Push, Telegram y Email) respetando preferencias y horario tranquilo.</summary>
 public interface INotificationDispatcher
 {
     Task DispatchAsync(
@@ -15,6 +15,8 @@ public interface INotificationDispatcher
         CancellationToken cancellationToken = default);
 
     Task<int> FlushPendingTelegramAsync(CancellationToken cancellationToken = default);
+
+    Task<int> FlushPendingEmailAsync(CancellationToken cancellationToken = default);
 }
 
 public sealed record NotificationDispatchItem(Notification Notification, string? TaskActionType = null);

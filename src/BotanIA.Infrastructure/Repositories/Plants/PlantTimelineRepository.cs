@@ -125,6 +125,29 @@ public sealed class PlantTimelineRepository(BotanIADbContext db) : IPlantTimelin
                     author.DisplayName)
             ).ToListAsync(cancellationToken);
 
+        var feedbacks = runIds.Length == 0
+            ? []
+            : await db.EvaluationFeedbacks
+                .AsNoTracking()
+                .Where(feedback => runIds.Contains(feedback.EvaluationId)
+                    && feedback.AuthorUserId == plant.OwnerUserId
+                    && feedback.PlantId == plant.Id)
+                .ToListAsync(cancellationToken);
+
+        var careEvents = await db.CareEvents
+            .AsNoTracking()
+            .Where(care => care.PlantId == plant.Id)
+            .OrderByDescending(care => care.OccurredAt)
+            .ThenByDescending(care => care.Id)
+            .ToListAsync(cancellationToken);
+
+        var completedTasks = await db.PlantTasks
+            .AsNoTracking()
+            .Where(task => task.PlantId == plant.Id && task.Status == "completed")
+            .OrderByDescending(task => task.CompletedAt ?? task.UpdatedAt)
+            .ThenByDescending(task => task.Id)
+            .ToListAsync(cancellationToken);
+
         return new PlantTimelineSourceData(
             species?.ScientificName,
             species?.CommonName,
@@ -134,7 +157,10 @@ public sealed class PlantTimelineRepository(BotanIADbContext db) : IPlantTimelin
             assessments,
             recommendations,
             runs,
-            observations);
+            observations,
+            feedbacks,
+            careEvents,
+            completedTasks);
     }
 
     public async Task<bool> AssessmentExistsForOwnedPlantAsync(

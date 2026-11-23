@@ -2,7 +2,10 @@ using BotanIA.Application.ApiUsage.Interfaces;
 using BotanIA.Application.Auth;
 using BotanIA.Application.Climate;
 using BotanIA.Application.Devices;
+using BotanIA.Application.Email;
+using BotanIA.Application.Email.Interfaces;
 using BotanIA.Application.Guidance;
+using BotanIA.Application.Guidance.Interfaces;
 using BotanIA.Application.Interests;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
@@ -16,15 +19,20 @@ using BotanIA.Application.Store;
 using BotanIA.Application.Store.Interfaces;
 using BotanIA.Application.Telegram;
 using BotanIA.Application.Telegram.Interfaces;
+using BotanIA.Application.TravelMode.Interfaces;
 using BotanIA.Application.Users;
 using BotanIA.Infrastructure.Authentication;
 using BotanIA.Infrastructure.Climate;
 using BotanIA.Infrastructure.Devices;
+using BotanIA.Infrastructure.Email;
 using BotanIA.Infrastructure.Geography;
 using BotanIA.Infrastructure.Notifications;
 using BotanIA.Infrastructure.Persistence;
 using BotanIA.Infrastructure.Repositories;
+using BotanIA.Infrastructure.Repositories.Auth;
+using BotanIA.Infrastructure.Repositories.Guidance;
 using BotanIA.Infrastructure.PlantAnalysis;
+using BotanIA.Infrastructure.Plants;
 using BotanIA.Infrastructure.Repositories.Store;
 using BotanIA.Infrastructure.Repositories.ApiUsage;
 using BotanIA.Infrastructure.Repositories.Interests;
@@ -65,6 +73,7 @@ public static class DependencyInjection
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<BotanIADbContext>());
         services.AddScoped<IAppUserRepository, AppUserRepository>();
+        services.AddScoped<IPasswordResetTokenRepository, PasswordResetTokenRepository>();
         services.AddScoped<ILocationRepository, LocationRepository>();
         services.AddScoped<ILocationAreaRepository, LocationAreaRepository>();
         services.AddScoped<ILocationAreaService, LocationAreaService>();
@@ -72,6 +81,8 @@ public static class DependencyInjection
         services.AddScoped<IPlantRepository, PlantRepository>();
         services.AddScoped<IPlantReadRepository, PlantReadRepository>();
         services.AddScoped<IPlantTimelineRepository, PlantTimelineRepository>();
+        services.AddSingleton<IPlantTimelinePdfExporter, QuestPdfPlantTimelineExporter>();
+        services.AddScoped<IPlantEvaluationContextRepository, PlantEvaluationContextRepository>();
         services.AddScoped<IInterestRepository, InterestRepository>();
         services.AddScoped<IInterestService, InterestService>();
         services.AddScoped<IPlantPhotoRepository, PlantPhotoRepository>();
@@ -92,15 +103,22 @@ public static class DependencyInjection
         services.AddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();
         services.AddScoped<IPushNotificationService, WebPushNotificationService>();
         services.AddScoped<INotificationDispatcher, NotificationDispatcher>();
+        services.AddScoped<IEmailNotificationService, EmailNotificationService>();
         services.AddScoped<ITelegramService, TelegramService>();
         services.AddHttpClient<ITelegramBotClient, TelegramBotClient>(client =>
         {
             client.Timeout = TimeSpan.FromSeconds(35);
         });
+        services.AddHttpClient<IEmailSender, ResendEmailSender>((serviceProvider, client) =>
+        {
+            var emailOptions = serviceProvider.GetRequiredService<IOptions<EmailOptions>>().Value;
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(emailOptions.TimeoutSeconds, 1, 60));
+        });
         services.AddScoped<INurseryRepository, NurseryRepository>();
         services.AddHostedService<NotificationWorker>();
         services.AddHostedService<TelegramPollingWorker>();
         services.AddScoped<IApiUsageRepository, ApiUsageRepository>();
+        services.AddScoped<ITravelModeRepository, TravelModeRepository>();
         services.AddScoped<IMercadoPagoGateway, MercadoPagoGateway>();
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<IProductService, ProductService>();
@@ -140,7 +158,9 @@ public static class DependencyInjection
         services.AddScoped<ISpeciesResolver, DatabaseSpeciesResolver>();
 
         services.AddScoped<IAiRunRepository, AiRunRepository>();
+        services.AddScoped<IEvaluationFeedbackRepository, EvaluationFeedbackRepository>();
         services.AddScoped<IHealthAssessmentRepository, HealthAssessmentRepository>();
+        services.AddScoped<IOutbreakRepository, OutbreakRepository>();
         services.AddScoped<IRecommendationRepository, RecommendationRepository>();
 
         services.AddSingleton(openWeatherOptions);

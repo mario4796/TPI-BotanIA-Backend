@@ -4,6 +4,8 @@ using System.Security.Claims;
 using System.Text;
 using BotanIA.Application.Auth.Interfaces;
 using BotanIA.Application.Climate.Interfaces;
+using BotanIA.Application.Email.Interfaces;
+using BotanIA.Application.Guidance.Interfaces;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
 using BotanIA.Application.Notifications.Interfaces;
@@ -50,16 +52,21 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
     public Mock<ILocationAreaService> Areas { get; } = new(MockBehavior.Strict);
     public Mock<ILocationRepository> LocationRepository { get; } = new(MockBehavior.Strict);
     public Mock<IPlantCatalogQueryService> PlantCatalog { get; } = new(MockBehavior.Strict);
+    public Mock<IPlantTimelineService> PlantTimeline { get; } = new(MockBehavior.Strict);
     public Mock<IPlantLifecycleService> PlantLifecycle { get; } = new(MockBehavior.Strict);
     public Mock<ISeedlingLifecycleService> Seedlings { get; } = new(MockBehavior.Strict);
     public Mock<IPlantCareTaskService> PlantCare { get; } = new(MockBehavior.Strict);
     public Mock<IPlantDiagnosisService> PlantDiagnosis { get; } = new(MockBehavior.Strict);
+    public Mock<IEvaluationFeedbackService> EvaluationFeedback { get; } = new(MockBehavior.Strict);
+    public Mock<IOutbreakQueryService> OutbreakQuery { get; } = new(MockBehavior.Strict);
     public Mock<IPlantPhotoService> PlantPhotos { get; } = new(MockBehavior.Strict);
     public Mock<IPlantCompatibilityService> Compatibility { get; } = new(MockBehavior.Strict);
     public Mock<IPlantImageNormalizer> ImageNormalizer { get; } = new(MockBehavior.Strict);
     public Mock<IPlantPhotoStorage> PhotoStorage { get; } = new(MockBehavior.Strict);
     public Mock<INotificationService> Notifications { get; } = new(MockBehavior.Strict);
     public Mock<INotificationPreferencesService> NotificationPreferences { get; } = new(MockBehavior.Strict);
+    public Mock<IEmailSender> EmailSender { get; } = new(MockBehavior.Strict);
+    public Mock<IEmailNotificationService> EmailNotifications { get; } = new(MockBehavior.Strict);
     public Mock<ITelegramService> Telegram { get; } = new(MockBehavior.Strict);
     public Mock<IPushSubscriptionRepository> PushSubscriptions { get; } = new(MockBehavior.Strict);
     public Mock<IPushNotificationService> PushNotifications { get; } = new(MockBehavior.Strict);
@@ -126,16 +133,21 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
             Replace(services, Areas);
             Replace(services, LocationRepository);
             Replace(services, PlantCatalog);
+            Replace(services, PlantTimeline);
             Replace(services, PlantLifecycle);
             Replace(services, Seedlings);
             Replace(services, PlantCare);
             Replace(services, PlantDiagnosis);
+            Replace(services, EvaluationFeedback);
+            Replace(services, OutbreakQuery);
             Replace(services, PlantPhotos);
             Replace(services, Compatibility);
             Replace(services, ImageNormalizer);
             Replace(services, PhotoStorage);
             Replace(services, Notifications);
             Replace(services, NotificationPreferences);
+            Replace(services, EmailSender);
+            Replace(services, EmailNotifications);
             Replace(services, Telegram);
             Replace(services, PushSubscriptions);
             Replace(services, PushNotifications);
@@ -161,7 +173,9 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
         ["Telegram:BotToken"] = "12345:token-de-prueba",
         ["Telegram:BotUsername"] = "Botania_alertas_bot",
         ["Telegram:WebhookSecret"] = "webhook-secret-de-prueba",
-        ["Telegram:UsePolling"] = "false"
+        ["Telegram:UsePolling"] = "false",
+        ["Email:Enabled"] = "false",
+        ["Email:RequireHttpsLinks"] = "false"
     };
 
     private static void Replace<T>(IServiceCollection services, Mock<T> mock) where T : class

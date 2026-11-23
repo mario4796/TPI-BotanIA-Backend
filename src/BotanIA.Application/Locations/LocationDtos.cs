@@ -27,3 +27,9 @@ public sealed record CreateLocationRequest(
     string ProvinceId,
     string LocalityId,
     bool IsDefault = false);
+
+public sealed record UpdateLocationRequest(
+    string Name,
+    string ProvinceId,
+    string LocalityId,
+    bool IsDefault = false);
