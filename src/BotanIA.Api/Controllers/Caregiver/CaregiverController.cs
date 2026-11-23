@@ -28,6 +28,7 @@ public class CaregiverController : ControllerBase
     private readonly IPlantTaskRepository _plantTaskRepository;
     private readonly ISeedlingLifecycleService _seedlingLifecycleService;
     private readonly INotificationRepository _notificationRepository;
+    private readonly INotificationService _notificationService;
 
     public CaregiverController(
         ITravelModeService travelModeService,
@@ -38,7 +39,8 @@ public class CaregiverController : ControllerBase
         IPlantRepository plantRepository,
         IPlantTaskRepository plantTaskRepository,
         ISeedlingLifecycleService seedlingLifecycleService,
-        INotificationRepository notificationRepository)
+        INotificationRepository notificationRepository,
+        INotificationService notificationService)
     {
         _travelModeService = travelModeService;
         _locationAreaService = locationAreaService;
@@ -49,9 +51,10 @@ public class CaregiverController : ControllerBase
         _plantTaskRepository = plantTaskRepository;
         _seedlingLifecycleService = seedlingLifecycleService;
         _notificationRepository = notificationRepository;
+        _notificationService = notificationService;
     }
 
-    /// <summary>Obtiene los ambientes del jardín, sus plantas y las tareas diarias de cuidado para el cuidador temporal.</summary>
+    /// <summary>Obtiene los ambientes del jardín, sus plantas y como máximo 1 tarea diaria por tipo para el cuidador.</summary>
     [HttpGet("{token}/garden")]
     [ProducesResponseType<IReadOnlyList<CaregiverAreaDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -78,25 +81,47 @@ public class CaregiverController : ControllerBase
                 null,
                 cancellationToken);
 
-            // Fix #3: incluir alertas climáticas activas (sourceType=weather) como tareas del cuidador
-            var allActiveNotifications = await _notificationRepository.ListByUserIdAsync(travelMode.UserId, cancellationToken);
+            var allActiveNotifications = await _notificationRepository.ListByUserIdAsync(
+                travelMode.UserId,
+                cancellationToken);
+
+            // Solo tareas activas en "Cuidados diarios" (descarta tareas futuras y ya completadas)
+            var activeTaskIds = allActiveNotifications
+                .Where(n => n.SourceType == "task" && n.ResolvedAt == null && n.SourceId != Guid.Empty)
+                .Select(n => n.SourceId)
+                .ToHashSet();
+
+            // Máximo 1 alerta climática activa por planta
             var weatherAlertsByPlant = allActiveNotifications
                 .Where(n => n.SourceType == "weather" && n.TargetId.HasValue && n.ResolvedAt == null)
                 .GroupBy(n => n.TargetId!.Value)
-                .ToDictionary(g => g.Key, g => g.ToList());
+                .ToDictionary(g => g.Key, g => g.Take(1).ToList());
 
             var tasksByPlant = tasks
+                .Where(t => string.Equals(t.Status, "pending", StringComparison.OrdinalIgnoreCase)
+                            && activeTaskIds.Contains(t.Id))
                 .GroupBy(t => t.PlantId)
                 .ToDictionary(g => g.Key, g => g.ToList());
 
-            // Combinar tareas PlantTasks + alertas weather por planta
+            // Dejar como máximo 1 tarea de riego, 1 de clima y 1 de diagnóstico por planta
             var allTasksByPlant = plants.ToDictionary(
                 p => p.Id,
                 p =>
                 {
-                    var plantTasks = tasksByPlant.TryGetValue(p.Id, out var t) ? t : Enumerable.Empty<PlantTaskListItemDto>();
-                    var climateAlerts = weatherAlertsByPlant.TryGetValue(p.Id, out var alerts)
-                        ? alerts.Select(a => new PlantTaskListItemDto(
+                    var plantTasks = tasksByPlant.TryGetValue(p.Id, out var t)
+                        ? t
+                        : new List<PlantTaskListItemDto>();
+
+                    var singleWaterTask = plantTasks
+                        .Where(x => IsWaterAction(x.ActionType))
+                        .Take(1);
+
+                    var singleDiagnosisTask = plantTasks
+                        .Where(x => !IsWaterAction(x.ActionType))
+                        .Take(1);
+
+                    var singleClimateAlert = weatherAlertsByPlant.TryGetValue(p.Id, out var alerts)
+                        ? alerts.Take(1).Select(a => new PlantTaskListItemDto(
                             a.Id,
                             p.Id,
                             p.Name,
@@ -106,7 +131,11 @@ public class CaregiverController : ControllerBase
                             "pending",
                             a.CreatedAt))
                         : Enumerable.Empty<PlantTaskListItemDto>();
-                    return (IReadOnlyList<PlantTaskListItemDto>)plantTasks.Concat(climateAlerts).ToList();
+
+                    return (IReadOnlyList<PlantTaskListItemDto>)singleWaterTask
+                        .Concat(singleClimateAlert)
+                        .Concat(singleDiagnosisTask)
+                        .ToList();
                 });
 
             var gardenAreas = areas.Select(area =>
@@ -185,7 +214,7 @@ public class CaregiverController : ControllerBase
         }
     }
 
-    /// <summary>Registra o completa una tarea de cuidado en una planta dentro del modo viaje.</summary>
+    /// <summary>Completa la tarea y cierra todas las pendientes del mismo tipo en esa planta.</summary>
     [HttpPost("{token}/plants/{plantId:guid}/care/{taskType}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
@@ -203,13 +232,11 @@ public class CaregiverController : ControllerBase
             var travelMode = await _travelModeService.ValidateTokenAsync(token, cancellationToken);
 
             var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
-            // Fix Bug #1: se eliminó el requisito de LocationAreaId para permitir semillas sin área asignada
             if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != travelMode.UserId || plant.LocationId != travelMode.LocationId)
             {
                 throw new KeyNotFoundException("La planta no fue encontrada.");
             }
 
-            // Si la planta tiene área, verificar que pertenezca a la ubicación del viaje
             if (plant.LocationAreaId.HasValue)
             {
                 var areas = await _locationAreaRepository.GetAllByLocationIdAndUserIdAsync(
@@ -228,7 +255,6 @@ public class CaregiverController : ControllerBase
 
             if (normalizedTaskType is "water" or "watering" or "riego")
             {
-                // Fix Bug #1: semillas usan ConfirmSeedWateringAsync en lugar de RecordWateringAsync
                 var isSeed = string.Equals(plant.LifecycleStage, "seed", StringComparison.OrdinalIgnoreCase);
                 if (isSeed)
                 {
@@ -258,6 +284,13 @@ public class CaregiverController : ControllerBase
                         throw new KeyNotFoundException("La planta no fue encontrada.");
                     }
                 }
+
+                // Cerrar cualquier otra tarea y notificación pendiente de riego de esa misma planta
+                await ResolveRemainingTasksByCategoryAsync(
+                    travelMode.UserId,
+                    plantId,
+                    isWaterCategory: true,
+                    cancellationToken);
             }
             else if (normalizedTaskType is "diagnosis" or "diagnostico")
             {
@@ -281,6 +314,45 @@ public class CaregiverController : ControllerBase
                 if (task is null)
                 {
                     throw new KeyNotFoundException("La planta o tarea no fue encontrada.");
+                }
+
+                // Cerrar cualquier otra tarea y notificación pendiente de diagnóstico de esa misma planta
+                await ResolveRemainingTasksByCategoryAsync(
+                    travelMode.UserId,
+                    plantId,
+                    isWaterCategory: false,
+                    cancellationToken);
+            }
+            else if (normalizedTaskType is "climate" or "clima")
+            {
+                if (!effectiveTaskId.HasValue)
+                {
+                    throw new InvalidOperationException("Se requiere el identificador de la alerta climática.");
+                }
+
+                var resolved = await _notificationService.ResolveAsync(
+                    effectiveTaskId.Value,
+                    travelMode.UserId,
+                    cancellationToken);
+
+                if (!resolved)
+                {
+                    throw new KeyNotFoundException("La alerta climática no fue encontrada o ya fue resuelta.");
+                }
+
+                // Cerrar también todas las alertas climáticas activas de esa misma planta
+                var activeNotifications = await _notificationRepository.ListByUserIdAsync(
+                    travelMode.UserId,
+                    cancellationToken);
+
+                var remainingWeatherIds = activeNotifications
+                    .Where(n => n.SourceType == "weather" && n.TargetId == plantId && n.ResolvedAt == null)
+                    .Select(n => n.Id)
+                    .ToList();
+
+                foreach (var weatherId in remainingWeatherIds)
+                {
+                    await _notificationService.ResolveAsync(weatherId, travelMode.UserId, cancellationToken);
                 }
             }
             else
@@ -307,4 +379,41 @@ public class CaregiverController : ControllerBase
             });
         }
     }
+
+    private async Task ResolveRemainingTasksByCategoryAsync(
+        Guid userId,
+        Guid plantId,
+        bool isWaterCategory,
+        CancellationToken cancellationToken)
+    {
+        var allTasks = await _plantCareTaskService.GetTasksAsync(userId, null, null, cancellationToken);
+        var remainingTaskIds = allTasks
+            .Where(t => t.PlantId == plantId
+                        && string.Equals(t.Status, "pending", StringComparison.OrdinalIgnoreCase)
+                        && (isWaterCategory ? IsWaterAction(t.ActionType) : !IsWaterAction(t.ActionType)))
+            .Select(t => t.Id)
+            .ToHashSet();
+
+        if (remainingTaskIds.Count == 0)
+        {
+            return;
+        }
+
+        var activeNotifications = await _notificationRepository.ListByUserIdAsync(userId, cancellationToken);
+        var notificationIdsToResolve = activeNotifications
+            .Where(n => n.SourceType == "task"
+                        && n.ResolvedAt == null
+                        && remainingTaskIds.Contains(n.SourceId))
+            .Select(n => n.Id)
+            .ToList();
+
+        foreach (var notificationId in notificationIdsToResolve)
+        {
+            await _notificationService.ResolveAsync(notificationId, userId, cancellationToken);
+        }
+    }
+
+    private static bool IsWaterAction(string? actionType) =>
+        string.Equals(actionType, "water", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(actionType, "watering", StringComparison.OrdinalIgnoreCase);
 }
