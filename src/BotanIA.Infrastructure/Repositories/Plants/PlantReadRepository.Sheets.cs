@@ -169,9 +169,9 @@ public sealed partial class PlantReadRepository
     }
 
     public async Task<PlantSheetDataDto?> GetPlantSheetByIdAsync(
-        Guid plantId,
-        Guid userId,
-        CancellationToken cancellationToken = default)
+     Guid plantId,
+     Guid userId,
+     CancellationToken cancellationToken = default)
     {
         var plantData = await (
             from plant in _db.Plants
@@ -226,8 +226,23 @@ public sealed partial class PlantReadRepository
                                 && plantData.Plant.LifecycleStage != "seedling")))
             .OrderBy(t => t.DueAt)
             .Take(5)
-            .Select(t => new { t.Id, t.DueAt, t.ActionType, t.Title, t.Status })
+            .Select(t => new { t.Id, t.DueAt, t.ActionType, t.Title, t.Status, t.CompletedByCareEventId })
             .ToListAsync(cancellationToken);
+
+        var careEventIds = tareasRaw
+            .Where(t => t.CompletedByCareEventId.HasValue)
+            .Select(t => t.CompletedByCareEventId!.Value)
+            .Distinct()
+            .ToList();
+
+        var careEventIdsWithNotes = careEventIds.Count > 0
+            ? (await _db.CareEvents
+                .AsNoTracking()
+                .Where(c => careEventIds.Contains(c.Id) && c.Notes != null && c.Notes.Trim() != "")
+                .Select(c => c.Id)
+                .ToListAsync(cancellationToken))
+                .ToHashSet()
+            : new HashSet<Guid>();
 
         var hoy = DateTime.UtcNow.Date;
         var calendario = tareasRaw
@@ -238,7 +253,8 @@ public sealed partial class PlantReadRepository
                 t.ActionType,
                 t.Status,
                 hoy,
-                "dd/MM"))
+                "dd/MM",
+                hasCareNote: t.CompletedByCareEventId.HasValue && careEventIdsWithNotes.Contains(t.CompletedByCareEventId.Value)))
             .OrderBy(item => item.DueAt)
             .ToList();
 

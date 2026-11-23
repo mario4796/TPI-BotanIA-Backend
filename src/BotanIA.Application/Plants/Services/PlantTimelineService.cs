@@ -451,6 +451,12 @@ public sealed class PlantTimelineService(
             ? new PlantTimelineProtocolDto($"Tarea: {linkedTask.Title.Trim()}", linkedTask.Instructions.Trim())
             : null;
 
+        var description = CareDescription(careEvent, linkedTask, amountLabel);
+        if (!string.IsNullOrWhiteSpace(careEvent.Notes))
+        {
+            description = $"{description}\n\nComentario: {careEvent.Notes.Trim()}";
+        }
+
         return new PlantTimelineMilestoneDto(
             careEvent.Id,
             careEvent.OccurredAt,
@@ -459,7 +465,7 @@ public sealed class PlantTimelineService(
             CareSourceLabel(careEvent.Source),
             actionBadge,
             extraBadge,
-            CareDescription(careEvent, linkedTask, amountLabel),
+            description,
             protocol,
             HasPhoto: false,
             PhotoStorageKey: null,
