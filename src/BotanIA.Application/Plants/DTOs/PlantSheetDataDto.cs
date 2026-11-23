@@ -25,7 +25,8 @@ public record CalendarioItemDto(
     bool EsHoy,
     string ActionType,
     string Status,
-    DateTimeOffset? DueAt
+    DateTimeOffset? DueAt,
+    bool HasCareNote = false
 );
 public record SeedlingDevelopmentDto(
     bool CotyledonsUnfolded,

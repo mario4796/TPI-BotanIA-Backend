@@ -40,7 +40,8 @@ internal static class PlantReadMappers
         string status,
         DateTime todayUtc,
         string dateFormat,
-        CultureInfo? culture = null) => new(
+        CultureInfo? culture = null,
+        bool hasCareNote = false) => new(
         id,
         dueAt.HasValue ? dueAt.Value.ToString(dateFormat, culture) : "Pendiente",
         title,
@@ -48,7 +49,8 @@ internal static class PlantReadMappers
         dueAt.HasValue && dueAt.Value.UtcDateTime.Date == todayUtc,
         actionType,
         status,
-        dueAt);
+        dueAt,
+        hasCareNote);
 
     internal static SeedlingDevelopmentDto BuildSeedlingDevelopment(Plant plant) => new(
         plant.CotyledonsUnfoldedAt.HasValue,

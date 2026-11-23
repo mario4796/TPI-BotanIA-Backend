@@ -276,7 +276,7 @@ public class CaregiverController : ControllerBase
                         watered: true,
                         amount: null,
                         unit: null,
-                        notes: string.IsNullOrWhiteSpace(request?.Notes) ? "Completado por cuidador" : request.Notes.Trim(),
+                        notes: string.IsNullOrWhiteSpace(request?.Notes) ? null : request.Notes.Trim(),
                         cancellationToken);
 
                     if (result is null)
