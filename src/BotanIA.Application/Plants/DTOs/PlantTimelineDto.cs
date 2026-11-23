@@ -1,4 +1,5 @@
 using BotanIA.Application.Guidance.DTOs;
+using BotanIA.Domain.Entities;
 
 namespace BotanIA.Application.Plants.DTOs;
 
@@ -37,7 +38,8 @@ public sealed record PlantTimelineMilestoneDto(
     IReadOnlyList<string>? ContextualRecommendations = null,
     EvaluationContextUsedDto? ContextUsed = null,
     string EntryType = "assessment",
-    bool CanAddObservation = true);
+    bool CanAddObservation = true,
+    string? CareNote = null);
 
 public sealed record PlantTimelineProtocolDto(string Title, string Body);
 

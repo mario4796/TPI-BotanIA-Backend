@@ -452,10 +452,6 @@ public sealed class PlantTimelineService(
             : null;
 
         var description = CareDescription(careEvent, linkedTask, amountLabel);
-        if (!string.IsNullOrWhiteSpace(careEvent.Notes))
-        {
-            description = $"{description}\n\nComentario: {careEvent.Notes.Trim()}";
-        }
 
         return new PlantTimelineMilestoneDto(
             careEvent.Id,
@@ -474,7 +470,8 @@ public sealed class PlantTimelineService(
             Observations: [],
             ObservationPlaceholder: string.Empty,
             EntryType: "care",
-            CanAddObservation: false);
+            CanAddObservation: false,
+            CareNote: string.IsNullOrWhiteSpace(careEvent.Notes) ? null : careEvent.Notes.Trim());
 
         static string? amountBadgeOrTask(string? amount, PlantTask? task) =>
             amount ?? (task is not null ? "Tarea cumplida" : null);
@@ -521,9 +518,6 @@ public sealed class PlantTimelineService(
 
         if (linkedTask is not null)
             description = $"{description} Completó la tarea «{linkedTask.Title.Trim()}».";
-
-        if (!string.IsNullOrWhiteSpace(careEvent.Notes))
-            description = $"{description} Nota: {careEvent.Notes.Trim()}";
 
         return description;
     }
