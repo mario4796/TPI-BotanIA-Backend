@@ -165,7 +165,7 @@ public sealed class LmStudioPlantImageAnalyzerTests
 
             completionRequest = await request.Content!.ReadAsStringAsync(cancellationToken);
             return JsonResponse(
-                """{"output":[{"type":"message","content":"{\"fichaPlanta\":{\"tipoPlanta\":\"Sugerido por IA\",\"demandaAgua\":\"baja\",\"luzRecomendada\":\"Luz indirecta\",\"humedadSueloRecomendada\":\"Mantener ligeramente húmedo\",\"temperaturaAmbienteRecomendada\":\"18-25 °C\",\"humedadAmbienteRecomendada\":\"40-60 %\",\"sustratoRecomendado\":\"Mezcla drenante\",\"criterioRiego\":\"Regar solo cuando el sustrato se seque\"},\"advertencias\":[\"Evitar el encharcamiento\"]}"}]}""");
+                """{"output":[{"type":"message","content":"{\"fichaPlanta\":{\"nombreCientifico\":\"Dracaena nueva\",\"tipoPlanta\":\"Sugerido por IA\",\"demandaAgua\":\"baja\",\"luzRecomendada\":\"Luz indirecta\",\"humedadSueloRecomendada\":\"Mantener ligeramente húmedo\",\"temperaturaAmbienteRecomendada\":\"18-25 °C\",\"humedadAmbienteRecomendada\":\"40-60 %\",\"sustratoRecomendado\":\"Mezcla drenante\",\"criterioRiego\":\"Regar solo cuando el sustrato se seque\"},\"advertencias\":[\"Evitar el encharcamiento\"]}"}]}""");
         });
         using var client = new HttpClient(handler)
         {
@@ -191,6 +191,7 @@ public sealed class LmStudioPlantImageAnalyzerTests
         var completed = await analyzer.CompleteCareSheetAsync(result, CancellationToken.None);
 
         Assert.NotNull(completed.FichaPlanta);
+        Assert.Equal("Dracaena hyacinthoides", completed.FichaPlanta.NombreCientifico);
         Assert.Equal("API confirmó este tipo", completed.FichaPlanta.TipoPlanta);
         Assert.Equal("baja", completed.FichaPlanta.DemandaAgua);
         Assert.Equal("Luz indirecta", completed.FichaPlanta.LuzRecomendada);
@@ -213,6 +214,38 @@ public sealed class LmStudioPlantImageAnalyzerTests
         Assert.Contains("Lengua de suegra", promptData);
         Assert.Contains("identificationConfidence", serializedRequest);
         Assert.Contains("missingFields", serializedRequest);
+    }
+
+    [Fact]
+    public async Task queAlCompletarLaFichaManualGenereElNombreCientificoSiFalta()
+    {
+        var handler = new StubHttpMessageHandler(async (request, cancellationToken) =>
+        {
+            if (request.RequestUri?.AbsolutePath == "/api/v1/models")
+            {
+                return JsonResponse(
+                    """{"models":[{"key":"vision-model","loaded_instances":[{"id":"vision-model"}]}]}""");
+            }
+
+            return JsonResponse(
+                """{"output":[{"type":"message","content":"{\"fichaPlanta\":{\"nombreCientifico\":\"Solanum lycopersicum\",\"tipoPlanta\":\"Hortaliza\",\"demandaAgua\":\"media\",\"luzRecomendada\":\"Sol directo\",\"humedadSueloRecomendada\":\"Mantener húmedo\",\"temperaturaAmbienteRecomendada\":\"18-25 °C\",\"humedadAmbienteRecomendada\":null,\"sustratoRecomendado\":\"Drenante\",\"criterioRiego\":\"Comprobar el sustrato\"},\"advertencias\":[]}"}]}""");
+        });
+        using var client = new HttpClient(handler)
+        {
+            BaseAddress = new Uri("http://localhost:1234/")
+        };
+        var analyzer = CreateAnalyzer(client, client);
+        var result = new PlantIdentificationResult
+        {
+            Planta = "Tomate",
+            Confianza = "media",
+            Advertencias = [],
+            FichaPlanta = new PlantCareSheet { DemandaAgua = "desconocida" }
+        };
+
+        var completed = await analyzer.CompleteCareSheetAsync(result, CancellationToken.None);
+
+        Assert.Equal("Solanum lycopersicum", completed.FichaPlanta?.NombreCientifico);
     }
 
     [Fact]
