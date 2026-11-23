@@ -29,6 +29,7 @@ public class CaregiverControllerTests
     private readonly Mock<IPlantTaskRepository> _plantTaskRepositoryMock = new();
     private readonly Mock<ISeedlingLifecycleService> _seedlingLifecycleServiceMock = new();
     private readonly Mock<INotificationRepository> _notificationRepositoryMock = new();
+    private readonly Mock<INotificationService> _notificationServiceMock = new();
     private readonly CaregiverController _controller;
 
     public CaregiverControllerTests()
@@ -36,6 +37,10 @@ public class CaregiverControllerTests
         _notificationRepositoryMock
             .Setup(r => r.ListByUserIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<Notification>());
+
+        _plantCareTaskServiceMock
+            .Setup(s => s.GetTasksAsync(It.IsAny<Guid>(), null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<PlantTaskListItemDto>());
 
         _controller = new CaregiverController(
             _travelModeServiceMock.Object,
@@ -46,7 +51,8 @@ public class CaregiverControllerTests
             _plantRepositoryMock.Object,
             _plantTaskRepositoryMock.Object,
             _seedlingLifecycleServiceMock.Object,
-            _notificationRepositoryMock.Object);
+            _notificationRepositoryMock.Object,
+            _notificationServiceMock.Object);
     }
 
     [Fact]
@@ -57,6 +63,7 @@ public class CaregiverControllerTests
         var locationId = Guid.NewGuid();
         var areaId = Guid.NewGuid();
         var plantId = Guid.NewGuid();
+        var taskId = Guid.NewGuid();
 
         var travelMode = new TravelModeEntity
         {
@@ -90,7 +97,24 @@ public class CaregiverControllerTests
             .Setup(s => s.GetTasksAsync(userId, null, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<PlantTaskListItemDto>
             {
-                new(Guid.NewGuid(), plantId, "Monstera", "water", "Regar hoy", null, "pending", DateTimeOffset.UtcNow)
+                new(taskId, plantId, "Monstera", "water", "Regar hoy", null, "pending", DateTimeOffset.UtcNow)
+            });
+
+        _notificationRepositoryMock
+            .Setup(r => r.ListByUserIdAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<Notification>
+            {
+                new()
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = userId,
+                    TargetId = plantId,
+                    SourceType = "task",
+                    SourceId = taskId,
+                    Title = "Regar hoy",
+                    Body = "Regar hoy",
+                    CreatedAt = DateTimeOffset.UtcNow
+                }
             });
 
         var actionResult = await _controller.GetGarden(token, CancellationToken.None);
@@ -183,13 +207,13 @@ public class CaregiverControllerTests
             .ReturnsAsync(new List<LocationArea> { area });
 
         _plantCareTaskServiceMock
-            .Setup(s => s.RecordWateringAsync(plantId, userId, null, true, null, null, "Completado por cuidador", It.IsAny<CancellationToken>()))
+            .Setup(s => s.RecordWateringAsync(plantId, userId, null, true, null, null, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new WateringResultDto(true, Guid.NewGuid(), "completed", DateTimeOffset.UtcNow));
 
         var actionResult = await _controller.CompleteCareTask(token, plantId, "water", null, null, CancellationToken.None);
 
         Assert.IsType<NoContentResult>(actionResult);
-        _plantCareTaskServiceMock.Verify(s => s.RecordWateringAsync(plantId, userId, null, true, null, null, "Completado por cuidador", It.IsAny<CancellationToken>()), Times.Once);
+        _plantCareTaskServiceMock.Verify(s => s.RecordWateringAsync(plantId, userId, null, true, null, null, null, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
