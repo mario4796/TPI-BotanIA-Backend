@@ -76,6 +76,48 @@ public class AuthController : ControllerBase
         }
     }
 
+    /// <summary>Solicita un correo para restablecer la contraseña de la cuenta.</summary>
+    [AllowAnonymous]
+    [EnableRateLimiting("recover-password")]
+    [HttpPost("recover-password")]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> RecoverPassword(
+        [FromBody] RecoverPasswordRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        await _authService.RecoverPasswordAsync(request.Email, cancellationToken);
+        return Accepted(new { mensaje = "Si el correo está registrado, te enviamos un enlace para recuperar tu cuenta." });
+    }
+
+    /// <summary>Restablece la contraseña utilizando un token temporal válido.</summary>
+    [AllowAnonymous]
+    [EnableRateLimiting("reset-password")]
+    [HttpPost("reset-password")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<IActionResult> ResetPassword(
+        [FromBody] ResetPasswordRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var updated = await _authService.ResetPasswordAsync(request, cancellationToken);
+            if (!updated)
+            {
+                return BadRequest(new { mensaje = "El enlace de recuperación es inválido o ya expiró." });
+            }
+
+            return Ok(new { mensaje = "Contraseña actualizada correctamente." });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { mensaje = ex.Message });
+        }
+    }
+
     /// <summary>Cierra la sesión y elimina la cookie de autenticación.</summary>
     [Authorize]
     [HttpPost("logout")]
