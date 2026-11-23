@@ -47,6 +47,51 @@ public sealed class PlantAnalysisController(
         CancellationToken cancellationToken) =>
         AnalyzeImage(request.Photo, request.SuggestedName, detailed: true, cancellationToken);
 
+    /// <summary>Completa con IA los datos de una ficha a partir del nombre de la especie.</summary>
+    [AllowAnonymous]
+    [HttpPost("complete-sheet")]
+    [ProducesResponseType<PlantIdentificationResult>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> CompleteSheet(
+        [FromBody] CompletePlantSheetRequest request,
+        CancellationToken cancellationToken)
+    {
+        var commonName = request.CommonName?.Trim();
+        if (string.IsNullOrWhiteSpace(commonName))
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "Falta el nombre de la especie.",
+                Detail = "Ingresá el nombre común para completar la ficha."
+            });
+        }
+
+        if (commonName.Length > PlantRequestHelper.MaxSuggestedNameLength)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "El nombre de la especie es demasiado largo.",
+                Detail = $"El nombre no puede superar los {PlantRequestHelper.MaxSuggestedNameLength} caracteres."
+            });
+        }
+
+        var scientificName = request.ScientificName?.Trim();
+        if (scientificName?.Length > PlantRequestHelper.MaxSuggestedNameLength)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "El nombre científico es demasiado largo.",
+                Detail = $"El nombre no puede superar los {PlantRequestHelper.MaxSuggestedNameLength} caracteres."
+            });
+        }
+
+        var result = await workflowService.CompleteManualSheetAsync(
+            commonName,
+            scientificName,
+            cancellationToken);
+        return Ok(result);
+    }
+
     private async Task<IActionResult> AnalyzeImage(
         IFormFile? photo,
         string? suggestedName,
