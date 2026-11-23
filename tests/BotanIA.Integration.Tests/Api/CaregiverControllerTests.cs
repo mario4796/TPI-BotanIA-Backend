@@ -433,7 +433,7 @@ public class CaregiverControllerTests
             EndsAt = DateTimeOffset.UtcNow.AddDays(5)
         };
 
-        // Semilla sin área asignada
+        // Semilla sin area asignada
         var seed = new Plant
         {
             Id = plantId,
