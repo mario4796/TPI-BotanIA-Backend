@@ -16,10 +16,10 @@ public sealed class MqttDeviceSettings(IOptions<MqttOptions> configuration, Time
         return SendAsync(externalId, request, patch, ct);
     }
 
-    public Task<DeviceSettingsResult> SetNamesAsync(string externalId, DeviceState state, string[] names, CancellationToken ct)
+    public Task<DeviceSettingsResult> SetNamesAsync(string externalId, DeviceState state, string[] names, bool[] enabled, CancellationToken ct)
     {
         var request = new DeviceSettingsRequest(state.BootId, state.Settings.Epoch, state.Settings.Revision, new());
-        var patch = DeviceProtocol.ValidateNames(state, request, names, clock.GetUtcNow());
+        var patch = DeviceProtocol.ValidateNames(state, request, names, clock.GetUtcNow(), enabled);
         return SendAsync(externalId, request, patch, ct);
     }
 

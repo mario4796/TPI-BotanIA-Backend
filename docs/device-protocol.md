@@ -97,3 +97,21 @@ comprobaciones de firmware. Builds de producción Angular y ESP-IDF rc5 correcto
 la batería .NET compila también la API completa. Logs locales en
 `../tmp/backend-protocol-tests.log`, `../tmp/frontend-protocol-tests.log`,
 `../tmp/frontend-protocol-build.log` y `../tmp/idf-check/build-single-protocol.log`.
+
+## Activación de plantas para firmware rc10
+
+La sincronización interna envía `names` y `enabled` (cuatro booleanos) de forma
+atómica, derivados de las asignaciones persistidas. Quitar una asignación
+deshabilita únicamente esa posición. `namesSync.pending` exige coincidencia de
+nombres y activación reportados, incluso cuando el nombre es Planta N.
+El PATCH HTTP público de ajustes no acepta ninguno de esos dos campos.
+
+Los canales deshabilitados no aportan muestras al historial ni porcentajes en
+el estado actual. Suelo y luz usan valores predeterminados orientativos; solo
+el depósito requiere calibración. Actualizar firmware, backend y frontend juntos.
+No hace falta migración SQL adicional: la asignación y el documento reportado
+ya están contemplados por el esquema vigente.
+
+El AHT20 (temperatura/humedad ambiente) y la luminosidad son mediciones comunes
+del dispositivo, no configurables por planta. Los perfiles del firmware solo
+aceptan parámetros de suelo y riego; no envían límites ambientales por especie.

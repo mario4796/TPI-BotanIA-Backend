@@ -3,7 +3,7 @@ using System.Text;
 
 namespace BotanIA.Application.Devices;
 
-public sealed record DeviceNameSync(bool Pending, IReadOnlyList<string> LcdNames);
+public sealed record DeviceNameSync(bool Pending, IReadOnlyList<string> LcdNames, IReadOnlyList<bool> Enabled);
 
 public static class DevicePlantNames
 {
@@ -14,7 +14,10 @@ public static class DevicePlantNames
             var assignment = device.Assignments?.SingleOrDefault(a => a.Channel == channel);
             return Label(assignment?.PlantName, channel);
         }).ToArray();
-        return new(device.State is null || !names.SequenceEqual(device.State.Settings.Names), names);
+        var enabled = Enumerable.Range(0, 4).Select(channel =>
+            device.Assignments?.Any(a => a.Channel == channel) == true).ToArray();
+        return new(device.State is null || !names.SequenceEqual(device.State.Settings.Names)
+            || device.State.Settings.Enabled is not { } reported || !enabled.SequenceEqual(reported), names, enabled);
     }
 
     public static string Label(string? name, int channel)

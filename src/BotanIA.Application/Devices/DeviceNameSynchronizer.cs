@@ -13,7 +13,7 @@ public sealed class DeviceNameSynchronizer(IDeviceStore store, IDeviceNames remo
             || at < clock.GetUtcNow().AddSeconds(-15) || at > clock.GetUtcNow().AddSeconds(5)) return false;
         var desired = DevicePlantNames.Describe(device);
         if (!desired.Pending) return false;
-        await remote.SetNamesAsync(device.ExternalId, state, desired.LcdNames.ToArray(), ct);
+        await remote.SetNamesAsync(device.ExternalId, state, desired.LcdNames.ToArray(), desired.Enabled.ToArray(), ct);
         // Only config/state or telemetry can confirm the actual configuration.
         // The desired names are derived again on every pass, surviving API resets,
         // offline assignments, plant renames and assignments changed in flight.
