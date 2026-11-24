@@ -193,24 +193,33 @@ public sealed class PlantsControllerTests
     }
 
     [Fact]
-    public async Task queAlSubirUnaFotoDePlantinRechaceLaFaltaDeArchivoYLaPlantaInexistente()
+    public async Task queAlActualizarLaFotoDePerfilRechaceLaFaltaDeArchivoYLaPlantaInexistente()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
-        var id = Guid.NewGuid();
+        var missingId = Guid.NewGuid();
+        var existingId = Guid.NewGuid();
         app.ImageNormalizer.Setup(n => n.NormalizeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MemoryStream([1]));
-        app.Seedlings.Setup(s => s.UploadSeedlingPhotoAsync(id, user, It.IsAny<Stream>(), "image/jpeg", It.IsAny<CancellationToken>()))
-            .ReturnsAsync((SeedlingSheetDataDto?)null);
+        app.PlantPhotos.Setup(s => s.UpdateProfilePhotoAsync(missingId, user, It.IsAny<Stream>(), "image/jpeg", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        app.PlantPhotos.Setup(s => s.UpdateProfilePhotoAsync(existingId, user, It.IsAny<Stream>(), "image/jpeg", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
         using var client = app.AuthenticatedClient(user);
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/api/plants/seeds/{id}/photos", new MultipartFormDataContent())).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/api/plants/{existingId}/photos", new MultipartFormDataContent())).StatusCode);
 
-        using var form = new MultipartFormDataContent();
-        var file = new ByteArrayContent([1, 2, 3]);
-        file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
-        form.Add(file, "Photo", "plantula.jpg");
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/plants/seeds/{id}/photos", form)).StatusCode);
+        using var missingForm = new MultipartFormDataContent();
+        var missingFile = new ByteArrayContent([1, 2, 3]);
+        missingFile.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        missingForm.Add(missingFile, "Photo", "plantula.jpg");
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/plants/{missingId}/photos", missingForm)).StatusCode);
+
+        using var validForm = new MultipartFormDataContent();
+        var validFile = new ByteArrayContent([1, 2, 3]);
+        validFile.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        validForm.Add(validFile, "Photo", "planta.jpg");
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/plants/{existingId}/photos", validForm)).StatusCode);
     }
 
     [Fact]

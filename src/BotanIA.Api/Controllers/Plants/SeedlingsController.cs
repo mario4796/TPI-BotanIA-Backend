@@ -165,59 +165,7 @@ public sealed class SeedlingsController(
         }
     }
 
-    /// <summary>Sube la primera foto real del brote y devuelve la ficha actualizada.</summary>
-    [HttpPost("seeds/{id:guid}/photos")]
-    [Consumes("multipart/form-data")]
-    [RequestSizeLimit(PlantRequestHelper.FormLimitWithPlantFields)]
-    [RequestFormLimits(MultipartBodyLengthLimit = PlantRequestHelper.FormLimitWithPlantFields)]
-    [ProducesResponseType<SeedlingSheetDataDto>(StatusCodes.Status200OK)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> UploadSeedlingPhoto(
-        Guid id,
-        [FromForm] UploadSeedlingPhotoRequest request,
-        CancellationToken cancellationToken)
-    {
-        if (PlantRequestHelper.ValidateRequiredImage(request.Photo) is { } imageError)
-        {
-            return BadRequest(imageError);
-        }
-
-        SeedlingSheetDataDto? updatedSheet;
-        await using (var upload = request.Photo!.OpenReadStream())
-        {
-            try
-            {
-                await using var imageStream = await imageNormalizer.NormalizeAsync(upload, cancellationToken);
-                updatedSheet = await seedlingService.UploadSeedlingPhotoAsync(
-                    id,
-                    User.GetUserId(),
-                    imageStream,
-                    "image/jpeg",
-                    cancellationToken);
-            }
-            catch (InvalidDataException exception)
-            {
-                return BadRequest(new ProblemDetails
-                {
-                    Title = "La imagen no se pudo procesar.",
-                    Detail = exception.Message
-                });
-            }
-        }
-
-        if (updatedSheet is null)
-        {
-            return NotFound(new ProblemDetails
-            {
-                Title = "Brote no encontrado",
-                Detail = $"No se encontró el plantín con ID '{id}' para este usuario."
-            });
-        }
-
-        return Ok(updatedSheet);
-    }
-
+   
     [HttpPut("{id:guid}/seedling-milestones/{milestone}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
