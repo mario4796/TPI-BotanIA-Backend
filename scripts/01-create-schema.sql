@@ -53,6 +53,23 @@ CREATE INDEX ix_app_user_telegram_link_code
     ON accounts.app_user (telegram_link_code) 
     WHERE telegram_link_code IS NOT NULL;
 
+CREATE TABLE accounts.password_reset_token (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES accounts.app_user(id) ON DELETE CASCADE,
+    token_hash text NOT NULL,
+    expires_at timestamptz NOT NULL,
+    used_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_password_reset_token_hash_not_blank CHECK (btrim(token_hash) <> ''),
+    CONSTRAINT ck_password_reset_token_expiry CHECK (expires_at > created_at)
+);
+
+CREATE UNIQUE INDEX ux_password_reset_token_hash
+    ON accounts.password_reset_token (token_hash);
+
+CREATE INDEX ix_password_reset_token_user_created
+    ON accounts.password_reset_token (user_id, created_at DESC);
+
 -- ============================================================================
 -- 2. GARDEN (Ubicaciones, especies, plantas, fotos, cuidados y tareas)
 -- ============================================================================
@@ -265,6 +282,7 @@ CREATE TABLE garden.nursery (
                                 categories text NOT NULL,
                                 created_at timestamptz NOT NULL DEFAULT now(),
                                 archived_at timestamptz,
+                                google_place_id character varying(256),
                                 CONSTRAINT ck_nursery_name_not_blank CHECK (btrim(name) <> ''),
                                 CONSTRAINT ck_nursery_address_not_blank CHECK (btrim(address_line) <> ''),
                                 CONSTRAINT ck_nursery_hours_not_blank CHECK (btrim(hours_label) <> ''),
@@ -287,24 +305,9 @@ CREATE TABLE garden.nursery_review (
 
 CREATE INDEX ix_nursery_review_nursery ON garden.nursery_review(nursery_id);
 
-INSERT INTO garden.nursery (id, name, address_line, latitude, longitude, hours_label, categories, created_at) VALUES
-                                                                                                                  ('a1111111-1111-4111-8111-111111111111', 'Vivero orgánico EcoSemilla', 'Av. Santa Fe 3421, Palermo, CABA', -34.588700, -58.415800, 'Abierto · cierra 19:30', 'Plantas de interior,Sustratos y abonos', '2026-09-01 12:00:00+00'),
-                                                                                                                  ('a2222222-2222-4222-8222-222222222222', 'Vivero La Raíz', 'Honduras 4780, Palermo, CABA', -34.581000, -58.436000, 'Abierto · cierra 18:30', 'Plantas de interior,Macetas', '2026-09-01 12:00:00+00'),
-                                                                                                                  ('a3333333-3333-4333-8333-333333333333', 'Jardín botánico de suministros', 'Gorriti 5120, Palermo, CABA', -34.606500, -58.424500, 'Abierto · cierra 20:00', 'Plantines de huerta,Semillas y tierra', '2026-09-01 12:00:00+00'),
-                                                                                                                  ('a4444444-4444-4444-8444-444444444444', 'Vivero Norte', 'Av. Cabildo 2200, Belgrano, CABA', -34.562800, -58.458000, 'Abierto · cierra 19:00', 'Árboles,Plantas de exterior', '2026-09-01 12:00:00+00'),
-                                                                                                                  ('a5555555-5555-4555-8555-555555555555', 'Vivero Nueva Córdoba', 'Obispo Trejo 1200, Córdoba', -31.424000, -64.186000, 'Abierto · cierra 19:00', 'Plantas de interior,Sustratos y abonos', '2026-09-01 12:00:00+00'),
-                                                                                                                  ('a6666666-6666-4666-8666-666666666666', 'Vivero General Paz', 'Av. Poeta Lugones 250, Córdoba', -31.410000, -64.175000, 'Abierto · cierra 18:00', 'Plantines de huerta', '2026-09-01 12:00:00+00'),
-                                                                                                                  ('a7777777-7777-4777-8777-777777777777', 'Vivero Pichincha', 'San Martín 1400, Rosario', -32.948500, -60.644000, 'Abierto · cierra 19:30', 'Plantas de interior,Macetas', '2026-09-01 12:00:00+00'),
-                                                                                                                  ('a8888888-8888-4888-8888-888888888888', 'Vivero Fisherton', 'Bv. Wilde 1800, Rosario', -32.930000, -60.670000, 'Abierto · cierra 18:30', 'Árboles,Semillas y tierra', '2026-09-01 12:00:00+00');
-
-INSERT INTO garden.nursery_review (id, nursery_id, author_name, rating, comment, created_at) VALUES
-                                                                                                 ('b1111111-1111-4111-8111-111111111111', 'a1111111-1111-4111-8111-111111111111', 'Mariana R.', 5, 'Buena variedad de plantas de interior y sustratos. Me ayudaron a elegir una planta para un ambiente con poca luz.', '2026-10-02 18:30:00+00'),
-                                                                                                 ('b2222222-2222-4222-8222-222222222222', 'a1111111-1111-4111-8111-111111111111', 'Lucas P.', 4, 'Buen asesoramiento y precios claros. El sábado estaba lleno, pero atendieron rápido.', '2026-09-12 15:00:00+00'),
-                                                                                                 ('b3333333-3333-4333-8333-333333333333', 'a2222222-2222-4222-8222-222222222222', 'Sofía M.', 5, 'Maceta y planta salieron sanas. Volvería a comprar el sustrato.', '2026-10-02 18:30:00+00'),
-                                                                                                 ('b4444444-4444-4444-8444-444444444444', 'a3333333-3333-4333-8333-333333333333', 'Ana G.', 5, 'Conseguí plantines de huerta y tierra en el mismo lugar.', '2026-09-12 15:00:00+00'),
-                                                                                                 ('b5555555-5555-4555-8555-555555555555', 'a3333333-3333-4333-8333-333333333333', 'Diego F.', 4, 'Buena semilla de estación. El local cierra puntual.', '2026-10-02 18:30:00+00'),
-                                                                                                 ('b6666666-6666-4666-8666-666666666666', 'a5555555-5555-4555-8555-555555555555', 'Valentina S.', 5, 'Tienen plantas chicas para balcón y explican el riego.', '2026-10-02 18:30:00+00'),
-                                                                                                 ('b7777777-7777-4777-8777-777777777777', 'a7777777-7777-4777-8777-777777777777', 'Martín L.', 4, 'Buena atención y macetas de varios tamaños.', '2026-09-12 15:00:00+00');
+CREATE UNIQUE INDEX ux_nursery_google_place
+    ON garden.nursery (google_place_id)
+    WHERE google_place_id IS NOT NULL;
 
 -- ============================================================================
 -- SEMILLAS Y CATÁLOGO BASE DE ESPECIES Y COMPATIBILIDAD
@@ -1166,6 +1169,10 @@ CREATE TABLE inbox.notifications (
     telegram_sent_at timestamptz,
     telegram_attempts integer NOT NULL DEFAULT 0,
     telegram_last_error text,
+    sent_via_email boolean NOT NULL DEFAULT false,
+    email_sent_at timestamptz,
+    email_attempts integer NOT NULL DEFAULT 0,
+    email_last_error text,
     read_at timestamptz,
     resolved_at timestamptz,
     expected_at timestamptz,
@@ -1188,7 +1195,8 @@ CREATE TABLE inbox.notifications (
     CONSTRAINT ck_notification_action_label CHECK (
         action_label IS NULL OR btrim(action_label) <> ''
     ),
-    CONSTRAINT ck_notification_telegram_attempts CHECK (telegram_attempts >= 0)
+    CONSTRAINT ck_notification_telegram_attempts CHECK (telegram_attempts >= 0),
+    CONSTRAINT ck_notification_email_attempts CHECK (email_attempts >= 0)
 );
 
 CREATE INDEX ix_notification_user_created
@@ -1203,6 +1211,17 @@ CREATE INDEX ix_notification_telegram_pending
     WHERE resolved_at IS NULL
       AND sent_via_telegram = false
       AND telegram_attempts < 3;
+
+CREATE INDEX ix_notification_email_pending
+    ON inbox.notifications (user_id, created_at DESC)
+    WHERE resolved_at IS NULL
+      AND sent_via_email = false
+      AND email_attempts < 3;
+
+CREATE INDEX ix_notification_user_email_sent
+    ON inbox.notifications (user_id, email_sent_at DESC)
+    WHERE sent_via_email = true
+      AND email_sent_at IS NOT NULL;
 
 CREATE UNIQUE INDEX ux_notification_user_source
     ON inbox.notifications (user_id, source_type, source_id)
@@ -1246,7 +1265,7 @@ COMMENT ON COLUMN iot.device.configuration_received_at IS
 COMMENT ON TABLE iot.device_command_event IS
     'Historial auditable de transiciones y confirmaciones del dispositivo.';
 COMMENT ON TABLE inbox.notifications IS
-    'Bandeja de entrada unificada de notificaciones (Web Push, Telegram y centro de alertas in-app).';
+    'Bandeja de entrada unificada de notificaciones (Web Push, Telegram, Email y centro de alertas in-app).';
 COMMENT ON TABLE inbox.push_subscription IS
     'Suscripciones Web Push (VAPID) por dispositivo/navegador.';
 COMMENT ON TABLE inbox.notification_preferences IS

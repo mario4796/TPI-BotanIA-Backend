@@ -1,8 +1,14 @@
+using System.Security.Cryptography;
+using System.Text;
 using BotanIA.Application.Auth;
 using BotanIA.Application.Auth.DTOs;
+using BotanIA.Application.Email;
+using BotanIA.Application.Email.DTOs;
+using BotanIA.Application.Email.Interfaces;
 using BotanIA.Application.Users;
 using BotanIA.Application.Locations;
 using BotanIA.Domain.Entities;
+using Microsoft.Extensions.Options;
 using Moq;
 
 namespace BotanIA.Application.Tests;
@@ -270,4 +276,185 @@ public sealed class AuthServiceTests
             CreatedAt = DateTimeOffset.UtcNow,
             UpdatedAt = DateTimeOffset.UtcNow
         };
+
+    [Fact]
+    public async Task queAlSolicitarRecuperacionConEmailInexistenteNoEnvieNiFalle()
+    {
+        var users = new Mock<IAppUserRepository>(MockBehavior.Strict);
+        users.Setup(r => r.GetByEmailAsync("noexiste@botania.app", It.IsAny<CancellationToken>()))
+            .ReturnsAsync((AppUser?)null);
+
+        var tokens = new Mock<IPasswordResetTokenRepository>(MockBehavior.Strict);
+        var emailSender = new Mock<IEmailSender>(MockBehavior.Strict);
+
+        var service = BuildRecoveryAuthService(users.Object, tokens.Object, emailSender.Object);
+
+        await service.RecoverPasswordAsync("noexiste@botania.app");
+
+        tokens.VerifyNoOtherCalls();
+        emailSender.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task queAlSolicitarRecuperacionGuardeHashYEnvieLinkHttps()
+    {
+        var now = new DateTimeOffset(2026, 11, 22, 18, 0, 0, TimeSpan.Zero);
+        var user = CrearUsuarioDePrueba("ana@botania.app", "BotanIA#987!Segura");
+        PasswordResetToken? storedToken = null;
+        EmailMessage? sentEmail = null;
+
+        var users = new Mock<IAppUserRepository>(MockBehavior.Strict);
+        users.Setup(r => r.GetByEmailAsync("ana@botania.app", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(user);
+        users.Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var tokens = new Mock<IPasswordResetTokenRepository>(MockBehavior.Strict);
+        tokens.Setup(r => r.CountRecentForUserAsync(user.Id, now.AddMinutes(-15), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(0);
+        tokens.Setup(r => r.InvalidateActiveForUserAsync(user.Id, now, It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        tokens.Setup(r => r.AddAsync(It.IsAny<PasswordResetToken>(), It.IsAny<CancellationToken>()))
+            .Callback<PasswordResetToken, CancellationToken>((t, _) => storedToken = t)
+            .Returns(Task.CompletedTask);
+
+        var emailSender = new Mock<IEmailSender>(MockBehavior.Strict);
+        emailSender.Setup(s => s.SendAsync(It.IsAny<EmailMessage>(), It.IsAny<CancellationToken>()))
+            .Callback<EmailMessage, CancellationToken>((m, _) => sentEmail = m)
+            .ReturnsAsync(new EmailSendResult(EmailSendOutcome.Sent, "re_ok"));
+
+        var service = BuildRecoveryAuthService(users.Object, tokens.Object, emailSender.Object, now);
+        await service.RecoverPasswordAsync("ana@botania.app");
+
+        Assert.NotNull(storedToken);
+        Assert.NotNull(sentEmail);
+        Assert.Equal("ana@botania.app", sentEmail!.ToEmail);
+        Assert.Contains("https://botania.app/restablecer-contrase%C3%B1a?token=", sentEmail.TextBody);
+        Assert.DoesNotContain(storedToken!.TokenHash, sentEmail.TextBody);
+        Assert.Equal(now.AddMinutes(30), storedToken.ExpiresAt);
+    }
+
+    [Fact]
+    public async Task queAlSuperarLimiteAntiSpamDeRecuperacionNoGenereNuevoToken()
+    {
+        var now = new DateTimeOffset(2026, 11, 22, 18, 0, 0, TimeSpan.Zero);
+        var user = CrearUsuarioDePrueba("ana@botania.app", "BotanIA#987!Segura");
+
+        var users = new Mock<IAppUserRepository>(MockBehavior.Strict);
+        users.Setup(r => r.GetByEmailAsync("ana@botania.app", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(user);
+
+        var tokens = new Mock<IPasswordResetTokenRepository>(MockBehavior.Strict);
+        tokens.Setup(r => r.CountRecentForUserAsync(user.Id, now.AddMinutes(-15), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(3);
+
+        var emailSender = new Mock<IEmailSender>(MockBehavior.Strict);
+        var service = BuildRecoveryAuthService(users.Object, tokens.Object, emailSender.Object, now);
+
+        await service.RecoverPasswordAsync("ana@botania.app");
+
+        emailSender.VerifyNoOtherCalls();
+        tokens.Verify(r => r.AddAsync(It.IsAny<PasswordResetToken>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task queAlRestablecerConTokenValidoActualiceElHashYMarqueElTokenComoUsado()
+    {
+        var now = new DateTimeOffset(2026, 11, 22, 18, 10, 0, TimeSpan.Zero);
+        var user = CrearUsuarioDePrueba("ana@botania.app", "ViejaClave#987!Segura");
+        const string rawToken = "token-plano-secreto";
+        var tokenHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken)));
+        var tokenEntity = new PasswordResetToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            TokenHash = tokenHash,
+            CreatedAt = now.AddMinutes(-10),
+            ExpiresAt = now.AddMinutes(20)
+        };
+
+        var users = new Mock<IAppUserRepository>(MockBehavior.Strict);
+        users.Setup(r => r.GetByIdAsync(user.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(user);
+        users.Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var tokens = new Mock<IPasswordResetTokenRepository>(MockBehavior.Strict);
+        tokens.Setup(r => r.GetByTokenHashAsync(tokenHash, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(tokenEntity);
+        tokens.Setup(r => r.InvalidateActiveForUserAsync(user.Id, now, It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var service = BuildRecoveryAuthService(users.Object, tokens.Object, Mock.Of<IEmailSender>(), now);
+        var ok = await service.ResetPasswordAsync(new ResetPasswordRequestDto
+        {
+            Token = rawToken,
+            NewPassword = "NuevaClave#742!Segura",
+            ConfirmPassword = "NuevaClave#742!Segura"
+        });
+
+        Assert.True(ok);
+        Assert.Equal(now, tokenEntity.UsedAt);
+        Assert.True(BCrypt.Net.BCrypt.Verify("NuevaClave#742!Segura", user.PasswordHash));
+        users.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task queAlRestablecerConTokenExpiradoOUsadoRetorneFalse()
+    {
+        var now = new DateTimeOffset(2026, 11, 22, 18, 45, 0, TimeSpan.Zero);
+        const string rawToken = "token-expirado";
+        var tokenHash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken)));
+        var expiredToken = new PasswordResetToken
+        {
+            Id = Guid.NewGuid(),
+            UserId = Guid.NewGuid(),
+            TokenHash = tokenHash,
+            CreatedAt = now.AddMinutes(-40),
+            ExpiresAt = now.AddMinutes(-10)
+        };
+
+        var tokens = new Mock<IPasswordResetTokenRepository>(MockBehavior.Strict);
+        tokens.Setup(r => r.GetByTokenHashAsync(tokenHash, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(expiredToken);
+
+        var users = new Mock<IAppUserRepository>(MockBehavior.Strict);
+        var service = BuildRecoveryAuthService(users.Object, tokens.Object, Mock.Of<IEmailSender>(), now);
+
+        var ok = await service.ResetPasswordAsync(new ResetPasswordRequestDto
+        {
+            Token = rawToken,
+            NewPassword = "NuevaClave#742!Segura",
+            ConfirmPassword = "NuevaClave#742!Segura"
+        });
+
+        Assert.False(ok);
+        users.VerifyNoOtherCalls();
+    }
+
+    private static AuthService BuildRecoveryAuthService(
+        IAppUserRepository users,
+        IPasswordResetTokenRepository tokens,
+        IEmailSender emailSender,
+        DateTimeOffset? now = null) =>
+        new(
+            users,
+            Mock.Of<IJwtGenerator>(),
+            passwordResetTokens: tokens,
+            emailSender: emailSender,
+            emailOptions: Options.Create(new EmailOptions
+            {
+                Enabled = true,
+                BaseUrl = "https://api.resend.com",
+                ApiKey = "re_test",
+                FromAddress = "alertas@botania.app",
+                FrontendBaseUrl = "https://botania.app",
+                RequireHttpsLinks = true
+            }),
+            clock: new FixedClock(now ?? DateTimeOffset.UtcNow));
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
 }

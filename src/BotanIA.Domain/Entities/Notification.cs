@@ -19,6 +19,10 @@ public class Notification
     public DateTimeOffset? TelegramSentAt { get; set; }
     public int TelegramAttempts { get; set; }
     public string? TelegramLastError { get; set; }
+    public bool SentViaEmail { get; set; }
+    public DateTimeOffset? EmailSentAt { get; set; }
+    public int EmailAttempts { get; set; }
+    public string? EmailLastError { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? ExpectedAt { get; set; }
     public DateTimeOffset? ReadAt { get; set; }

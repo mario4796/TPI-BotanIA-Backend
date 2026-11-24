@@ -77,6 +77,26 @@ public sealed class PlantIdentificationWorkflowService : IPlantIdentificationWor
         }
     }
 
+    public Task<PlantIdentificationResult> CompleteManualSheetAsync(
+        string commonName,
+        string? scientificName,
+        CancellationToken cancellationToken = default)
+    {
+        var result = new PlantIdentificationResult
+        {
+            Planta = commonName.Trim(),
+            Confianza = "media",
+            Advertencias = [],
+            FichaPlanta = new PlantCareSheet
+            {
+                NombreCientifico = string.IsNullOrWhiteSpace(scientificName) ? null : scientificName.Trim(),
+                DemandaAgua = "desconocida"
+            }
+        };
+
+        return CompleteMissingCareDataAsync(result, cancellationToken);
+    }
+
     private static bool HasPlantIdentification(PlantIdentificationResult result)
     {
         return IsUsablePlantName(result.Planta)
@@ -113,6 +133,7 @@ public sealed class PlantIdentificationWorkflowService : IPlantIdentificationWor
         }
 
         var missingCareData = string.IsNullOrWhiteSpace(sheet.TipoPlanta)
+            || string.IsNullOrWhiteSpace(sheet.NombreCientifico)
             || sheet.DemandaAgua == "desconocida"
             || string.IsNullOrWhiteSpace(sheet.LuzRecomendada)
             || string.IsNullOrWhiteSpace(sheet.HumedadSueloRecomendada)

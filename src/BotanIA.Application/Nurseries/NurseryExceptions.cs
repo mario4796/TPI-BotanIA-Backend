@@ -23,3 +23,11 @@ public sealed class NurseryNotFoundException : Exception
     {
     }
 }
+
+public sealed class NurseryPlacesUnavailableException : Exception
+{
+    public NurseryPlacesUnavailableException(string message, Exception? innerException = null)
+        : base(message, innerException)
+    {
+    }
+}
