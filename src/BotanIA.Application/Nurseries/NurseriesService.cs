@@ -1,11 +1,17 @@
+using System.Security.Cryptography;
+using System.Text;
 using BotanIA.Application.Locations;
 using BotanIA.Domain.Entities;
 
 namespace BotanIA.Application.Nurseries;
 
-public sealed class NurseriesService(ILocationRepository locations, INurseryRepository nurseries) : INurseriesService
+public sealed class NurseriesService(
+    ILocationRepository locations,
+    INurseryRepository nurseries,
+    INurseryPlacesProvider places) : INurseriesService
 {
     public const double RadiusKm = 10;
+    public const int RadiusMeters = 10_000;
 
     public async Task<NearbyNurseriesDto> GetNearbyAsync(
         Guid userId,
@@ -13,20 +19,26 @@ public sealed class NurseriesService(ILocationRepository locations, INurseryRepo
         CancellationToken cancellationToken = default)
     {
         var origin = await ResolveOriginAsync(userId, locationId, cancellationToken);
-        var catalog = await nurseries.ListActiveAsync(cancellationToken);
+        var found = await places.SearchAsync(origin.Latitude, origin.Longitude, RadiusMeters, cancellationToken);
 
-        var nearest = catalog
-            .Select(nursery => (Nursery: nursery, Kilometers: DistanceKm(origin, nursery)))
+        var nearest = found
+            .Select(place => (Place: place, Kilometers: DistanceKm(origin.Latitude, origin.Longitude, place.Latitude, place.Longitude)))
             .Where(item => item.Kilometers <= RadiusKm)
             .OrderBy(item => item.Kilometers)
-            .ThenBy(item => item.Nursery.Name)
-            .Select((item, index) => ToSummary(item.Nursery, item.Kilometers, index == 0))
+            .ThenBy(item => item.Place.Name, StringComparer.Ordinal)
+            .ToArray();
+
+        var saved = await nurseries.UpsertAsync(nearest.Select(item => item.Place).ToArray(), cancellationToken);
+        var byPlaceId = saved.ToDictionary(nursery => nursery.GooglePlaceId!, StringComparer.Ordinal);
+
+        var summaries = nearest
+            .Select((item, index) => ToSummary(byPlaceId[item.Place.PlaceId], item.Place, item.Kilometers, index == 0))
             .ToArray();
 
         return new NearbyNurseriesDto(
             new NurseryOriginDto(origin.Id, origin.Name, origin.City, origin.Latitude, origin.Longitude),
             RadiusKm,
-            nearest);
+            summaries);
     }
 
     public async Task<NurseryReviewsDto> GetReviewsAsync(
@@ -36,22 +48,30 @@ public sealed class NurseriesService(ILocationRepository locations, INurseryRepo
         var nursery = await nurseries.GetActiveByIdAsync(nurseryId, cancellationToken)
             ?? throw new NurseryNotFoundException(nurseryId);
 
-        var reviews = nursery.Reviews
-            .OrderByDescending(review => review.CreatedAt)
+        if (string.IsNullOrWhiteSpace(nursery.GooglePlaceId))
+        {
+            throw new NurseryNotFoundException(nurseryId);
+        }
+
+        var details = await places.GetReviewsAsync(nursery.GooglePlaceId, cancellationToken);
+        var reviews = details.Reviews
+            .OrderByDescending(review => review.PublishedAt)
             .Select(review => new NurseryReviewDto(
-                review.Id,
+                StableId(review.SourceId),
                 review.AuthorName,
                 review.Rating,
                 review.Comment,
-                review.CreatedAt))
+                review.PublishedAt,
+                review.AuthorUri))
             .ToArray();
 
         return new NurseryReviewsDto(
             nursery.Id,
             nursery.Name,
-            AverageRating(nursery.Reviews),
-            nursery.Reviews.Count,
-            reviews);
+            details.Rating,
+            details.ReviewCount,
+            reviews,
+            details.GoogleMapsUri);
     }
 
     private async Task<Location> ResolveOriginAsync(
@@ -69,7 +89,7 @@ public sealed class NurseriesService(ILocationRepository locations, INurseryRepo
             ?? throw new NurseryLocationMissingException(userId);
     }
 
-    private static NurserySummaryDto ToSummary(Nursery nursery, double kilometers, bool isNearest) =>
+    private static NurserySummaryDto ToSummary(Nursery nursery, NurseryPlace place, double kilometers, bool isNearest) =>
         new(
             nursery.Id,
             nursery.Name,
@@ -79,39 +99,35 @@ public sealed class NurseriesService(ILocationRepository locations, INurseryRepo
             Math.Round(kilometers, 1, MidpointRounding.AwayFromZero),
             nursery.HoursLabel,
             SplitCategories(nursery.Categories),
-            AverageRating(nursery.Reviews),
-            nursery.Reviews.Count,
-            isNearest);
+            place.Rating,
+            place.ReviewCount,
+            isNearest,
+            nursery.GooglePlaceId,
+            place.GoogleMapsUri);
 
     private static string[] SplitCategories(string categories) =>
         categories.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-    private static decimal? AverageRating(IReadOnlyCollection<NurseryReview> reviews)
-    {
-        if (reviews.Count == 0)
-        {
-            return null;
-        }
-
-        var average = reviews.Average(review => (decimal)review.Rating);
-        return Math.Round(average, 1, MidpointRounding.AwayFromZero);
-    }
-
-    internal static double DistanceKm(Location origin, Nursery nursery)
+    internal static double DistanceKm(decimal originLatitude, decimal originLongitude, decimal latitude, decimal longitude)
     {
         const double earthRadiusKm = 6371d;
-        var latitudeDelta = ToRadians((double)(nursery.Latitude - origin.Latitude));
-        var longitudeDelta = ToRadians((double)(nursery.Longitude - origin.Longitude));
-        var originLatitude = ToRadians((double)origin.Latitude);
-        var nurseryLatitude = ToRadians((double)nursery.Latitude);
+        var latitudeDelta = ToRadians((double)(latitude - originLatitude));
+        var longitudeDelta = ToRadians((double)(longitude - originLongitude));
+        var originLat = ToRadians((double)originLatitude);
+        var placeLat = ToRadians((double)latitude);
 
         var haversine = Math.Sin(latitudeDelta / 2) * Math.Sin(latitudeDelta / 2)
-            + Math.Cos(originLatitude) * Math.Cos(nurseryLatitude)
+            + Math.Cos(originLat) * Math.Cos(placeLat)
             * Math.Sin(longitudeDelta / 2) * Math.Sin(longitudeDelta / 2);
 
         return earthRadiusKm * 2 * Math.Atan2(Math.Sqrt(haversine), Math.Sqrt(1 - haversine));
     }
 
     private static double ToRadians(double degrees) => degrees * Math.PI / 180d;
-}
 
+    private static Guid StableId(string value)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(value));
+        return new Guid(hash.AsSpan(0, 16));
+    }
+}
