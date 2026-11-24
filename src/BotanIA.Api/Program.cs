@@ -142,6 +142,15 @@ try
     builder.Services.Configure<OutbreakOptions>(builder.Configuration.GetSection(OutbreakOptions.SectionName));
     builder.Services.Configure<VapidOptions>(builder.Configuration.GetSection(VapidOptions.SectionName));
     builder.Services.Configure<TelegramOptions>(builder.Configuration.GetSection(TelegramOptions.SectionName));
+    builder.Services.PostConfigure<TelegramOptions>(options =>
+    {
+        // Telegram solo funciona en producción, incluso si hay secretos locales habilitados.
+        if (!builder.Environment.IsProduction())
+        {
+            options.Enabled = false;
+            options.UsePolling = false;
+        }
+    });
     builder.Services.AddOptions<EmailOptions>()
         .Bind(builder.Configuration.GetSection(EmailOptions.SectionName))
         .Validate(o => o.TimeoutSeconds is >= 1 and <= 60, "Email:TimeoutSeconds debe estar entre 1 y 60.")
