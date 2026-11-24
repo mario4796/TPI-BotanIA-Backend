@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Text;
 using BotanIA.Application.Auth.Interfaces;
 using BotanIA.Application.Climate.Interfaces;
+using BotanIA.Application.Email.Interfaces;
 using BotanIA.Application.Guidance.Interfaces;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
@@ -64,6 +65,8 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
     public Mock<IPlantPhotoStorage> PhotoStorage { get; } = new(MockBehavior.Strict);
     public Mock<INotificationService> Notifications { get; } = new(MockBehavior.Strict);
     public Mock<INotificationPreferencesService> NotificationPreferences { get; } = new(MockBehavior.Strict);
+    public Mock<IEmailSender> EmailSender { get; } = new(MockBehavior.Strict);
+    public Mock<IEmailNotificationService> EmailNotifications { get; } = new(MockBehavior.Strict);
     public Mock<ITelegramService> Telegram { get; } = new(MockBehavior.Strict);
     public Mock<IPushSubscriptionRepository> PushSubscriptions { get; } = new(MockBehavior.Strict);
     public Mock<IPushNotificationService> PushNotifications { get; } = new(MockBehavior.Strict);
@@ -143,6 +146,8 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
             Replace(services, PhotoStorage);
             Replace(services, Notifications);
             Replace(services, NotificationPreferences);
+            Replace(services, EmailSender);
+            Replace(services, EmailNotifications);
             Replace(services, Telegram);
             Replace(services, PushSubscriptions);
             Replace(services, PushNotifications);
@@ -168,7 +173,9 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
         ["Telegram:BotToken"] = "12345:token-de-prueba",
         ["Telegram:BotUsername"] = "Botania_alertas_bot",
         ["Telegram:WebhookSecret"] = "webhook-secret-de-prueba",
-        ["Telegram:UsePolling"] = "false"
+        ["Telegram:UsePolling"] = "false",
+        ["Email:Enabled"] = "false",
+        ["Email:RequireHttpsLinks"] = "false"
     };
 
     private static void Replace<T>(IServiceCollection services, Mock<T> mock) where T : class

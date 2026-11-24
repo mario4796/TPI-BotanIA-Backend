@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using BotanIA.Application.Locations;
+using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Plants.DTOs;
 using BotanIA.Application.Plants.Interfaces;
 using BotanIA.Application.TravelMode.DTOs;
@@ -25,6 +26,8 @@ public class CaregiverController : ControllerBase
     private readonly IPlantCareTaskService _plantCareTaskService;
     private readonly IPlantRepository _plantRepository;
     private readonly IPlantTaskRepository _plantTaskRepository;
+    private readonly ISeedlingLifecycleService _seedlingLifecycleService;
+    private readonly INotificationRepository _notificationRepository;
 
     public CaregiverController(
         ITravelModeService travelModeService,
@@ -33,7 +36,9 @@ public class CaregiverController : ControllerBase
         IPlantCatalogQueryService plantCatalogQueryService,
         IPlantCareTaskService plantCareTaskService,
         IPlantRepository plantRepository,
-        IPlantTaskRepository plantTaskRepository)
+        IPlantTaskRepository plantTaskRepository,
+        ISeedlingLifecycleService seedlingLifecycleService,
+        INotificationRepository notificationRepository)
     {
         _travelModeService = travelModeService;
         _locationAreaService = locationAreaService;
@@ -42,6 +47,8 @@ public class CaregiverController : ControllerBase
         _plantCareTaskService = plantCareTaskService;
         _plantRepository = plantRepository;
         _plantTaskRepository = plantTaskRepository;
+        _seedlingLifecycleService = seedlingLifecycleService;
+        _notificationRepository = notificationRepository;
     }
 
     /// <summary>Obtiene los ambientes del jardín, sus plantas y las tareas diarias de cuidado para el cuidador temporal.</summary>
@@ -71,9 +78,36 @@ public class CaregiverController : ControllerBase
                 null,
                 cancellationToken);
 
+            // Fix #3: incluir alertas climáticas activas (sourceType=weather) como tareas del cuidador
+            var allActiveNotifications = await _notificationRepository.ListByUserIdAsync(travelMode.UserId, cancellationToken);
+            var weatherAlertsByPlant = allActiveNotifications
+                .Where(n => n.SourceType == "weather" && n.TargetId.HasValue && n.ResolvedAt == null)
+                .GroupBy(n => n.TargetId!.Value)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
             var tasksByPlant = tasks
                 .GroupBy(t => t.PlantId)
-                .ToDictionary(g => g.Key, g => (IReadOnlyList<PlantTaskListItemDto>)g.ToList());
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            // Combinar tareas PlantTasks + alertas weather por planta
+            var allTasksByPlant = plants.ToDictionary(
+                p => p.Id,
+                p =>
+                {
+                    var plantTasks = tasksByPlant.TryGetValue(p.Id, out var t) ? t : Enumerable.Empty<PlantTaskListItemDto>();
+                    var climateAlerts = weatherAlertsByPlant.TryGetValue(p.Id, out var alerts)
+                        ? alerts.Select(a => new PlantTaskListItemDto(
+                            a.Id,
+                            p.Id,
+                            p.Name,
+                            "climate",
+                            a.Title,
+                            a.Body,
+                            "pending",
+                            a.CreatedAt))
+                        : Enumerable.Empty<PlantTaskListItemDto>();
+                    return (IReadOnlyList<PlantTaskListItemDto>)plantTasks.Concat(climateAlerts).ToList();
+                });
 
             var gardenAreas = areas.Select(area =>
             {
@@ -89,7 +123,7 @@ public class CaregiverController : ControllerBase
                         p.Moisture,
                         p.Status,
                         p.LifecycleStage,
-                        tasksByPlant.GetValueOrDefault(p.Id, Array.Empty<PlantTaskListItemDto>())
+                        allTasksByPlant.GetValueOrDefault(p.Id, Array.Empty<PlantTaskListItemDto>())
                     ))
                     .ToList();
 
@@ -115,7 +149,7 @@ public class CaregiverController : ControllerBase
                     p.Moisture,
                     p.Status,
                     p.LifecycleStage,
-                    tasksByPlant.GetValueOrDefault(p.Id, Array.Empty<PlantTaskListItemDto>())
+                    allTasksByPlant.GetValueOrDefault(p.Id, Array.Empty<PlantTaskListItemDto>())
                 ))
                 .ToList();
 
@@ -169,19 +203,24 @@ public class CaregiverController : ControllerBase
             var travelMode = await _travelModeService.ValidateTokenAsync(token, cancellationToken);
 
             var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
-            if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != travelMode.UserId || plant.LocationId != travelMode.LocationId || !plant.LocationAreaId.HasValue)
+            // Fix Bug #1: se eliminó el requisito de LocationAreaId para permitir semillas sin área asignada
+            if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != travelMode.UserId || plant.LocationId != travelMode.LocationId)
             {
                 throw new KeyNotFoundException("La planta no fue encontrada.");
             }
 
-            var areas = await _locationAreaRepository.GetAllByLocationIdAndUserIdAsync(
-                travelMode.LocationId,
-                travelMode.UserId,
-                cancellationToken);
-
-            if (!areas.Any(a => a.Id == plant.LocationAreaId.Value))
+            // Si la planta tiene área, verificar que pertenezca a la ubicación del viaje
+            if (plant.LocationAreaId.HasValue)
             {
-                throw new KeyNotFoundException("La planta no fue encontrada.");
+                var areas = await _locationAreaRepository.GetAllByLocationIdAndUserIdAsync(
+                    travelMode.LocationId,
+                    travelMode.UserId,
+                    cancellationToken);
+
+                if (!areas.Any(a => a.Id == plant.LocationAreaId.Value))
+                {
+                    throw new KeyNotFoundException("La planta no fue encontrada.");
+                }
             }
 
             var effectiveTaskId = request?.TaskId ?? taskId;
@@ -189,19 +228,35 @@ public class CaregiverController : ControllerBase
 
             if (normalizedTaskType is "water" or "watering" or "riego")
             {
-                var result = await _plantCareTaskService.RecordWateringAsync(
-                    plantId,
-                    travelMode.UserId,
-                    effectiveTaskId,
-                    watered: true,
-                    amount: null,
-                    unit: null,
-                    notes: string.IsNullOrWhiteSpace(request?.Notes) ? "Completado por cuidador" : request.Notes.Trim(),
-                    cancellationToken);
-
-                if (result is null)
+                // Fix Bug #1: semillas usan ConfirmSeedWateringAsync en lugar de RecordWateringAsync
+                var isSeed = string.Equals(plant.LifecycleStage, "seed", StringComparison.OrdinalIgnoreCase);
+                if (isSeed)
                 {
-                    throw new KeyNotFoundException("La planta no fue encontrada.");
+                    var confirmed = await _seedlingLifecycleService.ConfirmSeedWateringAsync(
+                        plantId,
+                        travelMode.UserId,
+                        cancellationToken);
+                    if (!confirmed)
+                    {
+                        throw new KeyNotFoundException("La semilla no fue encontrada.");
+                    }
+                }
+                else
+                {
+                    var result = await _plantCareTaskService.RecordWateringAsync(
+                        plantId,
+                        travelMode.UserId,
+                        effectiveTaskId,
+                        watered: true,
+                        amount: null,
+                        unit: null,
+                        notes: string.IsNullOrWhiteSpace(request?.Notes) ? "Completado por cuidador" : request.Notes.Trim(),
+                        cancellationToken);
+
+                    if (result is null)
+                    {
+                        throw new KeyNotFoundException("La planta no fue encontrada.");
+                    }
                 }
             }
             else if (normalizedTaskType is "diagnosis" or "diagnostico")

@@ -86,6 +86,41 @@ public sealed class PlantsControllerRecreationalFallbackTests
     }
 
     [Fact]
+    public async Task queCompleteLaFichaManualConElNombreIndicado()
+    {
+        var imageAnalyzer = new StubImageAnalyzer(UnidentifiedPlant());
+        var controller = CreateController(imageAnalyzer, new StubSpeciesIdentifier(UnidentifiedPlant()));
+
+        var response = await controller.CompleteSheet(
+            new BotanIA.Api.Contracts.Plants.CompletePlantSheetRequest
+            {
+                CommonName = "  Tomate  ",
+                ScientificName = " Solanum lycopersicum "
+            },
+            CancellationToken.None);
+
+        var result = Assert.IsType<PlantIdentificationResult>(
+            Assert.IsType<OkObjectResult>(response).Value);
+        Assert.Equal("Tomate", result.Planta);
+        Assert.Equal("Solanum lycopersicum", result.FichaPlanta?.NombreCientifico);
+        Assert.Equal(1, imageAnalyzer.CareCompletionCalls);
+    }
+
+    [Fact]
+    public async Task queRechaceCompletarLaFichaManualSinNombreComun()
+    {
+        var imageAnalyzer = new StubImageAnalyzer(UnidentifiedPlant());
+        var controller = CreateController(imageAnalyzer, new StubSpeciesIdentifier(UnidentifiedPlant()));
+
+        var response = await controller.CompleteSheet(
+            new BotanIA.Api.Contracts.Plants.CompletePlantSheetRequest { CommonName = " " },
+            CancellationToken.None);
+
+        Assert.IsType<BadRequestObjectResult>(response);
+        Assert.Equal(0, imageAnalyzer.CareCompletionCalls);
+    }
+
+    [Fact]
     public async Task queAlNoIdentificarNingunProveedorDevuelvaOrientacionParaLaFotoSinCompletarCuidados()
     {
         var imageAnalyzer = new StubImageAnalyzer(UnidentifiedPlant());

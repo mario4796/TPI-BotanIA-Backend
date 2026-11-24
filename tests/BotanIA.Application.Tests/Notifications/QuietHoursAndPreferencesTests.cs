@@ -24,13 +24,17 @@ public sealed class QuietHoursAndPreferencesTests
         var nightArtUtc = new DateTimeOffset(2026, 11, 13, 2, 30, 0, TimeSpan.Zero);
         Assert.True(QuietHoursEvaluator.ShouldDeferTelegram(prefs, "America/Argentina/Buenos_Aires", "normal", nightArtUtc));
         Assert.False(QuietHoursEvaluator.ShouldDeferTelegram(prefs, "America/Argentina/Buenos_Aires", "urgent", nightArtUtc));
+        Assert.True(QuietHoursEvaluator.ShouldDefer(prefs, "America/Argentina/Buenos_Aires", "normal", nightArtUtc));
+        Assert.False(QuietHoursEvaluator.ShouldDefer(prefs, "America/Argentina/Buenos_Aires", "urgent", nightArtUtc));
 
         // 15:00 UTC -> 12:00 ART (fuera del horario tranquilo)
         var noonArtUtc = new DateTimeOffset(2026, 11, 13, 15, 0, 0, TimeSpan.Zero);
         Assert.False(QuietHoursEvaluator.ShouldDeferTelegram(prefs, "America/Argentina/Buenos_Aires", "normal", noonArtUtc));
+        Assert.False(QuietHoursEvaluator.ShouldDefer(prefs, "America/Argentina/Buenos_Aires", "normal", noonArtUtc));
 
         prefs.UrgentOverride = false;
         Assert.True(QuietHoursEvaluator.ShouldDeferTelegram(prefs, "America/Argentina/Buenos_Aires", "urgent", nightArtUtc));
+        Assert.True(QuietHoursEvaluator.ShouldDefer(prefs, "America/Argentina/Buenos_Aires", "urgent", nightArtUtc));
     }
 
     [Fact]

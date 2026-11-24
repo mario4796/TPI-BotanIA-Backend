@@ -38,6 +38,12 @@ public class AnalyzePlantFormRequest
     public string? SuggestedName { get; set; }
 }
 
+public class CompletePlantSheetRequest
+{
+    public string? CommonName { get; set; }
+    public string? ScientificName { get; set; }
+}
+
 public class CreateSeedRequest
 {
     public string? CommonName { get; set; }
