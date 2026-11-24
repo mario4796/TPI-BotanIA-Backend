@@ -25,7 +25,7 @@ public class AdminController : ControllerBase
         _adminService = adminService;
     }
 
-    /// <summary>Consulta el consumo diario de las APIs externas configuradas (OpenWeather y PlantNet).</summary>
+    /// <summary>Consulta el consumo diario de las APIs externas configuradas (OpenWeather, PlantNet y Google Places).</summary>
     [HttpGet("api-usage")]
     [ProducesResponseType<List<ApiUsageSummary>>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
