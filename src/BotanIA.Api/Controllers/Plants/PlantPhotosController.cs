@@ -164,4 +164,54 @@ public sealed class PlantPhotosController(
                 detail: "Volvé a intentar el diagnóstico. La foto actual no se guardó.");
         }
     }
+
+    /// <summary>Sube o actualiza la foto de perfil de una planta o plantín.</summary>
+    [HttpPost("{id:guid}/photos")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(PlantRequestHelper.FormLimitWithPlantFields)]
+    [RequestFormLimits(MultipartBodyLengthLimit = PlantRequestHelper.FormLimitWithPlantFields)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateProfilePhoto(
+        Guid id,
+        [FromForm] UploadSeedlingPhotoRequest request, // o renombralo a UploadPlantPhotoRequest si querés que sea más genérico
+        CancellationToken cancellationToken)
+    {
+        if (PlantRequestHelper.ValidateRequiredImage(request.Photo) is { } imageError)
+        {
+            return BadRequest(imageError);
+        }
+
+        await using var upload = request.Photo!.OpenReadStream();
+        try
+        {
+            await using var imageStream = await imageNormalizer.NormalizeAsync(upload, cancellationToken);
+            var updated = await photoService.UpdateProfilePhotoAsync(
+                id,
+                User.GetUserId(),
+                imageStream,
+                "image/jpeg",
+                cancellationToken);
+
+            if (!updated)
+            {
+                return NotFound(new ProblemDetails
+                {
+                    Title = "Planta no encontrada",
+                    Detail = $"No se encontró la planta con ID '{id}' para este usuario."
+                });
+            }
+
+            return NoContent();
+        }
+        catch (InvalidDataException exception)
+        {
+            return BadRequest(new ProblemDetails
+            {
+                Title = "La imagen no se pudo procesar.",
+                Detail = exception.Message
+            });
+        }
+    }
 }

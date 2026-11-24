@@ -165,36 +165,7 @@ public sealed class SeedlingLifecycleService : ISeedlingLifecycleService
         return true;
     }
 
-    public async Task<SeedlingSheetDataDto?> UploadSeedlingPhotoAsync(
-        Guid plantId,
-        Guid userId,
-        Stream imageStream,
-        string contentType,
-        CancellationToken cancellationToken = default)
-    {
-        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
-        if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != userId)
-        {
-            return null;
-        }
-
-        var storageKey = await _plantPhotoStorage.SaveAsync(imageStream, contentType, cancellationToken);
-
-        var photoRecord = new PlantPhoto
-        {
-            PlantId = plant.Id,
-            StorageKey = storageKey,
-            Kind = "profile",
-            AltText = plant.Name,
-            CreatedAt = DateTimeOffset.UtcNow,
-            CapturedAt = DateTimeOffset.UtcNow
-        };
-
-        await _plantPhotoRepository.AddAsync(photoRecord, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return await _plantReadRepository.GetSeedlingSheetByIdAsync(plantId, userId, cancellationToken);
-    }
+   
 
     public async Task<bool> SetSeedlingMilestoneAsync(
         Guid plantId,

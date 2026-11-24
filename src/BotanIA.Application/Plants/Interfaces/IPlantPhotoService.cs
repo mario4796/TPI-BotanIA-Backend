@@ -13,4 +13,10 @@ public interface IPlantPhotoService
         Guid photoId,
         Guid userId,
         CancellationToken cancellationToken = default);
+    Task<bool> UpdateProfilePhotoAsync(
+      Guid plantId,
+      Guid userId,
+      Stream imageStream,
+      string contentType,
+      CancellationToken cancellationToken = default);
 }
