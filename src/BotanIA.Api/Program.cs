@@ -25,6 +25,7 @@ using BotanIA.Infrastructure;
 using BotanIA.Infrastructure.Climate;
 using BotanIA.Infrastructure.Devices;
 using BotanIA.Infrastructure.Notifications;
+using BotanIA.Infrastructure.Nurseries;
 using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Infrastructure.Store;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -141,6 +142,15 @@ try
     builder.Services.Configure<OutbreakOptions>(builder.Configuration.GetSection(OutbreakOptions.SectionName));
     builder.Services.Configure<VapidOptions>(builder.Configuration.GetSection(VapidOptions.SectionName));
     builder.Services.Configure<TelegramOptions>(builder.Configuration.GetSection(TelegramOptions.SectionName));
+    builder.Services.PostConfigure<TelegramOptions>(options =>
+    {
+        // Telegram solo funciona en producción, incluso si hay secretos locales habilitados.
+        if (!builder.Environment.IsProduction())
+        {
+            options.Enabled = false;
+            options.UsePolling = false;
+        }
+    });
     builder.Services.AddOptions<EmailOptions>()
         .Bind(builder.Configuration.GetSection(EmailOptions.SectionName))
         .Validate(o => o.TimeoutSeconds is >= 1 and <= 60, "Email:TimeoutSeconds debe estar entre 1 y 60.")
@@ -160,6 +170,7 @@ try
     builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
     builder.Services.Configure<PlantNetOptions>(builder.Configuration.GetSection(PlantNetOptions.SectionName));
     builder.Services.Configure<ApiLimitsOptions>(builder.Configuration.GetSection(ApiLimitsOptions.SectionName));
+    builder.Services.Configure<GooglePlacesOptions>(builder.Configuration.GetSection(GooglePlacesOptions.SectionName));
     builder.Services.Configure<ShippingOptions>(builder.Configuration.GetSection(ShippingOptions.SectionName));
 
     var jwtSettings = builder.Configuration.GetSection("JwtSettings");

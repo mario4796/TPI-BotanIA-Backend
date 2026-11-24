@@ -32,11 +32,18 @@ Features en Application: `Users`, `Auth`, `Locations`, `Plants`, `Devices`, `Sen
 - El historial toma la primera muestra disponible y luego una cada `Mqtt:HistoryIntervalSeconds` (30 segundos por defecto), por dispositivo. El intervalo se calcula desde el ultimo guardado en la BDD y se conserva al reiniciar la API. No es un promedio ni modifica datos anteriores. La conectividad se actualiza con cada mensaje.
 - La recuperacion de contraseña todavia no tiene endpoint implementado.
 
-## Control de luces del prototipo
+## Protocolo único del ESP32
 
-- PUT /api/devices/{id}/lighting autoriza al propietario y valida brillo entero de 15 a 50 %. Solo informa exito tras ACK correlacionado del ESP32.
-- Topics lighting/set y lighting/ack bajo el prefijo y externalId del dispositivo; comandos no retenidos con vencimiento. Revisar ACL del broker para habilitar esas operaciones y clientId botania-light-*.
-- Firmware 1.2.0 agrega ledBrightness opcional a telemetria y conserva el brillo en Preferences. Backend mantiene compatibilidad con telemetria anterior.
+- El esquema completo para crear una base vacía está en `scripts/01-create-schema.sql`; `ScriptBDD.txt` es su copia sincronizada. Ambos incluyen las columnas de configuración reportada del ESP32. Al recrear desde ese esquema no volver a aplicar el ALTER incremental de esas columnas.
+
+- Firmware ESP-IDF rc5 y web usan únicamente el contrato `version: 2` sobre `telemetry`, `status`, `config/state`/`config/ack` y `command/set`/`command/ack`. No hay telemetría paralela ni endpoint `/lighting`.
+- `DeviceDto.state` contiene configuración y estado del equipo. Una única ingestión/caché alimenta ambiente, cuatro suelos, depósito, conectividad e historial. El estado es null mientras el equipo no reporta configuración; no representa soporte a otro firmware.
+- Se preservan los IDs y datos históricos. `soil_moisture` conserva el resumen de la planta conectada a la bomba mediante `config.pumpPlant`. `soil_moisture_1` a `_4` alimentan las cuatro asignaciones e historiales por posición física; no cambiar su significado cuando cambia la bomba. `DeviceDto.assignments` enumera posiciones 0..3; `plantId` resume solamente la posición 0.
+- Una posición activa admite una planta y cada planta una sola asignación activa. El domicilio debe coincidir; si el dispositivo no tiene sector, admite plantas de todo ese domicilio; si lo tiene, exige ese sector. Liberar una posición conserva las otras, y retirar el equipo libera todas. Revisar `docs/sql/device-plant-channels.sql` para bases existentes o usar el esquema completo para bases nuevas.
+- La configuración completa se persiste antes del ACK exacto. `PUT /api/devices/{id}/settings` verifica propiedad, frescura, bootId, epoch y revisión, y espera confirmación real. El formulario no sobrescribe conflictos automáticamente.
+- Los nombres del LCD se derivan de las cuatro asignaciones, con `Planta N` en posiciones vacías y abreviación a 24 bytes UTF-8 sin cortar grafemas. `DeviceNameSyncWorker` reconcilia mediante `IDeviceNames` y comandos con revisión, solo con cuenta activa, telemetría fresca y fuera del servicio. La asignación se guarda aun desconectado; `DeviceDto.namesSync` queda pendiente hasta un reporte real del equipo. Un ACK no altera la configuración reportada. Desde rc10 también se sincroniza `enabled` (cuatro booleanos derivados de las asignaciones) en el mismo patch. Pendiente exige confirmar nombres y activación; canales vacíos no aportan muestras ni alertas de suelo. No aceptar `names` ni `enabled` en el PATCH público de ajustes ni mezclar perfiles/riego en esta sincronización. Suelo/luz usan valores predeterminados y solo el depósito requiere calibración.
+- El LCD controla configuración local y servicio; no se usan pulsadores externos. MQTT se suspende en servicio y vuelve al salir.
+- Desplegar firmware, backend y frontend coordinados. Revisar `docs/device-protocol.md`, migración y ACL; no se aplican automáticamente.
 
 ## Baja y reactivacion de dispositivos
 
@@ -47,3 +54,7 @@ Features en Application: `Users`, `Auth`, `Locations`, `Plants`, `Devices`, `Sen
 - La baja conserva el historial y cierra la asignacion a planta. El propietario puede volver a registrar el mismo ID para reactivarlo, con nombre y ubicacion nuevos.
 - No transferir un ID a otra cuenta desde el alta: lookup y registro siguen verificando propiedad. Reactivar reutiliza la misma fila y sensores y espera telemetria nueva, sin duplicar historial.
 - Lookup devuelve `alreadyRegistered` como resultado normal para IDs activos o pertenecientes a otra cuenta, sin exponer datos del propietario. El alta conserva el rechazo HTTP 409 para duplicados; para cambiar de planta se usa la configuracion o baja y reactivacion del propio equipo.
+
+AHT20 y luminosidad: una lectura común por dispositivo para las cuatro plantas.
+Los perfiles de planta no envían parámetros a esos sensores; solo afectan suelo
+y riego. No duplicar sensores ambientales por cada asignación.

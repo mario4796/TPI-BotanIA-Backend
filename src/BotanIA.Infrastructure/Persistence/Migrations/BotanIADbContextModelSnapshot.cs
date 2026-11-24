@@ -98,6 +98,39 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BotanIA.Domain.Entities.ApiUsageDaily", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ApiName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("api_name");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<int>("RequestCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("request_count");
+
+                    b.HasKey("Id")
+                        .HasName("pk_api_usage_dailies");
+
+                    b.HasIndex("ApiName", "Date")
+                        .IsUnique()
+                        .HasDatabaseName("uq_api_usage_dailies_api_name_date");
+
+                    b.ToTable("api_usage_dailies", "guidance");
+                });
+
             modelBuilder.Entity("BotanIA.Domain.Entities.AppUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -147,6 +180,11 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("freemium")
                         .HasColumnName("plan_tier");
 
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("role");
+
                     b.Property<long?>("TelegramChatId")
                         .HasColumnType("bigint")
                         .HasColumnName("telegram_chat_id");
@@ -158,6 +196,14 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("TelegramLinkExpiresAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("telegram_link_expires_at");
+
+                    b.Property<DateTimeOffset?>("TelegramLinkedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("telegram_linked_at");
+
+                    b.Property<string>("TelegramUsername")
+                        .HasColumnType("text")
+                        .HasColumnName("telegram_username");
 
                     b.Property<string>("TemperatureUnit")
                         .IsRequired()
@@ -281,6 +327,14 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ConfigurationReceivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("configuration_received_at");
+
+                    b.Property<string>("ReportedConfiguration")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("reported_configuration");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -578,6 +632,9 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("assigned_at");
 
+                    b.Property<int>("Channel").ValueGeneratedOnAdd().HasColumnType("integer")
+                        .HasColumnName("channel").HasDefaultValue(0);
+
                     b.Property<Guid>("DeviceId")
                         .HasColumnType("uuid")
                         .HasColumnName("device_id");
@@ -593,9 +650,12 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_device_plant_assignment");
 
-                    b.HasIndex("DeviceId")
+                    b.HasIndex("DeviceId", "Channel")
                         .IsUnique()
                         .HasDatabaseName("ux_device_active_assignment")
+                        .HasFilter("unassigned_at IS NULL");
+
+                    b.HasIndex("PlantId").IsUnique().HasDatabaseName("ux_plant_active_assignment")
                         .HasFilter("unassigned_at IS NULL");
 
                     b.HasIndex("PlantId", "AssignedAt")
@@ -604,6 +664,7 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
 
                     b.ToTable("device_plant_assignment", "iot", t =>
                         {
+                            t.HasCheckConstraint("ck_assignment_channel", "channel BETWEEN 0 AND 3");
                             t.HasCheckConstraint("ck_assignment_dates", "unassigned_at IS NULL OR unassigned_at >= assigned_at");
                         });
                 });
@@ -732,6 +793,11 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("assessed_at");
 
+                    b.Property<string>("ConditionLabel")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("condition_label");
+
                     b.Property<decimal?>("Confidence")
                         .HasPrecision(5, 4)
                         .HasColumnType("numeric(5,4)")
@@ -742,9 +808,23 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("health_status");
 
+                    b.Property<decimal?>("LightPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("light_percent");
+
+                    b.Property<Guid?>("PhotoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("photo_id");
+
                     b.Property<Guid>("PlantId")
                         .HasColumnType("uuid")
                         .HasColumnName("plant_id");
+
+                    b.Property<decimal?>("SoilMoisture")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("soil_moisture");
 
                     b.Property<string>("Source")
                         .IsRequired()
@@ -756,11 +836,29 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("summary");
 
+                    b.Property<decimal?>("TemperatureC")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("temperature_c");
+
+                    b.Property<string>("TriggerCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("trigger_code");
+
                     b.HasKey("Id")
                         .HasName("pk_health_assessment");
 
                     b.HasIndex("AiRunId")
                         .HasDatabaseName("ix_health_assessment_ai_run_id");
+
+                    b.HasIndex("PhotoId")
+                        .HasDatabaseName("ix_health_assessment_photo_id");
+
+                    b.HasIndex("PlantId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_health_assessment_registration")
+                        .HasFilter("trigger_code = 'registration'");
 
                     b.HasIndex("PlantId", "AssessedAt")
                         .IsDescending(false, true)
@@ -773,6 +871,100 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_health_assessment_source", "source IN ('human', 'rule', 'ai')");
 
                             t.HasCheckConstraint("ck_health_assessment_status", "health_status IN ('healthy', 'recovering', 'stable', 'mild_stress', 'worsening', 'critical', 'unknown')");
+
+                            t.HasCheckConstraint("ck_health_assessment_trigger", "trigger_code IS NULL OR trigger_code IN ('registration', 'sensor', 'photo_diagnosis')");
+                        });
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.InterestItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Category")
+                        .HasColumnType("text")
+                        .HasColumnName("category");
+
+                    b.Property<string>("CommonName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("common_name");
+
+                    b.Property<string>("Confidence")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("baja")
+                        .HasColumnName("confidence");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Habit")
+                        .HasColumnType("text")
+                        .HasColumnName("habit");
+
+                    b.Property<Guid>("OwnerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_user_id");
+
+                    b.Property<string>("PhotoStorageKey")
+                        .HasColumnType("text")
+                        .HasColumnName("photo_storage_key");
+
+                    b.Property<string>("RecommendedLight")
+                        .HasColumnType("text")
+                        .HasColumnName("recommended_light");
+
+                    b.Property<string>("RecommendedSubstrate")
+                        .HasColumnType("text")
+                        .HasColumnName("recommended_substrate");
+
+                    b.Property<string>("ScientificName")
+                        .HasColumnType("text")
+                        .HasColumnName("scientific_name");
+
+                    b.Property<string>("VisualDiagnosis")
+                        .HasColumnType("text")
+                        .HasColumnName("visual_diagnosis");
+
+                    b.PrimitiveCollection<string[]>("Warnings")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("warnings")
+                        .HasDefaultValueSql("'{}'::text[]");
+
+                    b.Property<string>("WaterDemand")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("desconocida")
+                        .HasColumnName("water_demand");
+
+                    b.Property<string>("WateringCriteria")
+                        .HasColumnType("text")
+                        .HasColumnName("watering_criteria");
+
+                    b.HasKey("Id")
+                        .HasName("pk_interest_item");
+
+                    b.HasIndex("OwnerUserId", "CreatedAt")
+                        .HasDatabaseName("ix_interest_item_owner_created");
+
+                    b.HasIndex("OwnerUserId", "CommonName", "ScientificName")
+                        .HasDatabaseName("ux_interest_item_owner_plant");
+
+                    b.ToTable("interest_item", "garden", t =>
+                        {
+                            t.HasCheckConstraint("ck_interest_item_common_name_not_blank", "btrim(common_name) <> ''");
+
+                            t.HasCheckConstraint("ck_interest_item_confidence", "confidence IN ('alta', 'media', 'baja')");
+
+                            t.HasCheckConstraint("ck_interest_item_water_demand", "water_demand IN ('baja', 'media', 'alta', 'desconocida')");
                         });
                 });
 
@@ -972,6 +1164,10 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("now()");
 
+                    b.Property<DateTimeOffset?>("ExpectedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expected_at");
+
                     b.Property<string>("Icon")
                         .IsRequired()
                         .HasColumnType("text")
@@ -997,6 +1193,18 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("resolved_at");
 
+                    b.Property<bool>("SentViaPush")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("sent_via_push");
+
+                    b.Property<bool>("SentViaTelegram")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("sent_via_telegram");
+
                     b.Property<Guid>("SourceId")
                         .HasColumnType("uuid")
                         .HasColumnName("source_id");
@@ -1009,6 +1217,20 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("TargetId")
                         .HasColumnType("uuid")
                         .HasColumnName("target_id");
+
+                    b.Property<int>("TelegramAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("telegram_attempts");
+
+                    b.Property<string>("TelegramLastError")
+                        .HasColumnType("text")
+                        .HasColumnName("telegram_last_error");
+
+                    b.Property<DateTimeOffset?>("TelegramSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("telegram_sent_at");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -1026,9 +1248,15 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_notification_user_unread")
                         .HasFilter("read_at IS NULL");
 
+                    b.HasIndex("TargetId", "ExpectedAt")
+                        .IsUnique()
+                        .HasDatabaseName("ux_notification_active_weather_forecast")
+                        .HasFilter("source_type = 'weather' AND expected_at IS NOT NULL AND resolved_at IS NULL");
+
                     b.HasIndex("UserId", "CreatedAt")
                         .IsDescending(false, true)
-                        .HasDatabaseName("ix_notification_user_created");
+                        .HasDatabaseName("ix_notification_telegram_pending")
+                        .HasFilter("resolved_at IS NULL AND sent_via_telegram = false AND telegram_attempts < 3");
 
                     b.HasIndex("UserId", "SourceType", "SourceId")
                         .IsUnique()
@@ -1048,10 +1276,255 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_notification_source_type", "source_type IN ('task', 'sensor', 'diagnosis', 'weather', 'system')");
 
-                            t.HasCheckConstraint("ck_notification_target", "(kind = 'plant' AND target_id IS NOT NULL)\r\nOR (kind = 'device' AND target_id IS NOT NULL)\r\nOR (kind = 'general' AND target_id IS NULL)");
+                            t.HasCheckConstraint("ck_notification_target", "(kind = 'plant' AND target_id IS NOT NULL)\nOR (kind = 'device' AND target_id IS NOT NULL)\nOR (kind = 'general' AND target_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_notification_telegram_attempts", "telegram_attempts >= 0");
 
                             t.HasCheckConstraint("ck_notification_title_not_blank", "btrim(title) <> ''");
                         });
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.NotificationCategoryPreference", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("category");
+
+                    b.Property<bool>("EmailEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("email_enabled");
+
+                    b.Property<bool>("PushEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("push_enabled");
+
+                    b.Property<bool>("TelegramEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("telegram_enabled");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_notification_category_preference");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_notification_category_preference_user");
+
+                    b.HasIndex("UserId", "Category")
+                        .IsUnique()
+                        .HasDatabaseName("ux_notification_category_preference_user_category");
+
+                    b.ToTable("notification_category_preference", "inbox", t =>
+                        {
+                            t.HasCheckConstraint("ck_notification_category_preference_category", "category IN ('weather', 'plant_risks', 'watering', 'maintenance', 'sensors', 'weekly_summary')");
+                        });
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.NotificationPreferences", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<bool>("EmailEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("email_enabled");
+
+                    b.Property<TimeOnly>("QuietFrom")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("time without time zone")
+                        .HasDefaultValue(new TimeOnly(22, 0, 0))
+                        .HasColumnName("quiet_from");
+
+                    b.Property<bool>("QuietHoursEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("quiet_hours_enabled");
+
+                    b.Property<TimeOnly>("QuietTo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("time without time zone")
+                        .HasDefaultValue(new TimeOnly(8, 0, 0))
+                        .HasColumnName("quiet_to");
+
+                    b.Property<bool>("TelegramEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("telegram_enabled");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<bool>("UrgentOverride")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("urgent_override");
+
+                    b.HasKey("UserId")
+                        .HasName("pk_notification_preferences");
+
+                    b.ToTable("notification_preferences", "inbox");
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.Nursery", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AddressLine")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("address_line");
+
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("archived_at");
+
+                    b.Property<string>("Categories")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("categories");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("GooglePlaceId")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("google_place_id");
+
+                    b.Property<string>("HoursLabel")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("hours_label");
+
+                    b.Property<decimal>("Latitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("latitude");
+
+                    b.Property<decimal>("Longitude")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("numeric(9,6)")
+                        .HasColumnName("longitude");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_nursery");
+
+                    b.HasIndex("GooglePlaceId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_nursery_google_place")
+                        .HasFilter("google_place_id IS NOT NULL");
+
+                    b.ToTable("nursery", "garden", t =>
+                        {
+                            t.HasCheckConstraint("ck_nursery_address_not_blank", "btrim(address_line) <> ''");
+
+                            t.HasCheckConstraint("ck_nursery_categories_not_blank", "btrim(categories) <> ''");
+
+                            t.HasCheckConstraint("ck_nursery_hours_not_blank", "btrim(hours_label) <> ''");
+
+                            t.HasCheckConstraint("ck_nursery_latitude", "latitude BETWEEN -90 AND 90");
+
+                            t.HasCheckConstraint("ck_nursery_longitude", "longitude BETWEEN -180 AND 180");
+
+                            t.HasCheckConstraint("ck_nursery_name_not_blank", "btrim(name) <> ''");
+                        });
+
+                    
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.NurseryReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AuthorName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("author_name");
+
+                    b.Property<string>("Comment")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("comment");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<Guid>("NurseryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("nursery_id");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("integer")
+                        .HasColumnName("rating");
+
+                    b.HasKey("Id")
+                        .HasName("pk_nursery_review");
+
+                    b.HasIndex("NurseryId")
+                        .HasDatabaseName("ix_nursery_review_nursery");
+
+                    b.ToTable("nursery_review", "garden", t =>
+                        {
+                            t.HasCheckConstraint("ck_nursery_review_author_not_blank", "btrim(author_name) <> ''");
+
+                            t.HasCheckConstraint("ck_nursery_review_comment_not_blank", "btrim(comment) <> ''");
+
+                            t.HasCheckConstraint("ck_nursery_review_rating", "rating BETWEEN 1 AND 5");
+                        });
+
+                    
                 });
 
             modelBuilder.Entity("BotanIA.Domain.Entities.Plant", b =>
@@ -1068,6 +1541,14 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ArchivedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("archived_at");
+
+                    b.Property<int?>("CalculatedWateringIntervalHours")
+                        .HasColumnType("integer")
+                        .HasColumnName("calculated_watering_interval_hours");
+
+                    b.Property<DateTimeOffset?>("CotyledonsUnfoldedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cotyledons_unfolded_at");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -1114,13 +1595,36 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(8,2)")
                         .HasColumnName("pot_volume_liters");
 
+                    b.Property<DateTimeOffset?>("SeedlingStartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("seedling_started_at");
+
                     b.Property<Guid?>("SpeciesId")
                         .HasColumnType("uuid")
                         .HasColumnName("species_id");
 
+                    b.Property<DateTimeOffset?>("StemHardenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("stem_hardened_at");
+
+                    b.Property<DateTimeOffset?>("TransplantedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("transplanted_at");
+
+                    b.Property<DateTimeOffset?>("TrueLeavesAppearedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("true_leaves_appeared_at");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
+
+                    b.Property<string>("WateringSource")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("catalog")
+                        .HasColumnName("watering_source");
 
                     b.HasKey("Id")
                         .HasName("pk_plant");
@@ -1152,6 +1656,92 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_plant_name_not_blank", "btrim(name) <> ''");
 
                             t.HasCheckConstraint("ck_plant_pot_volume", "pot_volume_liters IS NULL OR pot_volume_liters > 0");
+
+                            t.HasCheckConstraint("ck_plant_watering_interval", "calculated_watering_interval_hours IS NULL OR calculated_watering_interval_hours > 0");
+
+                            t.HasCheckConstraint("ck_plant_watering_source", "watering_source IN ('catalog', 'fallback', 'sensor', 'user')");
+                        });
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.PlantCompatibility", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("RelationshipType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("relationship_type");
+
+                    b.Property<Guid>("SpeciesA_Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("species_a_id");
+
+                    b.Property<Guid>("SpeciesB_Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("species_b_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_plant_compatibility");
+
+                    b.ToTable("plant_compatibility", "garden");
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.PlantObservation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AuthorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("author_user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("HealthAssessmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("health_assessment_id");
+
+                    b.Property<string>("Note")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("PlantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("plant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_plant_observation");
+
+                    b.HasIndex("AuthorUserId")
+                        .HasDatabaseName("ix_plant_observation_author_user_id");
+
+                    b.HasIndex("PlantId")
+                        .HasDatabaseName("ix_plant_observation_plant_id");
+
+                    b.HasIndex("HealthAssessmentId", "CreatedAt")
+                        .HasDatabaseName("ix_plant_observation_assessment_time");
+
+                    b.ToTable("plant_observation", "garden", t =>
+                        {
+                            t.HasCheckConstraint("ck_plant_observation_note", "btrim(note) <> ''");
                         });
                 });
 
@@ -1504,6 +2094,10 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<int?>("BaseWateringIntervalHours")
+                        .HasColumnType("integer")
+                        .HasColumnName("base_watering_interval_hours");
+
                     b.Property<string>("Category")
                         .HasColumnType("text")
                         .HasColumnName("category");
@@ -1529,6 +2123,14 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<string>("WateringCriterion")
+                        .HasColumnType("text")
+                        .HasColumnName("watering_criterion");
+
+                    b.Property<string>("WateringDemand")
+                        .HasColumnType("text")
+                        .HasColumnName("watering_demand");
+
                     b.HasKey("Id")
                         .HasName("pk_species");
 
@@ -1539,7 +2141,11 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
 
                     b.ToTable("species", "garden", t =>
                         {
+                            t.HasCheckConstraint("ck_species_base_watering_interval", "base_watering_interval_hours IS NULL OR base_watering_interval_hours > 0");
+
                             t.HasCheckConstraint("ck_species_common_name_not_blank", "btrim(common_name) <> ''");
+
+                            t.HasCheckConstraint("ck_species_watering_demand", "watering_demand IS NULL OR watering_demand IN ('low', 'medium', 'high', 'unknown')");
                         });
                 });
 
@@ -1676,12 +2282,28 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_health_assessment_ai_run_ai_run_id");
 
+                    b.HasOne("BotanIA.Domain.Entities.PlantPhoto", null)
+                        .WithMany()
+                        .HasForeignKey("PhotoId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_health_assessment_plant_photos_photo_id");
+
                     b.HasOne("BotanIA.Domain.Entities.Plant", null)
                         .WithMany()
                         .HasForeignKey("PlantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_health_assessment_plants_plant_id");
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.InterestItem", b =>
+                {
+                    b.HasOne("BotanIA.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_interest_item_app_user_owner_user_id");
                 });
 
             modelBuilder.Entity("BotanIA.Domain.Entities.Location", b =>
@@ -1714,6 +2336,36 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_notifications_app_user_user_id");
                 });
 
+            modelBuilder.Entity("BotanIA.Domain.Entities.NotificationCategoryPreference", b =>
+                {
+                    b.HasOne("BotanIA.Domain.Entities.NotificationPreferences", null)
+                        .WithMany("Categories")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_notification_category_preference_notification_preferences_u");
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.NotificationPreferences", b =>
+                {
+                    b.HasOne("BotanIA.Domain.Entities.AppUser", null)
+                        .WithOne()
+                        .HasForeignKey("BotanIA.Domain.Entities.NotificationPreferences", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_notification_preferences_app_user_user_id");
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.NurseryReview", b =>
+                {
+                    b.HasOne("BotanIA.Domain.Entities.Nursery", null)
+                        .WithMany("Reviews")
+                        .HasForeignKey("NurseryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_nursery_review_nursery_nursery_id");
+                });
+
             modelBuilder.Entity("BotanIA.Domain.Entities.Plant", b =>
                 {
                     b.HasOne("BotanIA.Domain.Entities.AppUser", null)
@@ -1743,6 +2395,30 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_plant_location_location_id_owner_user_id");
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.PlantObservation", b =>
+                {
+                    b.HasOne("BotanIA.Domain.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("AuthorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_plant_observation_app_user_author_user_id");
+
+                    b.HasOne("BotanIA.Domain.Entities.HealthAssessment", null)
+                        .WithMany()
+                        .HasForeignKey("HealthAssessmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_plant_observation_health_assessment_health_assessment_id");
+
+                    b.HasOne("BotanIA.Domain.Entities.Plant", null)
+                        .WithMany()
+                        .HasForeignKey("PlantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_plant_observation_plant_plant_id");
                 });
 
             modelBuilder.Entity("BotanIA.Domain.Entities.PlantPhoto", b =>
@@ -1811,6 +2487,16 @@ namespace BotanIA.Infrastructure.Persistence.Migrations
                         .HasForeignKey("TelemetryMessageId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_sensor_reading_telemetry_message");
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.NotificationPreferences", b =>
+                {
+                    b.Navigation("Categories");
+                });
+
+            modelBuilder.Entity("BotanIA.Domain.Entities.Nursery", b =>
+                {
+                    b.Navigation("Reviews");
                 });
 #pragma warning restore 612, 618
         }

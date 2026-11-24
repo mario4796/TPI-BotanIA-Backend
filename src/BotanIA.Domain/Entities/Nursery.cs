@@ -9,6 +9,7 @@ public class Nursery
     public decimal Longitude { get; set; }
     public string HoursLabel { get; set; } = null!;
     public string Categories { get; set; } = null!;
+    public string? GooglePlaceId { get; set; }
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ArchivedAt { get; set; }
     public List<NurseryReview> Reviews { get; set; } = [];

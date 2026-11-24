@@ -24,4 +24,7 @@
     <ProjectReference Include="..\..\src\BotanIA.Api\BotanIA.Api.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\Fixtures\device-telemetry.json" Link="device-telemetry.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

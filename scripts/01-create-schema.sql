@@ -1,5 +1,7 @@
 -- BotanIA MVP2 - Creación del esquema PostgreSQL unificado y completo
 -- Ejecutar sobre una base vacía.
+-- Fuente: scripts/01-create-schema.sql; ScriptBDD.txt mantiene una copia sincronizada.
+-- Incluye las columnas de configuración reportada del ESP32; no aplicar después su ALTER incremental.
 
 BEGIN;
 
@@ -280,6 +282,7 @@ CREATE TABLE garden.nursery (
                                 categories text NOT NULL,
                                 created_at timestamptz NOT NULL DEFAULT now(),
                                 archived_at timestamptz,
+                                google_place_id character varying(256),
                                 CONSTRAINT ck_nursery_name_not_blank CHECK (btrim(name) <> ''),
                                 CONSTRAINT ck_nursery_address_not_blank CHECK (btrim(address_line) <> ''),
                                 CONSTRAINT ck_nursery_hours_not_blank CHECK (btrim(hours_label) <> ''),
@@ -302,24 +305,9 @@ CREATE TABLE garden.nursery_review (
 
 CREATE INDEX ix_nursery_review_nursery ON garden.nursery_review(nursery_id);
 
-INSERT INTO garden.nursery (id, name, address_line, latitude, longitude, hours_label, categories, created_at) VALUES
-                                                                                                                  ('a1111111-1111-4111-8111-111111111111', 'Vivero orgánico EcoSemilla', 'Av. Santa Fe 3421, Palermo, CABA', -34.588700, -58.415800, 'Abierto · cierra 19:30', 'Plantas de interior,Sustratos y abonos', '2026-09-01 12:00:00+00'),
-                                                                                                                  ('a2222222-2222-4222-8222-222222222222', 'Vivero La Raíz', 'Honduras 4780, Palermo, CABA', -34.581000, -58.436000, 'Abierto · cierra 18:30', 'Plantas de interior,Macetas', '2026-09-01 12:00:00+00'),
-                                                                                                                  ('a3333333-3333-4333-8333-333333333333', 'Jardín botánico de suministros', 'Gorriti 5120, Palermo, CABA', -34.606500, -58.424500, 'Abierto · cierra 20:00', 'Plantines de huerta,Semillas y tierra', '2026-09-01 12:00:00+00'),
-                                                                                                                  ('a4444444-4444-4444-8444-444444444444', 'Vivero Norte', 'Av. Cabildo 2200, Belgrano, CABA', -34.562800, -58.458000, 'Abierto · cierra 19:00', 'Árboles,Plantas de exterior', '2026-09-01 12:00:00+00'),
-                                                                                                                  ('a5555555-5555-4555-8555-555555555555', 'Vivero Nueva Córdoba', 'Obispo Trejo 1200, Córdoba', -31.424000, -64.186000, 'Abierto · cierra 19:00', 'Plantas de interior,Sustratos y abonos', '2026-09-01 12:00:00+00'),
-                                                                                                                  ('a6666666-6666-4666-8666-666666666666', 'Vivero General Paz', 'Av. Poeta Lugones 250, Córdoba', -31.410000, -64.175000, 'Abierto · cierra 18:00', 'Plantines de huerta', '2026-09-01 12:00:00+00'),
-                                                                                                                  ('a7777777-7777-4777-8777-777777777777', 'Vivero Pichincha', 'San Martín 1400, Rosario', -32.948500, -60.644000, 'Abierto · cierra 19:30', 'Plantas de interior,Macetas', '2026-09-01 12:00:00+00'),
-                                                                                                                  ('a8888888-8888-4888-8888-888888888888', 'Vivero Fisherton', 'Bv. Wilde 1800, Rosario', -32.930000, -60.670000, 'Abierto · cierra 18:30', 'Árboles,Semillas y tierra', '2026-09-01 12:00:00+00');
-
-INSERT INTO garden.nursery_review (id, nursery_id, author_name, rating, comment, created_at) VALUES
-                                                                                                 ('b1111111-1111-4111-8111-111111111111', 'a1111111-1111-4111-8111-111111111111', 'Mariana R.', 5, 'Buena variedad de plantas de interior y sustratos. Me ayudaron a elegir una planta para un ambiente con poca luz.', '2026-10-02 18:30:00+00'),
-                                                                                                 ('b2222222-2222-4222-8222-222222222222', 'a1111111-1111-4111-8111-111111111111', 'Lucas P.', 4, 'Buen asesoramiento y precios claros. El sábado estaba lleno, pero atendieron rápido.', '2026-09-12 15:00:00+00'),
-                                                                                                 ('b3333333-3333-4333-8333-333333333333', 'a2222222-2222-4222-8222-222222222222', 'Sofía M.', 5, 'Maceta y planta salieron sanas. Volvería a comprar el sustrato.', '2026-10-02 18:30:00+00'),
-                                                                                                 ('b4444444-4444-4444-8444-444444444444', 'a3333333-3333-4333-8333-333333333333', 'Ana G.', 5, 'Conseguí plantines de huerta y tierra en el mismo lugar.', '2026-09-12 15:00:00+00'),
-                                                                                                 ('b5555555-5555-4555-8555-555555555555', 'a3333333-3333-4333-8333-333333333333', 'Diego F.', 4, 'Buena semilla de estación. El local cierra puntual.', '2026-10-02 18:30:00+00'),
-                                                                                                 ('b6666666-6666-4666-8666-666666666666', 'a5555555-5555-4555-8555-555555555555', 'Valentina S.', 5, 'Tienen plantas chicas para balcón y explican el riego.', '2026-10-02 18:30:00+00'),
-                                                                                                 ('b7777777-7777-4777-8777-777777777777', 'a7777777-7777-4777-8777-777777777777', 'Martín L.', 4, 'Buena atención y macetas de varios tamaños.', '2026-09-12 15:00:00+00');
+CREATE UNIQUE INDEX ux_nursery_google_place
+    ON garden.nursery (google_place_id)
+    WHERE google_place_id IS NOT NULL;
 
 -- ============================================================================
 -- SEMILLAS Y CATÁLOGO BASE DE ESPECIES Y COMPATIBILIDAD
@@ -536,6 +524,8 @@ CREATE TABLE iot.device (
     last_seen_at timestamptz,
     current_boot_id uuid,
     last_telemetry_observed_at timestamptz,
+    reported_configuration jsonb,
+    configuration_received_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     retired_at timestamptz,
@@ -587,16 +577,21 @@ CREATE TABLE iot.device_plant_assignment (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     device_id uuid NOT NULL REFERENCES iot.device(id),
     plant_id uuid NOT NULL REFERENCES garden.plant(id),
+    channel integer NOT NULL DEFAULT 0,
     assigned_at timestamptz NOT NULL DEFAULT now(),
     unassigned_at timestamptz,
+    CONSTRAINT ck_assignment_channel CHECK (channel BETWEEN 0 AND 3),
     CONSTRAINT ck_assignment_dates CHECK (
         unassigned_at IS NULL OR unassigned_at >= assigned_at
     )
 );
 
 CREATE UNIQUE INDEX ux_device_active_assignment
-    ON iot.device_plant_assignment(device_id)
+    ON iot.device_plant_assignment(device_id, channel)
     WHERE unassigned_at IS NULL;
+
+CREATE UNIQUE INDEX ux_plant_active_assignment
+    ON iot.device_plant_assignment(plant_id) WHERE unassigned_at IS NULL;
 
 CREATE INDEX ix_assignment_plant_history
     ON iot.device_plant_assignment(plant_id, assigned_at DESC);
@@ -1263,6 +1258,10 @@ COMMENT ON TABLE garden.location_area IS
     'Sector dentro de un domicilio, por ejemplo Patio delantero, Patio trasero, Balcón o Living.';
 COMMENT ON TABLE iot.device_command IS
     'Una solicitud aceptada no implica ejecución física confirmada.';
+COMMENT ON COLUMN iot.device.reported_configuration IS
+    'Configuración completa reportada por el ESP32, incluidas sus calibraciones locales. Se persiste antes de confirmar la revisión al equipo.';
+COMMENT ON COLUMN iot.device.configuration_received_at IS
+    'Fecha de recepción de la configuración reportada. No acredita por sí sola una medición reciente ni conexión activa.';
 COMMENT ON TABLE iot.device_command_event IS
     'Historial auditable de transiciones y confirmaciones del dispositivo.';
 COMMENT ON TABLE inbox.notifications IS

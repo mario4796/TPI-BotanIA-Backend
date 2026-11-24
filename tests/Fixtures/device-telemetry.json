@@ -1,0 +1,49 @@
+{
+  "version": 2,
+  "deviceId": "esp32-botania-01",
+  "bootId": "9a16bdad-557f-4209-89b4-c5562df43e2a",
+  "sequence": 12,
+  "observedAt": "2026-11-21T15:00:00Z",
+  "firmwareVersion": "3.0.0-idf-rc5",
+  "rssi": -60,
+  "uptimeMs": 50000,
+  "sampleAgeMs": 300,
+  "service": false,
+  "pump": false,
+  "pumpReason": "manual",
+  "persistenceFault": false,
+  "config": {
+    "epoch": 7,
+    "revision": 3,
+    "pending": true,
+    "ledBrightness": 20,
+    "logoBrightness": 20,
+    "screenBrightness": 70,
+    "logoColor": 48296,
+    "logoEffect": 1,
+    "buzzer": true,
+    "dimSec": 60,
+    "pumpPlant": 0,
+    "names": ["Planta 1", "Planta 2", "Planta 3", "Planta 4"],
+    "soilCalibration": [
+      {"dry": 3000, "wet": 1200, "valid": true},
+      {"dry": 3000, "wet": 1200, "valid": true},
+      {"dry": 3000, "wet": 1200, "valid": true},
+      {"dry": 3000, "wet": 1200, "valid": true}
+    ]
+  },
+  "readings": {
+    "soil": [
+      {"channel": 0, "raw": 2000, "calibrated": true, "valid": true, "percent": 40},
+      {"channel": 1, "raw": 2001, "calibrated": true, "valid": true, "percent": 41},
+      {"channel": 2, "raw": 2002, "calibrated": true, "valid": true, "percent": 42},
+      {"channel": 3, "raw": 2003, "calibrated": true, "valid": true, "percent": 43}
+    ],
+    "temperature": 24.5,
+    "airHumidity": 61,
+    "lightRaw": 900,
+    "light": 78,
+    "tankPercent": 70,
+    "distanceCm": 12
+  }
+}
