@@ -1,0 +1,38 @@
+-- Viveros reales de Google Places.
+-- Lo corre quien tenga permisos sobre Neon. Se puede ejecutar más de una vez.
+-- Borra solo los 8 viveros de prueba y sus opiniones. No toca otras tablas.
+
+BEGIN;
+
+DELETE FROM garden.nursery_review
+WHERE nursery_id IN (
+    'a1111111-1111-4111-8111-111111111111',
+    'a2222222-2222-4222-8222-222222222222',
+    'a3333333-3333-4333-8333-333333333333',
+    'a4444444-4444-4444-8444-444444444444',
+    'a5555555-5555-4555-8555-555555555555',
+    'a6666666-6666-4666-8666-666666666666',
+    'a7777777-7777-4777-8777-777777777777',
+    'a8888888-8888-4888-8888-888888888888'
+);
+
+DELETE FROM garden.nursery
+WHERE id IN (
+    'a1111111-1111-4111-8111-111111111111',
+    'a2222222-2222-4222-8222-222222222222',
+    'a3333333-3333-4333-8333-333333333333',
+    'a4444444-4444-4444-8444-444444444444',
+    'a5555555-5555-4555-8555-555555555555',
+    'a6666666-6666-4666-8666-666666666666',
+    'a7777777-7777-4777-8777-777777777777',
+    'a8888888-8888-4888-8888-888888888888'
+);
+
+ALTER TABLE garden.nursery
+    ADD COLUMN IF NOT EXISTS google_place_id character varying(256);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_nursery_google_place
+    ON garden.nursery (google_place_id)
+    WHERE google_place_id IS NOT NULL;
+
+COMMIT;

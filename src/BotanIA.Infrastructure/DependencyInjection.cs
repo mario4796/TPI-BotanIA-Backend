@@ -37,6 +37,7 @@ using BotanIA.Infrastructure.Repositories.Store;
 using BotanIA.Infrastructure.Repositories.ApiUsage;
 using BotanIA.Infrastructure.Repositories.Interests;
 using BotanIA.Infrastructure.Repositories.Notifications;
+using BotanIA.Infrastructure.Nurseries;
 using BotanIA.Infrastructure.Repositories.Nurseries;
 using BotanIA.Infrastructure.Storage;
 using BotanIA.Infrastructure.Store;
@@ -164,6 +165,13 @@ public static class DependencyInjection
         services.AddScoped<IRecommendationRepository, RecommendationRepository>();
 
         services.AddSingleton(openWeatherOptions);
+        services.AddSingleton<GooglePlacesResponseCache>();
+        services.AddHttpClient<INurseryPlacesProvider, GooglePlacesClient>((serviceProvider, client) =>
+        {
+            var options = serviceProvider.GetRequiredService<IOptions<GooglePlacesOptions>>().Value;
+            client.BaseAddress = new Uri(options.BaseUrl.TrimEnd('/') + "/");
+            client.Timeout = TimeSpan.FromSeconds(Math.Clamp(options.TimeoutSeconds, 1, 60));
+        });
         services.AddHttpClient<IWeatherProvider, OpenWeatherClient>(client =>
         {
             client.BaseAddress = new Uri(openWeatherOptions.BaseUrl.TrimEnd('/') + "/");
