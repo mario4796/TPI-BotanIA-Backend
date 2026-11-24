@@ -23,18 +23,22 @@ public sealed record NurserySummaryDto(
     IReadOnlyList<string> Categories,
     decimal? Rating,
     int ReviewCount,
-    bool IsNearest);
+    bool IsNearest,
+    string? GooglePlaceId = null,
+    string? GoogleMapsUri = null);
 
 public sealed record NurseryReviewsDto(
     Guid NurseryId,
     string Name,
     decimal? Rating,
     int ReviewCount,
-    IReadOnlyList<NurseryReviewDto> Reviews);
+    IReadOnlyList<NurseryReviewDto> Reviews,
+    string? GoogleMapsUri = null);
 
 public sealed record NurseryReviewDto(
     Guid Id,
     string AuthorName,
     int Rating,
     string Comment,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    string? AuthorUri = null);

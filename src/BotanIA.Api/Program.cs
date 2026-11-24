@@ -19,6 +19,7 @@ using BotanIA.Infrastructure;
 using BotanIA.Infrastructure.Climate;
 using BotanIA.Infrastructure.Devices;
 using BotanIA.Infrastructure.Notifications;
+using BotanIA.Infrastructure.Nurseries;
 using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Infrastructure.Store;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -123,6 +124,7 @@ try
     builder.Services.Configure<LmStudioOptions>(builder.Configuration.GetSection("LmStudio"));
     builder.Services.Configure<PlantNetOptions>(builder.Configuration.GetSection(PlantNetOptions.SectionName));
     builder.Services.Configure<ApiLimitsOptions>(builder.Configuration.GetSection(ApiLimitsOptions.SectionName));
+    builder.Services.Configure<GooglePlacesOptions>(builder.Configuration.GetSection(GooglePlacesOptions.SectionName));
     builder.Services.Configure<ShippingOptions>(builder.Configuration.GetSection(ShippingOptions.SectionName));
 
     var jwtSettings = builder.Configuration.GetSection("JwtSettings");
