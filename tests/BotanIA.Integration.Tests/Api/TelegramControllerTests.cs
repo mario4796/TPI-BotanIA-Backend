@@ -55,7 +55,7 @@ public sealed class TelegramControllerTests
     [Fact]
     public async Task queElWebhookValideElHeaderSecretoYProceseUpdatesValidos()
     {
-        using var app = new ApiTestFactory();
+        using var app = new ApiTestFactory(environment: "Production");
         app.Telegram.Setup(s => s.ProcessUpdateAsync(
                 It.Is<TelegramUpdate>(u => u.UpdateId == 42),
                 It.IsAny<CancellationToken>()))
@@ -66,6 +66,15 @@ public sealed class TelegramControllerTests
 
         var missingHeader = await client.PostAsJsonAsync("/api/telegram/webhook", payload);
         Assert.Equal(HttpStatusCode.Unauthorized, missingHeader.StatusCode);
+        app.Telegram.Verify(s => s.ProcessUpdateAsync(It.IsAny<TelegramUpdate>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        using var invalidRequest = new HttpRequestMessage(HttpMethod.Post, "/api/telegram/webhook")
+        {
+            Content = JsonContent.Create(payload)
+        };
+        invalidRequest.Headers.Add("X-Telegram-Bot-Api-Secret-Token", "secreto-incorrecto");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.SendAsync(invalidRequest)).StatusCode);
+        app.Telegram.Verify(s => s.ProcessUpdateAsync(It.IsAny<TelegramUpdate>(), It.IsAny<CancellationToken>()), Times.Never);
 
         using var validRequest = new HttpRequestMessage(HttpMethod.Post, "/api/telegram/webhook")
         {
@@ -76,6 +85,26 @@ public sealed class TelegramControllerTests
         var ok = await client.SendAsync(validRequest);
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
         app.Telegram.VerifyAll();
+    }
+
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Testing")]
+    [InlineData("Staging")]
+    public async Task queElWebhookNoProceseUpdatesFueraDeProduccion(string environment)
+    {
+        using var app = new ApiTestFactory(environment: environment);
+        using var client = app.Client();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/telegram/webhook")
+        {
+            Content = JsonContent.Create(new TelegramUpdate { UpdateId = 42 })
+        };
+        request.Headers.Add("X-Telegram-Bot-Api-Secret-Token", "webhook-secret-de-prueba");
+
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        app.Telegram.VerifyNoOtherCalls();
     }
 
     [Fact]
