@@ -73,4 +73,35 @@ public sealed class PlantPhotoService : IPlantPhotoService
         var photo = await _plantPhotoRepository.GetByIdAsync(photoId, cancellationToken);
         return photo?.PlantId == plantId ? photo : null;
     }
+
+    public async Task<bool> UpdateProfilePhotoAsync(
+        Guid plantId,
+        Guid userId,
+        Stream imageStream,
+        string contentType,
+        CancellationToken cancellationToken = default)
+    {
+        var plant = await _plantRepository.GetByIdAsync(plantId, cancellationToken);
+        if (plant is null || plant.ArchivedAt is not null || plant.OwnerUserId != userId)
+        {
+            return false;
+        }
+
+        var storageKey = await _plantPhotoStorage.SaveAsync(imageStream, contentType, cancellationToken);
+
+        var photoRecord = new PlantPhoto
+        {
+            PlantId = plant.Id,
+            StorageKey = storageKey,
+            Kind = "profile",
+            AltText = plant.Name,
+            CreatedAt = DateTimeOffset.UtcNow,
+            CapturedAt = DateTimeOffset.UtcNow
+        };
+
+        await _plantPhotoRepository.AddAsync(photoRecord, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return true;
+    }
 }
