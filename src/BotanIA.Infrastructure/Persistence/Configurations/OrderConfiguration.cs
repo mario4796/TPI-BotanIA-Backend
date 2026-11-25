@@ -11,6 +11,9 @@ public sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.ToTable("orders", "store");
         builder.HasKey(x => x.Id);
 
+        builder.Property(x => x.SubtotalAmount).HasPrecision(10, 2);
+        builder.Property(x => x.DiscountPercent).HasPrecision(5, 2);
+        builder.Property(x => x.DiscountAmount).HasPrecision(10, 2);
         builder.Property(x => x.TotalAmount).HasPrecision(10, 2);
         builder.Property(x => x.ShippingDistanceKm).HasPrecision(10, 2);
         builder.Property(x => x.ShippingAmount).HasPrecision(10, 2);

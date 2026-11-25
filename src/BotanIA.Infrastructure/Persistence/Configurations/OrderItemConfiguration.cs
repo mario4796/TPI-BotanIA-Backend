@@ -11,6 +11,7 @@ public sealed class OrderItemConfiguration : IEntityTypeConfiguration<OrderItem>
         builder.ToTable("order_items", "store");
         builder.HasKey(x => x.Id);
 
+        builder.Property(x => x.OriginalUnitPrice).HasPrecision(10, 2);
         builder.Property(x => x.UnitPrice).HasPrecision(10, 2);
     }
 }
