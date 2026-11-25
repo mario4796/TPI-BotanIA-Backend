@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using BotanIA.Application.Locations;
+using BotanIA.Application.Plans;
 using Moq;
 
 namespace BotanIA.Integration.Tests.Api;
@@ -54,6 +55,20 @@ public sealed class LocationsControllerTests
         using var client = app.AuthenticatedClient(user);
 
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/locations", new CreateLocationRequest("Casa", "02", "1"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task queAlSuperarElLimiteDeDomiciliosDelPlanGratuitoRetorneProhibido()
+    {
+        using var app = new ApiTestFactory();
+        var user = Guid.NewGuid();
+        app.Locations.Setup(s => s.CreateAsync(user, It.IsAny<CreateLocationRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new PlanLimitExceededException(PlanErrorCodes.LocationLimitReached, PlanFeatures.MultipleLocations, "Solo 1 domicilio gratis", 1, 1));
+        using var client = app.AuthenticatedClient(user);
+
+        var response = await client.PostAsJsonAsync("/api/locations", new CreateLocationRequest("Quinta", "02", "1"));
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Contains(PlanErrorCodes.LocationLimitReached, await response.Content.ReadAsStringAsync());
     }
 
     [Fact]

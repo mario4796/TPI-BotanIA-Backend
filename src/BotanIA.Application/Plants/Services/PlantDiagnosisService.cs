@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BotanIA.Application.Guidance.Interfaces;
 using BotanIA.Application.Interfaces;
+using BotanIA.Application.Plans.Interfaces;
 using BotanIA.Application.Plants.DTOs;
 using BotanIA.Application.Plants.Interfaces;
 using BotanIA.Domain.Constants;
@@ -22,6 +23,7 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
     private readonly IPlantEvaluationContextBuilder? _contextBuilder;
     private readonly IOutbreakEvaluationService? _outbreakEvaluationService;
     private readonly ILogger<PlantDiagnosisService>? _logger;
+    private readonly IPlanEntitlementService? _planEntitlements;
 
     public PlantDiagnosisService(
         IPlantRepository plantRepository,
@@ -34,7 +36,8 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
         IUnitOfWork unitOfWork,
         IPlantEvaluationContextBuilder? contextBuilder = null,
         IOutbreakEvaluationService? outbreakEvaluationService = null,
-        ILogger<PlantDiagnosisService>? logger = null)
+        ILogger<PlantDiagnosisService>? logger = null,
+        IPlanEntitlementService? planEntitlements = null)
     {
         _plantRepository = plantRepository;
         _speciesRepository = speciesRepository;
@@ -47,6 +50,7 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
         _contextBuilder = contextBuilder;
         _outbreakEvaluationService = outbreakEvaluationService;
         _logger = logger;
+        _planEntitlements = planEntitlements;
     }
 
     public async Task<PlantComparisonDiagnosisDto?> DiagnoseByPhotoComparisonAsync(
@@ -66,6 +70,11 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
         if (referencePhoto is null || referencePhoto.ArchivedAt is not null)
         {
             throw new InvalidOperationException("La planta no tiene una foto activa guardada para comparar.");
+        }
+
+        if (_planEntitlements is not null)
+        {
+            await _planEntitlements.EnsureCanRunHealthScanAsync(userId, plantId, cancellationToken);
         }
 
         await using var originalStream = await _plantPhotoStorage.OpenReadAsync(
@@ -220,6 +229,11 @@ public sealed class PlantDiagnosisService : IPlantDiagnosisService
             await _plantPhotoRepository.AddAsync(diagnosisPhoto, cancellationToken);
             await _aiRunRepository.AddAsync(aiRun, cancellationToken);
             await _healthAssessmentRepository.AddAsync(healthAssessment, cancellationToken);
+            if (!imagesIdentical && _planEntitlements is not null)
+            {
+                await _planEntitlements.EnsureCanRunHealthScanAsync(userId, plantId, cancellationToken);
+                await _planEntitlements.RecordHealthScanUsageAsync(userId, plantId, persistedAt, cancellationToken);
+            }
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
         catch

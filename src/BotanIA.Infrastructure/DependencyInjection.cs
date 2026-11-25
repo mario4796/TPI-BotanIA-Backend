@@ -12,6 +12,7 @@ using BotanIA.Application.Locations;
 using BotanIA.Application.Notifications;
 using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Nurseries;
+using BotanIA.Application.Plans.Interfaces;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Products;
 using BotanIA.Application.SensorReadings;
@@ -127,6 +128,7 @@ public static class DependencyInjection
         services.AddScoped<IApiUsageRepository, ApiUsageRepository>();
         services.AddScoped<ITravelModeRepository, TravelModeRepository>();
         services.AddScoped<IMercadoPagoGateway, MercadoPagoGateway>();
+        services.AddScoped<IMercadoPagoWebhookValidator, MercadoPagoWebhookValidator>();
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<IOrderRepository, OrderRepository>();
@@ -167,6 +169,7 @@ public static class DependencyInjection
         services.AddScoped<IAiRunRepository, AiRunRepository>();
         services.AddScoped<IEvaluationFeedbackRepository, EvaluationFeedbackRepository>();
         services.AddScoped<IHealthAssessmentRepository, HealthAssessmentRepository>();
+        services.AddScoped<IHealthScanUsageRepository, HealthScanUsageRepository>();
         services.AddScoped<IOutbreakRepository, OutbreakRepository>();
         services.AddScoped<IRecommendationRepository, RecommendationRepository>();
 

@@ -8,6 +8,9 @@ namespace BotanIA.Domain.Entities
     {
         public Guid Id { get; set; }
         public Guid UserId { get; set; }
+        public decimal SubtotalAmount { get; set; }
+        public decimal DiscountPercent { get; set; }
+        public decimal DiscountAmount { get; set; }
         public decimal TotalAmount { get; set; }
         public string ShippingAddress { get; set; } = string.Empty;
         public string ShippingPostalCode { get; set; } = string.Empty;

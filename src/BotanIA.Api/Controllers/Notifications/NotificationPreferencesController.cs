@@ -1,5 +1,6 @@
 using BotanIA.Application.Notifications.DTOs;
 using BotanIA.Application.Notifications.Interfaces;
+using BotanIA.Application.Plans;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -25,6 +26,7 @@ public sealed class NotificationPreferencesController(INotificationPreferencesSe
     [HttpPut]
     [ProducesResponseType<NotificationPreferencesDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<NotificationPreferencesDto>> UpdateMine(
         [FromBody] UpdateNotificationPreferencesDto request,
@@ -37,6 +39,10 @@ public sealed class NotificationPreferencesController(INotificationPreferencesSe
                 request,
                 cancellationToken);
             return updated is null ? NotFound() : Ok(updated);
+        }
+        catch (PremiumFeatureRequiredException ex)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, PlanProblemDetails.ForPremiumFeature(ex));
         }
         catch (InvalidOperationException ex)
         {

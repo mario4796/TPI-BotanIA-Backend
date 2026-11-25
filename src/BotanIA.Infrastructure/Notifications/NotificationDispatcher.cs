@@ -130,6 +130,7 @@ public sealed class NotificationDispatcher(
         {
             if (!usersById.TryGetValue(notification.UserId, out var user)
                 || user.DisabledAt is not null
+                || !user.IsPremium()
                 || !user.TelegramChatId.HasValue)
             {
                 continue;
@@ -424,7 +425,7 @@ public sealed class NotificationDispatcher(
         var pushAllowed = row?.PushEnabled ?? defaults.Push;
         var telegramCategoryEnabled = row?.TelegramEnabled ?? defaults.Telegram;
         var telegramMasterEnabled = prefs?.TelegramEnabled ?? false;
-        var telegramAllowed = user.TelegramChatId.HasValue && telegramMasterEnabled && telegramCategoryEnabled;
+        var telegramAllowed = user.IsPremium() && user.TelegramChatId.HasValue && telegramMasterEnabled && telegramCategoryEnabled;
 
         var emailCategoryEnabled = row?.EmailEnabled ?? defaults.Email;
         var emailMasterEnabled = prefs?.EmailEnabled ?? true;
