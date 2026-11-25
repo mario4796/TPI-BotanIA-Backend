@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BotanIA.Api.Contracts.Plants;
+using BotanIA.Application.Plans;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Plants.DTOs;
 using BotanIA.Application.Plants.Interfaces;
@@ -87,6 +88,7 @@ public sealed class PlantPhotosController(
     [RequestFormLimits(MultipartBodyLengthLimit = PlantRequestHelper.FormLimitWithMetadata)]
     [ProducesResponseType<PlantComparisonDiagnosisDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status502BadGateway)]
@@ -122,6 +124,10 @@ public sealed class PlantPhotosController(
             }
 
             return Ok(result);
+        }
+        catch (PlanLimitExceededException exception)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, PlanProblemDetails.ForLimitExceeded(exception));
         }
         catch (InvalidOperationException exception)
         {

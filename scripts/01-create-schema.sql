@@ -418,6 +418,9 @@ CREATE TABLE store.orders (
     user_id uuid NOT NULL
         REFERENCES accounts.app_user(id)
         ON DELETE RESTRICT,
+    subtotal_amount decimal(10, 2) NOT NULL DEFAULT 0 CHECK (subtotal_amount >= 0),
+    discount_percent decimal(5, 2) NOT NULL DEFAULT 0 CHECK (discount_percent >= 0 AND discount_percent <= 100),
+    discount_amount decimal(10, 2) NOT NULL DEFAULT 0 CHECK (discount_amount >= 0),
     total_amount decimal(10, 2) NOT NULL CHECK (total_amount >= 0),
     shipping_address text NOT NULL DEFAULT '',
     shipping_postal_code varchar(20) NOT NULL DEFAULT '',
@@ -445,6 +448,7 @@ CREATE TABLE store.order_items (
         REFERENCES store.products(id)
         ON DELETE RESTRICT,
     quantity integer NOT NULL CHECK (quantity > 0),
+    original_unit_price decimal(10, 2) NOT NULL DEFAULT 0 CHECK (original_unit_price >= 0),
     unit_price decimal(10, 2) NOT NULL CHECK (unit_price >= 0)
 );
 
@@ -1068,6 +1072,19 @@ CREATE INDEX ix_evaluation_feedback_location_updated
 
 CREATE INDEX ix_evaluation_feedback_evaluation
     ON guidance.evaluation_feedback(evaluation_id);
+
+CREATE TABLE guidance.health_scan_usage (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES accounts.app_user(id) ON DELETE CASCADE,
+    plant_id uuid NOT NULL,
+    used_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX ix_health_scan_usage_user_used_at
+    ON guidance.health_scan_usage(user_id, used_at);
+
+CREATE INDEX ix_health_scan_usage_user_plant_used_at
+    ON guidance.health_scan_usage(user_id, plant_id, used_at);
 
 -- Se crea después de guidance.health_assessment por su FK hacia hitos clínicos.
 CREATE TABLE garden.plant_observation (

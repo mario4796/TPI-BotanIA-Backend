@@ -230,6 +230,15 @@ public sealed class TelegramService(
             return;
         }
 
+        if (!user.IsPremium())
+        {
+            await botClient.SendMessageAsync(
+                chatId,
+                "⭐ La vinculación con el bot de Telegram es exclusiva del <b>Plan Premium</b> de BotanIA.\nCuando actives tu plan, generá un código nuevo desde <b>Perfil → Notificaciones</b>.",
+                cancellationToken: cancellationToken);
+            return;
+        }
+
         // Si este chat estaba conectado a otra cuenta anterior, limpiarla antes de reasignar el chatId único.
         var previousOwner = await users.GetByTelegramChatIdAsync(chatId, cancellationToken);
         if (previousOwner is not null && previousOwner.Id != user.Id)
@@ -256,7 +265,7 @@ public sealed class TelegramService(
 
     private async Task HandleStatusAsync(long chatId, CancellationToken cancellationToken)
     {
-        var user = await GetActiveLinkedUserOrReplyAsync(chatId, cancellationToken);
+        var user = await GetActiveLinkedPremiumUserOrReplyAsync(chatId, cancellationToken);
         if (user is null)
         {
             return;
@@ -320,7 +329,7 @@ public sealed class TelegramService(
 
     private async Task HandleMyPlantsAsync(long chatId, CancellationToken cancellationToken)
     {
-        var user = await GetActiveLinkedUserOrReplyAsync(chatId, cancellationToken);
+        var user = await GetActiveLinkedPremiumUserOrReplyAsync(chatId, cancellationToken);
         if (user is null)
         {
             return;
@@ -415,19 +424,28 @@ public sealed class TelegramService(
             """,
             cancellationToken: cancellationToken);
 
-    private async Task<AppUser?> GetActiveLinkedUserOrReplyAsync(long chatId, CancellationToken cancellationToken)
+    private async Task<AppUser?> GetActiveLinkedPremiumUserOrReplyAsync(long chatId, CancellationToken cancellationToken)
     {
         var user = await users.GetByTelegramChatIdAsync(chatId, cancellationToken);
-        if (user is not null && user.DisabledAt is null)
+        if (user is null || user.DisabledAt is not null)
         {
-            return user;
+            await botClient.SendMessageAsync(
+                chatId,
+                "Todavía no vinculaste este chat con tu cuenta de BotanIA.\nEntrá a <b>Perfil → Notificaciones → Bot de Telegram</b> y tocá <b>Vincular</b>.",
+                cancellationToken: cancellationToken);
+            return null;
         }
 
-        await botClient.SendMessageAsync(
-            chatId,
-            "Todavía no vinculaste este chat con tu cuenta de BotanIA.\nEntrá a <b>Perfil → Notificaciones → Bot de Telegram</b> y tocá <b>Vincular</b>.",
-            cancellationToken: cancellationToken);
-        return null;
+        if (!user.IsPremium())
+        {
+            await botClient.SendMessageAsync(
+                chatId,
+                "⭐ Los comandos y alertas de Telegram son exclusivos del <b>Plan Premium</b> de BotanIA.\nTu chat sigue guardado por si renovás tu plan. Si querés desconectarlo, escribí /desvincular.",
+                cancellationToken: cancellationToken);
+            return null;
+        }
+
+        return user;
     }
 
     private async Task EnableTelegramPreferencesAsync(
