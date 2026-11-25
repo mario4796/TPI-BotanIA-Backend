@@ -15,7 +15,7 @@ namespace BotanIA.Api.Controllers;
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
 [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
 [Route("api/devices")]
-public sealed class DevicesController(IDeviceService devices, IDeviceSettings settings) : ControllerBase
+public sealed class DevicesController(IDeviceService devices, IDeviceSettings settings, IDeviceWatering watering) : ControllerBase
 {
     private Guid UserId => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub"), out var id)
         && id != Guid.Empty ? id : throw new DeviceException(DeviceError.Unauthorized, "La sesion no contiene un usuario valido.");
@@ -65,6 +65,17 @@ public sealed class DevicesController(IDeviceService devices, IDeviceSettings se
             throw new DeviceException(DeviceError.Conflict, "El equipo debe estar conectado y haber informado sus ajustes actuales.");
         return Ok(await settings.SetAsync(device.ExternalId, device.State, request, ct));
     }
+
+    /// <summary>Configura modo, posición, armado y límites de riego con confirmación del equipo.</summary>
+    [HttpPut("{id:guid}/watering")]
+    [ProducesResponseType(typeof(DeviceSettingsResult),StatusCodes.Status200OK)]
+    public async Task<IActionResult> ConfigureWatering(Guid id,DeviceWateringRequest request,CancellationToken ct)
+        =>Ok(await watering.ConfigureAsync(await devices.GetAsync(UserId,id,ct),request,ct));
+
+    [HttpPost("{id:guid}/watering/{operation}")]
+    [ProducesResponseType(typeof(DeviceSettingsResult),StatusCodes.Status200OK)]
+    public async Task<IActionResult> Watering(Guid id,string operation,DeviceWateringCommand request,CancellationToken ct)
+        =>Ok(await watering.CommandAsync(await devices.GetAsync(UserId,id,ct),operation,request,ct));
 
     /// <summary>Asigna una posición (Channel 0..3). PlantId=null libera solo esa posición.</summary>
     [HttpPut("{id:guid}/plant")]

@@ -58,3 +58,11 @@ Features en Application: `Users`, `Auth`, `Locations`, `Plants`, `Devices`, `Sen
 AHT20 y luminosidad: una lectura común por dispositivo para las cuatro plantas.
 Los perfiles de planta no envían parámetros a esos sensores; solo afectan suelo
 y riego. No duplicar sensores ambientales por cada asignación.
+
+Firmware 3.1.0: LVGL 9.6.0~1, secuencia visual de 5 s y reposo de iluminación
+sin suspender sensores/red/control. Servicio local con PIN 123456 y modales sin
+animaciones. Riego: PUT /devices/{id}/watering y POST /watering/start|stop|retry,
+propiedad y revisión obligatorias, ACK exacto y estado real por telemetría.
+state.settings.watering y state.watering exponen configuración/resultado; no
+mostrar agua entregada sin caudalímetro. Reintento explícito y de tiempo restante,
+sin saltar bloqueos. Quitar la planta con bomba desarma ese canal. No hay SQL nuevo.

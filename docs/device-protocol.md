@@ -54,8 +54,8 @@ haberse aplicado aunque se pierda su confirmación.
 Los cambios LCD → web siguen publicándose por SignalR al propietario. El
 formulario conserva borradores y bloquea conflictos hasta que el usuario recarga.
 La asignación por canal y los nombres del LCD se sincronizan según
-`device-plant-channels.md`. Los perfiles y el riego remoto en la web son una
-etapa posterior.
+`device-plant-channels.md`. Desde 3.1.0, el riego manual/automático y el reintento
+explícito se gestionan desde su sección de Configuración.
 
 ## Actualización coordinada
 
@@ -115,3 +115,23 @@ ya están contemplados por el esquema vigente.
 El AHT20 (temperatura/humedad ambiente) y la luminosidad son mediciones comunes
 del dispositivo, no configurables por planta. Los perfiles del firmware solo
 aceptan parámetros de suelo y riego; no envían límites ambientales por especie.
+
+## Riego web con firmware 3.1.0
+
+- PUT /api/devices/{id}/watering: bootId, epoch, expectedRevision, automatic,
+  armed, pumpPlant (0..3), soilMin, soilMax, pulseMs (200..10000), restMs (60000..3600000).
+  Propiedad/cuenta activa, asignación confirmada y depósito calibrado se validan
+  antes de publicar. El patch atómico incluye perfil de suelo/riego, armado y modo.
+- POST /api/devices/{id}/watering/start: bootId/epoch/expectedRevision/durationMs.
+- POST /api/devices/{id}/watering/stop o /retry: mismos identificadores sin duración.
+  Retry solo se admite cuando el equipo reporta un intento pendiente. No se
+  cambia su duración desde HTTP ni se reenvía automáticamente una orden.
+- El firmware vuelve a comprobar todas las protecciones al ejecutar. El ACK de
+  acción corresponde a la revisión actual; el ACK de ajustes a la siguiente.
+- state.settings.watering contiene configuración; state.watering contiene arranque,
+  habilitación de hardware, estado/motivo, tiempo reintentable y pausa restante.
+  Los campos nuevos usan el documento reportado y la caché existente, sin SQL nuevo.
+  No actualizar el estado optimistamente a partir del ACK.
+
+AHT20/luminosidad siguen siendo comunes. Activación y finalización son estados
+de salida del relé; no constituyen confirmación de caudal.
