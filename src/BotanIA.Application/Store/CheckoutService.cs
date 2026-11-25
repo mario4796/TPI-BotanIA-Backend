@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Plans.Interfaces;
 using BotanIA.Application.Store.Interfaces;
@@ -7,6 +8,8 @@ namespace BotanIA.Application.Store;
 
 public sealed class CheckoutService : ICheckoutService
 {
+    private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> OrderLocks = new();
+
     private readonly IProductRepository _productRepository;
     private readonly IOrderRepository _orderRepository;
     private readonly IMercadoPagoGateway _mercadoPagoGateway;
@@ -38,10 +41,12 @@ public sealed class CheckoutService : ICheckoutService
     {
         if (request.Items is null || request.Items.Count == 0)
             throw new InvalidOperationException("El carrito no puede estar vacío.");
+
         var shipping = string.IsNullOrWhiteSpace(request.Address) || string.IsNullOrWhiteSpace(request.PostalCode)
             ? new ShippingQuote(true, 0m, null, string.Empty)
             : await (_shippingService ?? throw new InvalidOperationException("El cálculo de envío no está configurado."))
                 .CalculateAsync(new ShippingAddress(request.Address, request.PostalCode), cancellationToken);
+
         if (!shipping.Available || shipping.Cost is null)
             throw new InvalidOperationException(shipping.Message);
 
@@ -56,8 +61,8 @@ public sealed class CheckoutService : ICheckoutService
             Id = Guid.NewGuid(),
             UserId = userId,
             Status = "pending",
-            ShippingAddress = request.Address.Trim(),
-            ShippingPostalCode = request.PostalCode.Trim(),
+            ShippingAddress = request.Address?.Trim() ?? string.Empty,
+            ShippingPostalCode = request.PostalCode?.Trim() ?? string.Empty,
             ShippingDistanceKm = shipping.DistanceKm,
             ShippingAmount = shipping.Cost.Value,
             CreatedAt = DateTime.UtcNow
@@ -111,6 +116,7 @@ public sealed class CheckoutService : ICheckoutService
         order.DiscountPercent = discountPercent;
         order.DiscountAmount = Math.Max(0m, subtotalAmount - discountedProductsTotal);
         order.TotalAmount = discountedProductsTotal + shipping.Cost.Value;
+
         if (shipping.Cost.Value > 0)
         {
             mpItems.Add(new MpPreferenceItem(
@@ -138,40 +144,55 @@ public sealed class CheckoutService : ICheckoutService
         if (payment is null || !Guid.TryParse(payment.ExternalReference, out var orderId))
             return;
 
-        var order = await _orderRepository.GetByIdWithItemsAsync(orderId, cancellationToken);
-        if (order is null)
-            return;
-
-        // Idempotencia: Mercado Pago puede mandar el mismo Webhook 2 o 3 veces.
-        // Si la orden ya está aprobada, cortamos acá para no descontar stock dos veces.
-        if (order.Status == "approved")
-            return;
-
-        if (payment.Status == "approved")
+        var semaphore = OrderLocks.GetOrAdd(orderId, _ => new SemaphoreSlim(1, 1));
+        await semaphore.WaitAsync(cancellationToken);
+        try
         {
-            order.Status = "approved";
-            order.MpPaymentId = payment.PaymentId;
+            var order = await _orderRepository.GetByIdWithItemsAsync(orderId, cancellationToken);
+            if (order is null)
+                return;
 
-            var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
-            var products = await _productRepository.GetByIdsAsync(productIds, cancellationToken);
+            if (order.Status != "pending")
+                return;
 
-            foreach (var item in order.Items)
+            if (payment.Status == "approved")
             {
-                var product = products.FirstOrDefault(p => p.Id == item.ProductId);
-                if (product is not null)
+                order.Status = "approved";
+                order.MpPaymentId = payment.PaymentId;
+
+                var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
+                var products = await _productRepository.GetByIdsAsync(productIds, cancellationToken);
+
+                foreach (var item in order.Items)
                 {
-                    product.Stock = Math.Max(0, product.Stock - item.Quantity);
+                    var product = products.FirstOrDefault(p => p.Id == item.ProductId);
+                    if (product is not null)
+                    {
+                        product.Stock = Math.Max(0, product.Stock - item.Quantity);
+                    }
+                }
+
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+            else if (payment.Status is "rejected" or "cancelled")
+            {
+                order.Status = "rejected";
+                order.MpPaymentId = payment.PaymentId;
+
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+        }
+        finally
+        {
+            semaphore.Release();
+            if (OrderLocks.Count > 1000)
+            {
+                foreach (var kvp in OrderLocks)
+                {
+                    if (kvp.Value.CurrentCount > 0)
+                        OrderLocks.TryRemove(kvp.Key, out _);
                 }
             }
-
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
-        }
-        else if (payment.Status is "rejected" or "cancelled")
-        {
-            order.Status = "rejected";
-            order.MpPaymentId = payment.PaymentId;
-
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
     }
 
@@ -183,12 +204,21 @@ public sealed class CheckoutService : ICheckoutService
 
     public async Task<bool> MarkOrderAsShippedAsync(Guid orderId, CancellationToken cancellationToken = default)
     {
-        var order = await _orderRepository.GetByIdWithItemsAsync(orderId, cancellationToken);
-        if (order is null || order.Status != "approved")
-            return false;
+        var semaphore = OrderLocks.GetOrAdd(orderId, _ => new SemaphoreSlim(1, 1));
+        await semaphore.WaitAsync(cancellationToken);
+        try
+        {
+            var order = await _orderRepository.GetByIdWithItemsAsync(orderId, cancellationToken);
+            if (order is null || order.Status != "approved")
+                return false;
 
-        order.Status = "shipped";
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-        return true;
+            order.Status = "shipped";
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        finally
+        {
+            semaphore.Release();
+        }
     }
 }

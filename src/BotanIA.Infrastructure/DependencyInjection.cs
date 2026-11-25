@@ -127,6 +127,7 @@ public static class DependencyInjection
         services.AddScoped<IApiUsageRepository, ApiUsageRepository>();
         services.AddScoped<ITravelModeRepository, TravelModeRepository>();
         services.AddScoped<IMercadoPagoGateway, MercadoPagoGateway>();
+        services.AddScoped<IMercadoPagoWebhookValidator, MercadoPagoWebhookValidator>();
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<IOrderRepository, OrderRepository>();
