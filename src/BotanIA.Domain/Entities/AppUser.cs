@@ -1,3 +1,5 @@
+using BotanIA.Domain.Constants;
+
 namespace BotanIA.Domain.Entities;
 
 public class AppUser
@@ -11,7 +13,7 @@ public class AppUser
     public DateOnly? BirthDate { get; set; }
     public string? AvatarUrl { get; set; }
     public string TemperatureUnit { get; set; } = "celsius";
-    public string PlanTier { get; set; } = "freemium";
+    public string PlanTier { get; set; } = PlanTiers.Freemium;
     public string TimeZone { get; set; } = "America/Argentina/Buenos_Aires";
     public long? TelegramChatId { get; set; }
     public string? TelegramUsername { get; set; }
@@ -21,4 +23,6 @@ public class AppUser
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? DisabledAt { get; set; }
+
+    public bool IsPremium() => PlanTiers.IsPremium(PlanTier);
 }
