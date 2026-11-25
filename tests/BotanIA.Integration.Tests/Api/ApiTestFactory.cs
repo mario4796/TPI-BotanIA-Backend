@@ -10,6 +10,7 @@ using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
 using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Nurseries;
+using BotanIA.Application.Plans.Interfaces;
 using BotanIA.Application.Plants.Interfaces;
 using BotanIA.Application.Telegram.Interfaces;
 using BotanIA.Application.Users.Interfaces;
@@ -57,6 +58,7 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
     public Mock<ISeedlingLifecycleService> Seedlings { get; } = new(MockBehavior.Strict);
     public Mock<IPlantCareTaskService> PlantCare { get; } = new(MockBehavior.Strict);
     public Mock<IPlantDiagnosisService> PlantDiagnosis { get; } = new(MockBehavior.Strict);
+    public Mock<IHealthScanUsageRepository> HealthScanUsages { get; } = new();
     public Mock<IEvaluationFeedbackService> EvaluationFeedback { get; } = new(MockBehavior.Strict);
     public Mock<IOutbreakQueryService> OutbreakQuery { get; } = new(MockBehavior.Strict);
     public Mock<IPlantPhotoService> PlantPhotos { get; } = new(MockBehavior.Strict);
@@ -138,6 +140,7 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
             Replace(services, Seedlings);
             Replace(services, PlantCare);
             Replace(services, PlantDiagnosis);
+            Replace(services, HealthScanUsages);
             Replace(services, EvaluationFeedback);
             Replace(services, OutbreakQuery);
             Replace(services, PlantPhotos);
