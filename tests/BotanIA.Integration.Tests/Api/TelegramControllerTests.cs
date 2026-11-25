@@ -76,7 +76,7 @@ public sealed class TelegramControllerTests
     [Fact]
     public async Task queElWebhookValideElHeaderSecretoYProceseUpdatesValidos()
     {
-        using var app = new ApiTestFactory();
+        using var app = new ApiTestFactory(environment: "Production");
         app.Telegram.Setup(s => s.ProcessUpdateAsync(
                 It.Is<TelegramUpdate>(u => u.UpdateId == 42),
                 It.IsAny<CancellationToken>()))
@@ -97,6 +97,18 @@ public sealed class TelegramControllerTests
         var ok = await client.SendAsync(validRequest);
         Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
         app.Telegram.VerifyAll();
+    }
+
+    [Fact]
+    public async Task queElWebhookIgnoreUpdatesFueraDeProduccion()
+    {
+        using var app = new ApiTestFactory();
+        using var client = app.Client();
+
+        var ok = await client.PostAsJsonAsync("/api/telegram/webhook", new TelegramUpdate { UpdateId = 42 });
+
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        app.Telegram.Verify(s => s.ProcessUpdateAsync(It.IsAny<TelegramUpdate>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
