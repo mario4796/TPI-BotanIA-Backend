@@ -2,6 +2,7 @@ using System.Globalization;
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Notifications.DTOs;
 using BotanIA.Application.Notifications.Interfaces;
+using BotanIA.Application.Plans;
 using BotanIA.Domain.Entities;
 
 namespace BotanIA.Application.Notifications;
@@ -43,6 +44,14 @@ public sealed class NotificationPreferencesService(
             throw new InvalidOperationException("El formato del horario tranquilo debe ser HH:mm.");
         }
 
+        var isPremium = user.IsPremium();
+        if (!isPremium && request.TelegramEnabled)
+        {
+            throw new PremiumFeatureRequiredException(
+                PlanFeatures.Telegram,
+                "Las alertas por Telegram son exclusivas del Plan Premium.");
+        }
+
         var now = DateTimeOffset.UtcNow;
         var prefs = await preferencesRepository.GetByUserIdAsync(userId, cancellationToken);
         if (prefs is null)
@@ -51,7 +60,7 @@ public sealed class NotificationPreferencesService(
             await preferencesRepository.AddAsync(prefs, cancellationToken);
         }
 
-        prefs.TelegramEnabled = user.TelegramChatId.HasValue && request.TelegramEnabled;
+        prefs.TelegramEnabled = isPremium && user.TelegramChatId.HasValue && request.TelegramEnabled;
         prefs.EmailEnabled = request.EmailEnabled;
         prefs.QuietHoursEnabled = request.QuietHoursEnabled;
         prefs.QuietFrom = quietFrom;
@@ -79,7 +88,10 @@ public sealed class NotificationPreferencesService(
             {
                 row.PushEnabled = incoming.PushEnabled;
                 row.EmailEnabled = incoming.EmailEnabled;
-                row.TelegramEnabled = incoming.TelegramEnabled;
+                if (isPremium)
+                {
+                    row.TelegramEnabled = incoming.TelegramEnabled;
+                }
                 row.UpdatedAt = now;
             }
         }
@@ -166,7 +178,7 @@ public sealed class NotificationPreferencesService(
         return new NotificationPreferencesDto(
             user.TelegramChatId.HasValue,
             user.TelegramUsername,
-            user.TelegramChatId.HasValue && (prefs?.TelegramEnabled ?? false),
+            user.IsPremium() && user.TelegramChatId.HasValue && (prefs?.TelegramEnabled ?? false),
             prefs?.EmailEnabled ?? true,
             prefs?.QuietHoursEnabled ?? true,
             quietFrom.ToString("HH:mm", CultureInfo.InvariantCulture),

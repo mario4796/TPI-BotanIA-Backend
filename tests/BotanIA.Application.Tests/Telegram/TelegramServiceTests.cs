@@ -62,6 +62,7 @@ public sealed class TelegramServiceTests
             Email = "ana@botania.test",
             PasswordHash = "x",
             DisplayName = "Ana <Test>",
+            PlanTier = "premium",
             TelegramLinkCode = "ABCD2345",
             TelegramLinkExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10)
         };
@@ -167,6 +168,7 @@ public sealed class TelegramServiceTests
             Email = "ana@botania.test",
             PasswordHash = "x",
             DisplayName = "Ana",
+            PlanTier = "premium",
             TelegramChatId = 555L
         };
         var users = new Mock<IAppUserRepository>();
@@ -247,5 +249,59 @@ public sealed class TelegramServiceTests
         var (_, prodBtn) = TelegramMessageFormatter.FormatNotification(notification, "https://botania.app");
         Assert.NotNull(prodBtn);
         Assert.Equal($"https://botania.app/ficha/{notification.TargetId}", prodBtn!.Url);
+    }
+
+    [Fact]
+    public async Task queUsuarioFreemiumNoPuedaVincularNiConsultarComandosDeJardinPeroSiDesvincular()
+    {
+        var user = new AppUser
+        {
+            Id = Guid.NewGuid(),
+            Email = "free@botania.test",
+            PasswordHash = "x",
+            DisplayName = "Free",
+            PlanTier = "freemium",
+            TelegramLinkCode = "FREE2345",
+            TelegramLinkExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10)
+        };
+
+        var users = new Mock<IAppUserRepository>();
+        users.Setup(r => r.GetByTelegramLinkCodeAsync("FREE2345", It.IsAny<CancellationToken>())).ReturnsAsync(user);
+        users.Setup(r => r.GetByTelegramChatIdAsync(999L, It.IsAny<CancellationToken>())).ReturnsAsync(() => user.TelegramChatId == 999L ? user : null);
+
+        var prefs = new Mock<INotificationPreferencesRepository>();
+        prefs.Setup(r => r.GetByUserIdAsync(user.Id, It.IsAny<CancellationToken>())).ReturnsAsync((NotificationPreferences?)null);
+        var sentMessages = new List<string>();
+        var client = new Mock<ITelegramBotClient>();
+        client.Setup(c => c.SendMessageAsync(999L, It.IsAny<string>(), It.IsAny<TelegramInlineButton?>(), It.IsAny<CancellationToken>()))
+            .Callback<long, string, TelegramInlineButton?, CancellationToken>((_, html, _, _) => sentMessages.Add(html))
+            .ReturnsAsync(new TelegramSendResult(TelegramSendOutcome.Sent));
+        var uow = new Mock<IUnitOfWork>();
+
+        var service = new TelegramService(
+            users.Object, prefs.Object, client.Object, uow.Object, DefaultOptions(), NullLogger<TelegramService>.Instance);
+
+        // /start bloqueado para freemium
+        await service.ProcessUpdateAsync(new TelegramUpdate
+        {
+            Message = new TelegramMessage { Chat = new TelegramChat { Id = 999L, Type = "private" }, Text = "/start FREE2345" }
+        });
+        Assert.Null(user.TelegramChatId);
+        Assert.Contains("Plan Premium", sentMessages[0]);
+
+        // Simula usuario que bajó a freemium teniendo chat vinculado
+        user.TelegramChatId = 999L;
+        await service.ProcessUpdateAsync(new TelegramUpdate
+        {
+            Message = new TelegramMessage { Chat = new TelegramChat { Id = 999L, Type = "private" }, Text = "/estado" }
+        });
+        Assert.Contains("Plan Premium", sentMessages[1]);
+
+        // /desvincular sigue habilitado
+        await service.ProcessUpdateAsync(new TelegramUpdate
+        {
+            Message = new TelegramMessage { Chat = new TelegramChat { Id = 999L, Type = "private" }, Text = "/desvincular" }
+        });
+        Assert.Null(user.TelegramChatId);
     }
 }

@@ -2,6 +2,7 @@ using BotanIA.Application.Interfaces;
 using BotanIA.Application.Notifications;
 using BotanIA.Application.Notifications.DTOs;
 using BotanIA.Application.Notifications.Interfaces;
+using BotanIA.Application.Plans;
 using BotanIA.Domain.Entities;
 using Moq;
 
@@ -57,6 +58,7 @@ public sealed class QuietHoursAndPreferencesTests
             Email = "fede@botania.test",
             PasswordHash = "hash",
             DisplayName = "Fede",
+            PlanTier = "premium",
             TelegramChatId = 1001L,
             TelegramUsername = "fede_tpi"
         };
@@ -96,6 +98,49 @@ public sealed class QuietHoursAndPreferencesTests
         Assert.Equal(6, added!.Categories.Count);
         Assert.True(added.Categories.Single(c => c.Category == NotificationCategories.Watering).TelegramEnabled);
         uow.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task queUsuarioFreemiumNoPuedaHabilitarTelegramEnPreferenciasPeroSiEditarOtrosCanales()
+    {
+        var user = new AppUser
+        {
+            Id = Guid.NewGuid(),
+            Email = "free@botania.test",
+            PasswordHash = "hash",
+            DisplayName = "Free",
+            PlanTier = "freemium",
+            TelegramChatId = 1001L
+        };
+        var users = new Mock<IAppUserRepository>();
+        users.Setup(r => r.GetByIdAsync(user.Id, It.IsAny<CancellationToken>())).ReturnsAsync(user);
+        var prefsRepo = new Mock<INotificationPreferencesRepository>();
+        prefsRepo.Setup(r => r.GetByUserIdAsync(user.Id, It.IsAny<CancellationToken>())).ReturnsAsync((NotificationPreferences?)null);
+        var uow = new Mock<IUnitOfWork>();
+        var service = new NotificationPreferencesService(users.Object, prefsRepo.Object, uow.Object);
+
+        await Assert.ThrowsAsync<PremiumFeatureRequiredException>(() =>
+            service.UpdateMineAsync(user.Id, new UpdateNotificationPreferencesDto(
+                TelegramEnabled: true,
+                EmailEnabled: true,
+                QuietHoursEnabled: true,
+                QuietFrom: "22:00",
+                QuietTo: "08:00",
+                UrgentOverride: true,
+                Categories: [])));
+
+        var dto = await service.UpdateMineAsync(user.Id, new UpdateNotificationPreferencesDto(
+            TelegramEnabled: false,
+            EmailEnabled: true,
+            QuietHoursEnabled: true,
+            QuietFrom: "22:00",
+            QuietTo: "08:00",
+            UrgentOverride: true,
+            Categories: [new NotificationCategoryPreferenceDto(NotificationCategories.Watering, true, true, false)]));
+
+        Assert.NotNull(dto);
+        Assert.False(dto!.TelegramEnabled);
+        Assert.True(dto.EmailEnabled);
     }
 
     private static Notification WithSource(string sourceType, string icon, string title) => new()
