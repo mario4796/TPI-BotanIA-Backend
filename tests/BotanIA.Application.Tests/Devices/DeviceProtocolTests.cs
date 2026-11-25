@@ -41,6 +41,25 @@ public sealed class DeviceProtocolTests
     }
 
     [Fact]
+    public void WateringConfigurationAndRetryRuntimeComeFromTheActualReportedDocument()
+    {
+        var p=Payload();var c=p["config"]!;
+        c["automatic"]=false;c["armed"]=true;c["tankCalibrated"]=true;
+        c["profile"]=new System.Text.Json.Nodes.JsonObject {
+            ["configured"]=true,["species"]="Perfil de riego",["soilMin"]=30,["soilMax"]=75,
+            ["pulseMs"]=2000,["restMs"]=60000,["pumpPlant"]=0
+        };
+        p["bootComplete"]=true;p["hardwarePumpVerified"]=true;p["wateringStatus"]="blocked";
+        p["wateringCode"]="tank_low";p["retryAvailable"]=true;p["retryDurationMs"]=1300;p["cooldownMs"]=1000;
+        var report=DeviceProtocol.ParseTelemetry(p.ToJsonString(),ExternalId);
+        Assert.True(report.Configuration.Settings.Watering!.Armed);
+        Assert.True(report.Watering!.RetryAvailable);Assert.Equal(1300,report.Watering.RetryDurationMs);
+        Assert.Equal(1000,report.Watering.CooldownMs);
+        p["wateringStatus"]="made_up";
+        Assert.Throws<DeviceException>(()=>DeviceProtocol.ParseTelemetry(p.ToJsonString(),ExternalId));
+    }
+
+    [Fact]
     public void DisabledChannelsCannotPublishSamplesEvenIfTheirSensorReportsAValue()
     {
         var p = Payload(); p["config"]!["enabled"] = new JsonArray(false,true,false,true);

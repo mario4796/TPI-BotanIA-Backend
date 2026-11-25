@@ -68,6 +68,7 @@ public static class DependencyInjection
         services.AddSingleton<MqttDeviceSettings>();
         services.AddSingleton<IDeviceSettings>(provider => provider.GetRequiredService<MqttDeviceSettings>());
         services.AddSingleton<IDeviceNames>(provider => provider.GetRequiredService<MqttDeviceSettings>());
+        services.AddSingleton<IDeviceWatering>(provider => provider.GetRequiredService<MqttDeviceSettings>());
         services.AddScoped<DeviceNameSynchronizer>();
         services.AddScoped<IDeviceStore, DeviceStore>();
         services.AddScoped<IDeviceService, DeviceService>();

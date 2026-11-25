@@ -49,7 +49,7 @@ public sealed class DeviceLiveTelemetry(IMemoryCache cache)
             var report = live?.Header.BootId == config.BootId ? live?.Report : null;
             state = new(config.BootId, config.Settings, device.ConfigurationReceivedAt.Value,
                 report is null ? null : live!.At, report?.Soil ?? [], report?.TankPercent, report?.DistanceCm,
-                report?.Service ?? false, report?.Pump ?? false, report?.PumpReason, report?.PersistenceFault ?? false);
+                report?.Service ?? false, report?.Pump ?? false, report?.PumpReason, report?.PersistenceFault ?? false, report?.Watering);
         }
         return dto with
         {
