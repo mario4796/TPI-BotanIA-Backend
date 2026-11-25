@@ -1,6 +1,7 @@
-﻿using Microsoft.AspNetCore.Authorization;
+﻿using BotanIA.Api.Middleware;
+using BotanIA.Application.Plans;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.Security.Claims;
 
 namespace BotanIA.Api.Controllers;
 
@@ -17,14 +18,13 @@ public class PlantCompatibilityController : ControllerBase
     }
 
     [HttpGet("species/{scientificName}")]
+    [RequirePremiumPlan(PlanFeatures.PlantCompatibility)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetLocationAreaCompatibility(string scientificName, Guid locationId)
     {
-        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-
-        if (!Guid.TryParse(userIdClaim, out Guid userId))
-        {
-            return Unauthorized("No se pudo identificar al usuario.");
-        }
+        var userId = User.GetRequiredUserId();
 
         var result = await _compatibilityService.GetLocationAreaCompatibilityByScientificNameAsync(scientificName, userId, locationId);
 
