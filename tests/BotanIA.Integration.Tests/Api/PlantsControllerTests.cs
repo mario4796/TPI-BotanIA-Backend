@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using BotanIA.Application.Plans;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Plants.DTOs;
 using Moq;
@@ -181,6 +182,34 @@ public sealed class PlantsControllerTests
         file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
         form.Add(file, "Photo", "actual.jpg");
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/plants/{id}/diagnosis", form)).StatusCode);
+    }
+
+    [Fact]
+    public async Task queAlSuperarElLimiteDeEscaneosDeSaludRetorneProhibidoConDetalleDeCuota()
+    {
+        using var app = new ApiTestFactory();
+        var user = Guid.NewGuid();
+        var id = Guid.NewGuid();
+        app.ImageNormalizer.Setup(n => n.NormalizeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MemoryStream([1, 2, 3]));
+        app.PlantDiagnosis.Setup(s => s.DiagnoseByPhotoComparisonAsync(id, user, It.IsAny<Stream>(), "image/jpeg", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new PlanLimitExceededException(
+                PlanErrorCodes.HealthScanPlantLimitReached,
+                PlanFeatures.HealthScans,
+                "Límite de 4 escaneos alcanzado",
+                4,
+                4,
+                DateTimeOffset.UtcNow.AddDays(7)));
+        using var client = app.AuthenticatedClient(user);
+
+        using var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent([1, 2, 3]);
+        file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        form.Add(file, "Photo", "actual.jpg");
+
+        var response = await client.PostAsync($"/api/plants/{id}/diagnosis", form);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Contains(PlanErrorCodes.HealthScanPlantLimitReached, await response.Content.ReadAsStringAsync());
     }
 
     [Fact]
