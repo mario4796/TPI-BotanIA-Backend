@@ -1,4 +1,5 @@
 using BotanIA.Application.Interfaces;
+using BotanIA.Application.Plans.Interfaces;
 using BotanIA.Domain.Entities;
 
 namespace BotanIA.Application.Locations;
@@ -6,7 +7,8 @@ namespace BotanIA.Application.Locations;
 public sealed class LocationService(
     ILocationRepository locations,
     IGeographyProvider geography,
-    IUnitOfWork unitOfWork) : ILocationService
+    IUnitOfWork unitOfWork,
+    IPlanEntitlementService? planEntitlements = null) : ILocationService
 {
     public async Task<IReadOnlyList<LocationDto>> GetMineAsync(
         Guid userId,
@@ -28,6 +30,11 @@ public sealed class LocationService(
         CancellationToken cancellationToken = default)
     {
         var name = ValidateName(request.Name);
+
+        if (planEntitlements is not null)
+        {
+            await planEntitlements.EnsureCanCreateLocationAsync(userId, cancellationToken);
+        }
 
         if (await locations.GetByOwnerAndNameAsync(userId, name, cancellationToken) is not null)
         {

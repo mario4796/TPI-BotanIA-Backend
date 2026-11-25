@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using BotanIA.Application.Locations;
+using BotanIA.Application.Plans;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -16,6 +17,9 @@ public sealed class LocationsController(ILocationService locations) : Controller
         Ok(await locations.GetMineAsync(GetCurrentUserId(), cancellationToken));
 
     [HttpPost]
+    [ProducesResponseType<LocationDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<LocationDto>> Create(
         CreateLocationRequest request,
         CancellationToken cancellationToken)
@@ -24,6 +28,10 @@ public sealed class LocationsController(ILocationService locations) : Controller
         {
             var created = await locations.CreateAsync(GetCurrentUserId(), request, cancellationToken);
             return CreatedAtAction(nameof(GetMine), created);
+        }
+        catch (PlanLimitExceededException exception)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, PlanProblemDetails.ForLimitExceeded(exception));
         }
         catch (InvalidOperationException exception)
         {
