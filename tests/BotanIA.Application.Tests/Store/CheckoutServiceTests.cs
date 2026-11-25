@@ -1,4 +1,5 @@
 using BotanIA.Application.Interfaces;
+using BotanIA.Application.Plans.Interfaces;
 using BotanIA.Application.Store;
 using BotanIA.Application.Store.Interfaces;
 using BotanIA.Domain.Entities;
@@ -287,5 +288,77 @@ public sealed class CheckoutServiceTests
         unitOfWork.Verify(
             work => work.SaveChangesAsync(It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task GivenAPremiumUser_WhenCreatingCheckout_ThenAppliesTenPercentDiscountToAllProductsOnlyAndPersistsAuditFields()
+    {
+        var userId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var product = new Product { Id = productId, Title = "Kit BotanIA", Price = 10000m, Stock = 3 };
+
+        var productRepository = new Mock<IProductRepository>(MockBehavior.Strict);
+        productRepository
+            .Setup(r => r.GetByIdsAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([product]);
+
+        var orderRepository = new Mock<IOrderRepository>(MockBehavior.Strict);
+        Order? savedOrder = null;
+        orderRepository
+            .Setup(r => r.AddAsync(It.IsAny<Order>(), It.IsAny<CancellationToken>()))
+            .Callback<Order, CancellationToken>((order, _) => savedOrder = order)
+            .Returns(Task.CompletedTask);
+
+        var gateway = new Mock<IMercadoPagoGateway>(MockBehavior.Strict);
+        gateway
+            .Setup(g => g.CreatePreferenceAsync(
+                It.IsAny<Guid>(),
+                "premium@botania.com",
+                It.Is<IReadOnlyList<MpPreferenceItem>>(items =>
+                    items.Count == 2
+                    && items[0].ProductId == productId.ToString()
+                    && items[0].Quantity == 2
+                    && items[0].UnitPrice == 9000m
+                    && items[1].ProductId == "botania-shipping"
+                    && items[1].UnitPrice == 3000m),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync("https://www.mercadopago.com.ar/checkout/premium");
+
+        var shipping = new Mock<IShippingService>(MockBehavior.Strict);
+        shipping
+            .Setup(s => s.CalculateAsync(It.IsAny<ShippingAddress>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ShippingQuote(true, 3000m, 4.2m, string.Empty));
+
+        var entitlements = new Mock<IPlanEntitlementService>(MockBehavior.Strict);
+        entitlements
+            .Setup(e => e.GetStoreDiscountPercentAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(10m);
+
+        var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
+        unitOfWork.Setup(w => w.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var service = new CheckoutService(
+            productRepository.Object,
+            orderRepository.Object,
+            gateway.Object,
+            unitOfWork.Object,
+            shipping.Object,
+            entitlements.Object);
+
+        var result = await service.CreateOrderAndPreferenceAsync(
+            userId,
+            "premium@botania.com",
+            new CreateCheckoutRequest([new CheckoutItemDto(productId, 2)], "Calle 123", "1425"));
+
+        Assert.NotNull(savedOrder);
+        Assert.Equal(20000m, savedOrder!.SubtotalAmount);
+        Assert.Equal(10m, savedOrder.DiscountPercent);
+        Assert.Equal(2000m, savedOrder.DiscountAmount);
+        Assert.Equal(3000m, savedOrder.ShippingAmount);
+        Assert.Equal(21000m, savedOrder.TotalAmount);
+        Assert.Single(savedOrder.Items);
+        Assert.Equal(10000m, savedOrder.Items[0].OriginalUnitPrice);
+        Assert.Equal(9000m, savedOrder.Items[0].UnitPrice);
+        Assert.Equal("https://www.mercadopago.com.ar/checkout/premium", result.InitPoint);
     }
 }

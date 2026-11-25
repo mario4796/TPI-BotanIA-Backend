@@ -1,4 +1,5 @@
 using BotanIA.Application.Interfaces;
+using BotanIA.Application.Plans.Interfaces;
 using BotanIA.Application.Store.Interfaces;
 using BotanIA.Domain.Entities;
 
@@ -11,19 +12,22 @@ public sealed class CheckoutService : ICheckoutService
     private readonly IMercadoPagoGateway _mercadoPagoGateway;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IShippingService? _shippingService;
+    private readonly IPlanEntitlementService? _planEntitlements;
 
     public CheckoutService(
         IProductRepository productRepository,
         IOrderRepository orderRepository,
         IMercadoPagoGateway mercadoPagoGateway,
         IUnitOfWork unitOfWork,
-        IShippingService? shippingService = null)
+        IShippingService? shippingService = null,
+        IPlanEntitlementService? planEntitlements = null)
     {
         _productRepository = productRepository;
         _orderRepository = orderRepository;
         _mercadoPagoGateway = mercadoPagoGateway;
         _unitOfWork = unitOfWork;
         _shippingService = shippingService;
+        _planEntitlements = planEntitlements;
     }
 
     public async Task<CheckoutResponse> CreateOrderAndPreferenceAsync(
@@ -43,6 +47,9 @@ public sealed class CheckoutService : ICheckoutService
 
         var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
         var products = await _productRepository.GetByIdsAsync(productIds, cancellationToken);
+        var discountPercent = _planEntitlements is not null
+            ? Math.Clamp(await _planEntitlements.GetStoreDiscountPercentAsync(userId, cancellationToken), 0m, 100m)
+            : 0m;
 
         var order = new Order
         {
@@ -57,7 +64,8 @@ public sealed class CheckoutService : ICheckoutService
         };
 
         var mpItems = new List<MpPreferenceItem>();
-        decimal totalAmount = 0;
+        decimal subtotalAmount = 0m;
+        decimal discountedProductsTotal = 0m;
 
         foreach (var item in request.Items)
         {
@@ -70,26 +78,39 @@ public sealed class CheckoutService : ICheckoutService
             if (product.Stock < item.Quantity)
                 throw new InvalidOperationException($"Stock insuficiente para '{product.Title}'. Disponible: {product.Stock}");
 
+            var originalUnitPrice = product.Price;
+            var effectiveUnitPrice = discountPercent > 0m
+                ? Math.Round(originalUnitPrice * (1m - discountPercent / 100m), 2, MidpointRounding.AwayFromZero)
+                : originalUnitPrice;
+
             order.Items.Add(new OrderItem
             {
                 Id = Guid.NewGuid(),
                 OrderId = order.Id,
                 ProductId = product.Id,
                 Quantity = item.Quantity,
-                UnitPrice = product.Price
+                OriginalUnitPrice = originalUnitPrice,
+                UnitPrice = effectiveUnitPrice
             });
+
+            var mpTitle = discountPercent > 0m
+                ? $"{product.Title} ({discountPercent:0.##}% OFF Premium)"
+                : product.Title;
 
             mpItems.Add(new MpPreferenceItem(
                 product.Id.ToString(),
-                product.Title,
+                mpTitle,
                 item.Quantity,
-                product.Price));
+                effectiveUnitPrice));
 
-            totalAmount += product.Price * item.Quantity;
+            subtotalAmount += originalUnitPrice * item.Quantity;
+            discountedProductsTotal += effectiveUnitPrice * item.Quantity;
         }
 
-        totalAmount += shipping.Cost.Value;
-        order.TotalAmount = totalAmount;
+        order.SubtotalAmount = subtotalAmount;
+        order.DiscountPercent = discountPercent;
+        order.DiscountAmount = Math.Max(0m, subtotalAmount - discountedProductsTotal);
+        order.TotalAmount = discountedProductsTotal + shipping.Cost.Value;
         if (shipping.Cost.Value > 0)
         {
             mpItems.Add(new MpPreferenceItem(
