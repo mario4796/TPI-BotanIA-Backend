@@ -4,12 +4,12 @@ using BotanIA.Application.Store.Interfaces;
 using BotanIA.Domain.Entities;
 using Moq;
 
-namespace BotanIA.Application.Tests;
+namespace BotanIA.Application.Tests.Store;
 
 public sealed class CheckoutServiceTests
 {
     [Fact]
-    public async Task GivenAUser_WhenRequestingOrderHistory_ThenItReturnsOnlyTheRepositoryHistory()
+    public async Task queAlConsultarHistorialDeOrdenesDeUnUsuarioRetorneSoloLasDelRepositorio()
     {
         // Given
         var userId = Guid.NewGuid();
@@ -43,7 +43,7 @@ public sealed class CheckoutServiceTests
     }
 
     [Fact]
-    public async Task GivenAValidCart_WhenCreatingCheckout_ThenItCreatesPendingOrderAndMercadoPagoPreference()
+    public async Task queAlCrearCheckoutConCarritoValidoGenereOrdenPendienteYPreferenciaDeMercadoPago()
     {
         // Given
         var userId = Guid.NewGuid();
@@ -119,7 +119,7 @@ public sealed class CheckoutServiceTests
     }
 
     [Fact]
-    public async Task GivenAnApprovedPayment_WhenProcessingNotification_ThenItApprovesOrderAndDecreasesStock()
+    public async Task queAlRecibirNotificacionDePagoAprobadoParaPedidoPendienteApruebeOrdenYDescuenteStock()
     {
         // Given
         var orderId = Guid.NewGuid();
@@ -180,7 +180,7 @@ public sealed class CheckoutServiceTests
     }
 
     [Fact]
-    public async Task GivenARejectedPayment_WhenProcessingNotification_ThenItRejectsOrderWithoutChangingStock()
+    public async Task queAlRecibirNotificacionDePagoRechazadoParaPedidoPendienteRechaceOrdenSinModificarStock()
     {
         // Given
         var orderId = Guid.NewGuid();
@@ -241,7 +241,7 @@ public sealed class CheckoutServiceTests
     }
 
     [Fact]
-    public async Task GivenAnAlreadyApprovedOrder_WhenProcessingTheSameNotificationAgain_ThenItDoesNotDecreaseStockAgain()
+    public async Task queAlRecibirNotificacionRepetidaParaOrdenYaAprobadaNoVuelvaADescontarStockNiAltereEstado()
     {
         // Given
         var orderId = Guid.NewGuid();
@@ -279,6 +279,7 @@ public sealed class CheckoutServiceTests
         await service.ProcessPaymentNotificationAsync(12345);
 
         // Then
+        Assert.Equal("approved", order.Status);
         productRepository.Verify(
             productRepository => productRepository.GetByIdsAsync(
                 It.IsAny<IReadOnlyCollection<Guid>>(),
@@ -287,5 +288,217 @@ public sealed class CheckoutServiceTests
         unitOfWork.Verify(
             work => work.SaveChangesAsync(It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task queAlRecibirNotificacionDePagoAprobadoParaPedidoYaEnviadoNoAltereEstadoNiDescuenteStock()
+    {
+        // Given - Regresión SEC-01: Pedido enviado, stock 8, cantidad 2. Notificación repetida "approved".
+        var orderId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var order = new Order
+        {
+            Id = orderId,
+            Status = "shipped",
+            Items =
+            [
+                new OrderItem { ProductId = productId, Quantity = 2 }
+            ]
+        };
+        var product = new Product { Id = productId, Stock = 8 };
+
+        var productRepository = new Mock<IProductRepository>(MockBehavior.Strict);
+        var orderRepository = new Mock<IOrderRepository>(MockBehavior.Strict);
+        orderRepository
+            .Setup(repository => repository.GetByIdWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(order);
+        var gateway = new Mock<IMercadoPagoGateway>(MockBehavior.Strict);
+        gateway
+            .Setup(paymentGateway => paymentGateway.GetPaymentDetailsAsync(99999, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MpPaymentDetails("99999", "approved", orderId.ToString()));
+        var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
+        var service = new CheckoutService(
+            productRepository.Object,
+            orderRepository.Object,
+            gateway.Object,
+            unitOfWork.Object);
+
+        // When
+        await service.ProcessPaymentNotificationAsync(99999);
+
+        // Then - El estado debe permanecer "shipped", el stock intacto (8) y no persistir nada
+        Assert.Equal("shipped", order.Status);
+        Assert.Equal(8, product.Stock);
+        productRepository.Verify(
+            r => r.GetByIdsAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        unitOfWork.Verify(
+            w => w.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task queAlRecibirNotificacionDePagoRechazadoParaPedidoYaEnviadoNoAltereEstado()
+    {
+        // Given - Regresión SEC-01: Pedido enviado, notificación simulada "rejected".
+        var orderId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var order = new Order
+        {
+            Id = orderId,
+            Status = "shipped",
+            Items =
+            [
+                new OrderItem { ProductId = productId, Quantity = 2 }
+            ]
+        };
+
+        var productRepository = new Mock<IProductRepository>(MockBehavior.Strict);
+        var orderRepository = new Mock<IOrderRepository>(MockBehavior.Strict);
+        orderRepository
+            .Setup(repository => repository.GetByIdWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(order);
+        var gateway = new Mock<IMercadoPagoGateway>(MockBehavior.Strict);
+        gateway
+            .Setup(paymentGateway => paymentGateway.GetPaymentDetailsAsync(99999, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MpPaymentDetails("99999", "rejected", orderId.ToString()));
+        var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
+        var service = new CheckoutService(
+            productRepository.Object,
+            orderRepository.Object,
+            gateway.Object,
+            unitOfWork.Object);
+
+        // When
+        await service.ProcessPaymentNotificationAsync(99999);
+
+        // Then - No debe retroceder a "rejected"
+        Assert.Equal("shipped", order.Status);
+        unitOfWork.Verify(
+            w => w.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task queAlRecibirNotificacionesAprobadasConcurrentesParaElMismoPedidoDescuenteStockUnaSolaVez()
+    {
+        // Given - Concurrencia SEC-01: Dos notificaciones idénticas para el mismo pedido en paralelo
+        var orderId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var order = new Order
+        {
+            Id = orderId,
+            Status = "pending",
+            Items =
+            [
+                new OrderItem { ProductId = productId, Quantity = 2, UnitPrice = 1000m }
+            ]
+        };
+        var product = new Product { Id = productId, Stock = 8 };
+
+        var productRepository = new Mock<IProductRepository>(MockBehavior.Strict);
+        productRepository
+            .Setup(r => r.GetByIdsAsync(It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([product]);
+
+        var orderRepository = new Mock<IOrderRepository>(MockBehavior.Strict);
+        orderRepository
+            .Setup(r => r.GetByIdWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(order);
+
+        var gateway = new Mock<IMercadoPagoGateway>(MockBehavior.Strict);
+        gateway
+            .Setup(g => g.GetPaymentDetailsAsync(123, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MpPaymentDetails("123", "approved", orderId.ToString()));
+
+        var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
+        unitOfWork
+            .Setup(w => w.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
+
+        var service = new CheckoutService(
+            productRepository.Object,
+            orderRepository.Object,
+            gateway.Object,
+            unitOfWork.Object);
+
+        // When - Se disparan 2 tareas en paralelo para el mismo paymentId y orderId
+        var task1 = Task.Run(() => service.ProcessPaymentNotificationAsync(123));
+        var task2 = Task.Run(() => service.ProcessPaymentNotificationAsync(123));
+        await Task.WhenAll(task1, task2);
+
+        // Then - El stock debe haber bajado exactamente 2 unidades (de 8 a 6), no 4 (a 4)
+        Assert.Equal("approved", order.Status);
+        Assert.Equal(6, product.Stock);
+        unitOfWork.Verify(
+            w => w.SaveChangesAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task queAlMarcarComoEnviadoUnPedidoAprobadoCambieEstadoAShipped()
+    {
+        // Given
+        var orderId = Guid.NewGuid();
+        var order = new Order
+        {
+            Id = orderId,
+            Status = "approved"
+        };
+        var productRepository = new Mock<IProductRepository>(MockBehavior.Strict);
+        var orderRepository = new Mock<IOrderRepository>(MockBehavior.Strict);
+        orderRepository
+            .Setup(r => r.GetByIdWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(order);
+        var gateway = new Mock<IMercadoPagoGateway>(MockBehavior.Strict);
+        var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
+        unitOfWork
+            .Setup(w => w.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
+        var service = new CheckoutService(
+            productRepository.Object,
+            orderRepository.Object,
+            gateway.Object,
+            unitOfWork.Object);
+
+        // When
+        var shipped = await service.MarkOrderAsShippedAsync(orderId);
+
+        // Then
+        Assert.True(shipped);
+        Assert.Equal("shipped", order.Status);
+        unitOfWork.Verify(w => w.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task queAlIntentarMarcarComoEnviadoUnPedidoNoAprobadoRetorneFalse()
+    {
+        // Given
+        var orderId = Guid.NewGuid();
+        var order = new Order
+        {
+            Id = orderId,
+            Status = "pending"
+        };
+        var productRepository = new Mock<IProductRepository>(MockBehavior.Strict);
+        var orderRepository = new Mock<IOrderRepository>(MockBehavior.Strict);
+        orderRepository
+            .Setup(r => r.GetByIdWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(order);
+        var gateway = new Mock<IMercadoPagoGateway>(MockBehavior.Strict);
+        var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
+        var service = new CheckoutService(
+            productRepository.Object,
+            orderRepository.Object,
+            gateway.Object,
+            unitOfWork.Object);
+
+        // When
+        var shipped = await service.MarkOrderAsShippedAsync(orderId);
+
+        // Then
+        Assert.False(shipped);
+        Assert.Equal("pending", order.Status);
+        unitOfWork.Verify(w => w.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 }
