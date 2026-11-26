@@ -156,11 +156,13 @@ public sealed class SubscriptionService : ISubscriptionService
         var user = await _userRepository.GetByIdAsync(userId, cancellationToken)
             ?? throw new KeyNotFoundException($"Usuario no encontrado: {userId}");
 
+        var now = _timeProvider.GetUtcNow();
+        var isPremium = user.IsPremium(now);
         var history = await _subscriptionRepository.GetByUserIdAsync(userId, cancellationToken);
 
         return new SubscriptionStatusResponse(
-            PlanTier: user.PlanTier,
-            IsPremium: user.IsPremium(),
+            PlanTier: user.EffectivePlanTier(now),
+            IsPremium: isPremium,
             PremiumExpiresAt: user.PremiumExpiresAt,
             History: history.Select(s => new SubscriptionHistoryItemDto(
                 s.Id,

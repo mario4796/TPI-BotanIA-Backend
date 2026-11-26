@@ -140,6 +140,38 @@ public sealed class PlanEntitlementServiceTests
         Assert.Null(premiumSummary.HealthScans.MonthlyRemaining);
     }
 
+    [Fact]
+    public async Task GetEntitlementsSummaryAsync_TreatsExpiredPremiumAsFreemium()
+    {
+        var utcNow = new DateTimeOffset(2026, 11, 24, 15, 0, 0, TimeSpan.Zero);
+        var user = new AppUser
+        {
+            Id = _userId,
+            Email = "a@b.com",
+            PasswordHash = "h",
+            DisplayName = "A",
+            PlanTier = PlanTiers.Premium,
+            PremiumExpiresAt = utcNow.AddMinutes(-1)
+        };
+        _users.Setup(r => r.GetByIdAsync(_userId, It.IsAny<CancellationToken>())).ReturnsAsync(user);
+        _locations.Setup(r => r.ListByOwnerAsync(_userId, It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        _usages.Setup(r => r.CountUserUsageInRangeAsync(_userId, It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>())).ReturnsAsync(1);
+        _usages.Setup(r => r.CountPlantUsageInRangeAsync(_userId, _plantId, It.IsAny<DateTimeOffset>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>())).ReturnsAsync(1);
+
+        var service = CreateService(utcNow: utcNow);
+
+        Assert.False(await service.IsPremiumAsync(_userId));
+        var summary = await service.GetEntitlementsSummaryAsync(_userId, _plantId);
+
+        Assert.NotNull(summary);
+        Assert.False(summary!.IsPremium);
+        Assert.Equal(PlanTiers.Freemium, summary.PlanTier);
+        Assert.Equal(1, summary.MaxLocations);
+        Assert.Equal(0m, summary.StoreDiscountPercent);
+        Assert.False(summary.TelegramEnabled);
+        Assert.False(summary.PlantCompatibilityEnabled);
+    }
+
     private sealed class FixedTimeProvider(DateTimeOffset utcNow) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => utcNow;
