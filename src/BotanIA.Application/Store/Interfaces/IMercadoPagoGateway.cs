@@ -12,6 +12,12 @@ public interface IMercadoPagoGateway
         IReadOnlyList<MpPreferenceItem> items,
         CancellationToken cancellationToken = default);
 
+    Task<string> CreateSubscriptionPreferenceAsync(
+        Guid subscriptionId,
+        string payerEmail,
+        MpPreferenceItem item,
+        CancellationToken cancellationToken = default);
+
     Task<MpPaymentDetails?> GetPaymentDetailsAsync(
         long paymentId,
         CancellationToken cancellationToken = default);
