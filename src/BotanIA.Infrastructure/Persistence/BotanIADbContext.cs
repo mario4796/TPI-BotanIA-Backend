@@ -11,6 +11,7 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     }
 
     public DbSet<AppUser> Users => Set<AppUser>();
+    public DbSet<PlanSubscription> PlanSubscriptions => Set<PlanSubscription>();
     public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
     public DbSet<Location> Locations => Set<Location>();
     public DbSet<LocationArea> LocationAreas => Set<LocationArea>();
@@ -32,6 +33,7 @@ public sealed class BotanIADbContext : DbContext, IUnitOfWork
     public DbSet<PlantCondition> PlantConditions => Set<PlantCondition>();
     public DbSet<InfectionOutbreak> InfectionOutbreaks => Set<InfectionOutbreak>();
     public DbSet<HealthAssessment> HealthAssessments => Set<HealthAssessment>();
+    public DbSet<HealthScanUsage> HealthScanUsages => Set<HealthScanUsage>();
     public DbSet<PlantObservation> PlantObservations => Set<PlantObservation>();
     public DbSet<Recommendation> Recommendations => Set<Recommendation>();
     public DbSet<InterestItem> InterestItems => Set<InterestItem>();

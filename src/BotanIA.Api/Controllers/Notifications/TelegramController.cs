@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using BotanIA.Api.Middleware;
+using BotanIA.Application.Plans;
 using BotanIA.Application.Telegram;
 using BotanIA.Application.Telegram.DTOs;
 using BotanIA.Application.Telegram.Interfaces;
@@ -18,7 +20,9 @@ public sealed class TelegramController(
     /// <summary>Genera un código temporal de un solo uso para vincular el chat de Telegram del usuario.</summary>
     [HttpPost("link")]
     [Authorize]
+    [RequirePremiumPlan(PlanFeatures.Telegram)]
     [ProducesResponseType<TelegramLinkResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<ActionResult<TelegramLinkResponseDto>> CreateLink(CancellationToken cancellationToken)
     {
@@ -49,7 +53,9 @@ public sealed class TelegramController(
     /// <summary>Envía un mensaje manual de prueba al bot de Telegram del usuario vinculado.</summary>
     [HttpPost("test")]
     [Authorize]
+    [RequirePremiumPlan(PlanFeatures.Telegram)]
     [ProducesResponseType<TelegramTestResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<TelegramTestResponseDto>> SendTestMessage(CancellationToken cancellationToken)
     {
         var result = await telegramService.SendTestMessageAsync(User.GetRequiredUserId(), cancellationToken);

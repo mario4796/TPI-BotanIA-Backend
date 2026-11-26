@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using BotanIA.Application.Plans;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Plants.DTOs;
 using Moq;
@@ -9,6 +10,32 @@ namespace BotanIA.Integration.Tests.Api;
 
 public sealed class PlantsControllerTests
 {
+    [Theory]
+    [InlineData("archive")]
+    [InlineData("unarchive")]
+    public async Task queArchivarYDesarchivarUsenPatchYRequieranSesion(string action)
+    {
+        using var app = new ApiTestFactory();
+        var user = Guid.NewGuid();
+        var id = Guid.NewGuid();
+        app.PlantLifecycle.Setup(s => s.ArchivePlantAsync(id, user, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ArchivePlantResult.Success);
+        app.PlantLifecycle.Setup(s => s.UnarchivePlantAsync(id, user, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(UnarchivePlantResult.Success);
+        var url = $"/api/plants/{id}/{action}";
+        using var anonymous = app.Client();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PatchAsync(url, null)).StatusCode);
+        app.PlantLifecycle.VerifyNoOtherCalls();
+
+        using var client = app.AuthenticatedClient(user);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PatchAsync(url, null)).StatusCode);
+        Assert.False((await client.PostAsync(url, null)).IsSuccessStatusCode);
+        if (action == "archive")
+            app.PlantLifecycle.Verify(s => s.ArchivePlantAsync(id, user, It.IsAny<CancellationToken>()), Times.Once);
+        else
+            app.PlantLifecycle.Verify(s => s.UnarchivePlantAsync(id, user, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Fact]
     public async Task queAlConsultarElCatalogoSinSesionRetorneNoAutorizado()
     {
@@ -140,9 +167,9 @@ public sealed class PlantsControllerTests
         using var client = app.AuthenticatedClient(user);
 
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/plants/seeds/{id}/convert", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/plants/{id}/archive", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PatchAsync($"/api/plants/{id}/archive", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/plants/{id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/api/plants/{id}/unarchive", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PatchAsync($"/api/plants/{id}/unarchive", null)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/api/plants/{id}/transplant", null)).StatusCode);
     }
 
@@ -184,6 +211,34 @@ public sealed class PlantsControllerTests
     }
 
     [Fact]
+    public async Task queAlSuperarElLimiteDeEscaneosDeSaludRetorneProhibidoConDetalleDeCuota()
+    {
+        using var app = new ApiTestFactory();
+        var user = Guid.NewGuid();
+        var id = Guid.NewGuid();
+        app.ImageNormalizer.Setup(n => n.NormalizeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new MemoryStream([1, 2, 3]));
+        app.PlantDiagnosis.Setup(s => s.DiagnoseByPhotoComparisonAsync(id, user, It.IsAny<Stream>(), "image/jpeg", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new PlanLimitExceededException(
+                PlanErrorCodes.HealthScanPlantLimitReached,
+                PlanFeatures.HealthScans,
+                "Límite de 4 escaneos alcanzado",
+                4,
+                4,
+                DateTimeOffset.UtcNow.AddDays(7)));
+        using var client = app.AuthenticatedClient(user);
+
+        using var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent([1, 2, 3]);
+        file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        form.Add(file, "Photo", "actual.jpg");
+
+        var response = await client.PostAsync($"/api/plants/{id}/diagnosis", form);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Contains(PlanErrorCodes.HealthScanPlantLimitReached, await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task queAlReidentificarSinFotoRetorneSolicitudIncorrecta()
     {
         using var app = new ApiTestFactory();
@@ -193,24 +248,33 @@ public sealed class PlantsControllerTests
     }
 
     [Fact]
-    public async Task queAlSubirUnaFotoDePlantinRechaceLaFaltaDeArchivoYLaPlantaInexistente()
+    public async Task queAlActualizarLaFotoDePerfilRechaceLaFaltaDeArchivoYLaPlantaInexistente()
     {
         using var app = new ApiTestFactory();
         var user = Guid.NewGuid();
-        var id = Guid.NewGuid();
+        var missingId = Guid.NewGuid();
+        var existingId = Guid.NewGuid();
         app.ImageNormalizer.Setup(n => n.NormalizeAsync(It.IsAny<Stream>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MemoryStream([1]));
-        app.Seedlings.Setup(s => s.UploadSeedlingPhotoAsync(id, user, It.IsAny<Stream>(), "image/jpeg", It.IsAny<CancellationToken>()))
-            .ReturnsAsync((SeedlingSheetDataDto?)null);
+        app.PlantPhotos.Setup(s => s.UpdateProfilePhotoAsync(missingId, user, It.IsAny<Stream>(), "image/jpeg", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        app.PlantPhotos.Setup(s => s.UpdateProfilePhotoAsync(existingId, user, It.IsAny<Stream>(), "image/jpeg", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
         using var client = app.AuthenticatedClient(user);
 
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/api/plants/seeds/{id}/photos", new MultipartFormDataContent())).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/api/plants/{existingId}/photos", new MultipartFormDataContent())).StatusCode);
 
-        using var form = new MultipartFormDataContent();
-        var file = new ByteArrayContent([1, 2, 3]);
-        file.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
-        form.Add(file, "Photo", "plantula.jpg");
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/plants/seeds/{id}/photos", form)).StatusCode);
+        using var missingForm = new MultipartFormDataContent();
+        var missingFile = new ByteArrayContent([1, 2, 3]);
+        missingFile.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        missingForm.Add(missingFile, "Photo", "plantula.jpg");
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/plants/{missingId}/photos", missingForm)).StatusCode);
+
+        using var validForm = new MultipartFormDataContent();
+        var validFile = new ByteArrayContent([1, 2, 3]);
+        validFile.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        validForm.Add(validFile, "Photo", "planta.jpg");
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/plants/{existingId}/photos", validForm)).StatusCode);
     }
 
     [Fact]

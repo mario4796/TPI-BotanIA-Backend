@@ -15,6 +15,8 @@ using BotanIA.Application.Locations;
 using BotanIA.Application.Notifications;
 using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Nurseries;
+using BotanIA.Application.Plans;
+using BotanIA.Application.Plans.Interfaces;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Plants.Services;
 using BotanIA.Application.Telegram;
@@ -138,7 +140,9 @@ try
     builder.Services.AddScoped<IEvaluationFeedbackService, EvaluationFeedbackService>();
     builder.Services.AddScoped<IOutbreakEvaluationService, OutbreakEvaluationService>();
     builder.Services.AddScoped<IOutbreakQueryService, OutbreakQueryService>();
+    builder.Services.AddScoped<IPlanEntitlementService, PlanEntitlementService>();
 
+    builder.Services.Configure<PlanLimitsOptions>(builder.Configuration.GetSection(PlanLimitsOptions.SectionName));
     builder.Services.Configure<OutbreakOptions>(builder.Configuration.GetSection(OutbreakOptions.SectionName));
     builder.Services.Configure<VapidOptions>(builder.Configuration.GetSection(VapidOptions.SectionName));
     builder.Services.Configure<TelegramOptions>(builder.Configuration.GetSection(TelegramOptions.SectionName));

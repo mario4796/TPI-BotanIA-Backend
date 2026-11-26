@@ -1,5 +1,7 @@
 using BotanIA.Application.Interfaces;
 using BotanIA.Application.Locations;
+using BotanIA.Application.Plans;
+using BotanIA.Application.Plans.Interfaces;
 using BotanIA.Domain.Entities;
 using Moq;
 
@@ -98,6 +100,27 @@ public sealed class LocationServiceTests
         Assert.True(saved.IsDefault);
         Assert.True(result.IsDefault);
         Assert.Equal("Palermo", result.City);
+    }
+
+    [Fact]
+    public async Task queAlSuperarElLimiteDeDomiciliosLancePlanLimitExceededSinConsultarGeografia()
+    {
+        var entitlements = new Mock<IPlanEntitlementService>();
+        entitlements
+            .Setup(e => e.EnsureCanCreateLocationAsync(_userId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new PlanLimitExceededException(
+                PlanErrorCodes.LocationLimitReached,
+                PlanFeatures.MultipleLocations,
+                "Solo 1 domicilio gratis",
+                1,
+                1));
+        var service = new LocationService(_locations.Object, _geography.Object, _unitOfWork.Object, entitlements.Object);
+
+        await Assert.ThrowsAsync<PlanLimitExceededException>(() =>
+            service.CreateAsync(_userId, new CreateLocationRequest("Quinta", "02", "1")));
+
+        _geography.Verify(g => g.GetLocalityAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _locations.Verify(r => r.AddAsync(It.IsAny<Location>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

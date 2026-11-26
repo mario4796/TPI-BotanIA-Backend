@@ -9,7 +9,7 @@ public sealed record DeviceTelemetry(ReportedConfiguration Configuration, long S
     IReadOnlyList<SoilChannel> Soil, decimal? TankPercent, decimal? DistanceCm,
     bool Service, bool Pump, string PumpReason, bool PersistenceFault,
     DateTimeOffset ObservedAt, string FirmwareVersion, int Rssi, int PumpPlant,
-    decimal? Temperature, decimal? AirHumidity, decimal? Light);
+    decimal? Temperature, decimal? AirHumidity, decimal? Light, DeviceWateringRuntime? Watering = null);
 
 public static class DeviceProtocol
 {
@@ -34,10 +34,18 @@ public static class DeviceProtocol
             bool[]? enabled = c.TryGetProperty("enabled", out var active)
                 ? active.EnumerateArray().Select(e => e.GetBoolean()).ToArray() : null;
             if (enabled is not null && enabled.Length != 4) throw Invalid();
+            DeviceWateringSettings? watering=null;
+            if(c.TryGetProperty("profile",out var profile)) {
+                watering=new(c.GetProperty("automatic").GetBoolean(),c.GetProperty("armed").GetBoolean(),
+                    profile.GetProperty("configured").GetBoolean(),Integer(c,"pumpPlant",0,3),
+                    Integer(profile,"soilMin",5,85),Integer(profile,"soilMax",10,100),Integer(profile,"pulseMs",200,10000),
+                    Integer(profile,"restMs",60000,3600000),c.TryGetProperty("tankCalibrated",out var tankCal)&&tankCal.GetBoolean());
+                if(watering.SoilMin+3>=watering.SoilMax) throw Invalid();
+            }
             var settings = new DeviceSettings(c.GetProperty("epoch").GetUInt32(), c.GetProperty("revision").GetUInt32(),
                 Integer(c, "ledBrightness", 0, 50), Integer(c, "logoBrightness", 0, 50),
                 Integer(c, "screenBrightness", 5, 100), Integer(c, "logoColor", 0, 0xffffff),
-                Integer(c, "logoEffect", 0, 3), c.GetProperty("buzzer").GetBoolean(), Integer(c, "dimSec", 10, 3600), names, enabled);
+                Integer(c, "logoEffect", 0, 3), c.GetProperty("buzzer").GetBoolean(), Integer(c, "dimSec", 10, 3600), names, enabled, watering);
             // Persist the complete configuration, not just editable web fields.
             var document = JsonSerializer.SerializeToElement(new { version = 2, deviceId = externalId, bootId = boot, config = c });
             return new(boot, settings, document);
@@ -72,6 +80,14 @@ public static class DeviceProtocol
             var distance = OptionalNumber(readings, "distanceCm", 0, 1000);
             string reason = root.GetProperty("pumpReason").GetString() ?? "";
             if (reason.Length > 64) throw Invalid();
+            DeviceWateringRuntime? watering=null;
+            if(root.TryGetProperty("bootComplete",out var ready)) {
+                var status=root.GetProperty("wateringStatus").GetString()??"";
+                var code=root.GetProperty("wateringCode").GetString()??"";
+                if(status is not("idle" or "running" or "blocked" or "interrupted" or "completed" or "cancelled")||code.Length>31) throw Invalid();
+                watering=new(ready.GetBoolean(),root.GetProperty("hardwarePumpVerified").GetBoolean(),status,code,
+                    root.GetProperty("retryAvailable").GetBoolean(),Integer(root,"retryDurationMs",0,10000),Integer(root,"cooldownMs",0,3600000));
+            }
             return new(config, sequence, root.GetProperty("uptimeMs").GetUInt32(), soils,
                 fresh ? tank : null, fresh ? distance : null, root.GetProperty("service").GetBoolean(),
                 root.GetProperty("pump").GetBoolean(), reason, root.GetProperty("persistenceFault").GetBoolean(),
@@ -79,7 +95,7 @@ public static class DeviceProtocol
                 Integer(root.GetProperty("config"), "pumpPlant", 0, 3),
                 fresh ? OptionalNumber(readings, "temperature", -40, 85) : null,
                 fresh ? OptionalNumber(readings, "airHumidity", 0, 100) : null,
-                fresh ? OptionalNumber(readings, "light", 0, 100) : null);
+                fresh ? OptionalNumber(readings, "light", 0, 100) : null,watering);
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException or OverflowException)
         { throw Invalid(); }

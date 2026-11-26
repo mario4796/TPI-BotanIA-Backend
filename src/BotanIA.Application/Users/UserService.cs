@@ -204,7 +204,7 @@ public class UserService : IUserService
             BirthDate = user.BirthDate,
             AvatarUrl = user.AvatarUrl,
             TemperatureUnit = string.IsNullOrWhiteSpace(user.TemperatureUnit) ? "celsius" : user.TemperatureUnit,
-            PlanTier = user.PlanTier,
+            PlanTier = user.EffectivePlanTier(),
             Role = user.Role,
             TimeZone = user.TimeZone,
             TelegramLinked = user.TelegramChatId.HasValue,

@@ -1,7 +1,10 @@
-using System.Text.Json;
+using BotanIA.Application.Plans.Interfaces;
 using BotanIA.Application.Store;
+using BotanIA.Application.Store.Interfaces;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using System.Text.Json;
 
 namespace BotanIA.Api.Controllers;
 
@@ -10,23 +13,39 @@ namespace BotanIA.Api.Controllers;
 public sealed class WebhooksController : ControllerBase
 {
     private readonly ICheckoutService _checkoutService;
+    private readonly ISubscriptionService _subscriptionService;
+    private readonly IMercadoPagoGateway _mercadoPagoGateway;
+    private readonly IMercadoPagoWebhookValidator _webhookValidator;
 
-    public WebhooksController(ICheckoutService checkoutService)
+    public WebhooksController(
+        ICheckoutService checkoutService,
+        ISubscriptionService subscriptionService,
+        IMercadoPagoGateway mercadoPagoGateway,
+        IMercadoPagoWebhookValidator webhookValidator)
     {
         _checkoutService = checkoutService;
+        _subscriptionService = subscriptionService;
+        _mercadoPagoGateway = mercadoPagoGateway;
+        _webhookValidator = webhookValidator;
     }
 
     [HttpPost("mercadopago")]
     [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> MercadoPago(
         [FromBody] JsonElement? body,
         [FromQuery(Name = "type")] string? typeQuery,
         [FromQuery(Name = "topic")] string? topicQuery,
         [FromQuery(Name = "data.id")] string? dataIdQuery,
         [FromQuery(Name = "id")] string? idQuery,
+        [FromHeader(Name = "x-signature")] string? xSignature,
+        [FromHeader(Name = "x-request-id")] string? xRequestId,
         CancellationToken cancellationToken)
     {
-        // Mercado Pago puede enviar los datos en el JSON del body o por query string
+        xSignature ??= Request.Headers.TryGetValue("x-signature", out var sigVal) ? sigVal.ToString() : null;
+        xRequestId ??= Request.Headers.TryGetValue("x-request-id", out var reqVal) ? reqVal.ToString() : null;
+
         string? eventType = typeQuery ?? topicQuery;
         string? rawPaymentId = dataIdQuery ?? idQuery;
 
@@ -46,14 +65,28 @@ public sealed class WebhooksController : ControllerBase
             }
         }
 
-        // Solo procesamos eventos de tipo "payment"
+        if (!_webhookValidator.Validate(xSignature, xRequestId, rawPaymentId))
+        {
+            return Unauthorized();
+        }
+
         if (string.Equals(eventType, "payment", StringComparison.OrdinalIgnoreCase)
             && long.TryParse(rawPaymentId, out var paymentId))
         {
-            await _checkoutService.ProcessPaymentNotificationAsync(paymentId, cancellationToken);
+            var payment = await _mercadoPagoGateway.GetPaymentDetailsAsync(paymentId, cancellationToken);
+            if (payment is not null
+                && !string.IsNullOrWhiteSpace(payment.ExternalReference)
+                && payment.ExternalReference.StartsWith("sub:", StringComparison.OrdinalIgnoreCase)
+                && Guid.TryParse(payment.ExternalReference.AsSpan(4), out var subscriptionId))
+            {
+                await _subscriptionService.ProcessSubscriptionPaymentAsync(subscriptionId, payment, cancellationToken);
+            }
+            else
+            {
+                await _checkoutService.ProcessPaymentNotificationAsync(paymentId, cancellationToken);
+            }
         }
 
-        // Siempre devolvemos 200 OK para confirmar recepción y frenar reintentos de MP
         return Ok();
     }
 }

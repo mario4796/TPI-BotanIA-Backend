@@ -8,7 +8,7 @@ using MQTTnet.Protocol;
 
 namespace BotanIA.Infrastructure.Devices;
 
-public sealed class MqttDeviceSettings(IOptions<MqttOptions> configuration, TimeProvider clock) : IDeviceSettings, IDeviceNames
+public sealed class MqttDeviceSettings(IOptions<MqttOptions> configuration, TimeProvider clock) : IDeviceSettings, IDeviceNames, IDeviceWatering
 {
     public Task<DeviceSettingsResult> SetAsync(string externalId, DeviceState state, DeviceSettingsRequest request, CancellationToken ct)
     {
@@ -23,7 +23,17 @@ public sealed class MqttDeviceSettings(IOptions<MqttOptions> configuration, Time
         return SendAsync(externalId, request, patch, ct);
     }
 
-    private async Task<DeviceSettingsResult> SendAsync(string externalId, DeviceSettingsRequest request, JsonElement patch, CancellationToken ct)
+    public Task<DeviceSettingsResult> ConfigureAsync(DeviceDto device, DeviceWateringRequest request, CancellationToken ct)
+    {
+        var patch=DeviceWateringProtocol.Configuration(device,request,clock.GetUtcNow());
+        return SendAsync(device.ExternalId,new(request.BootId,request.Epoch,request.ExpectedRevision,new()),patch,ct);
+    }
+    public Task<DeviceSettingsResult> CommandAsync(DeviceDto device,string action,DeviceWateringCommand request,CancellationToken ct)
+    {
+        DeviceWateringProtocol.Command(device,action,request,clock.GetUtcNow());
+        return SendAsync(device.ExternalId,new(request.BootId,request.Epoch,request.ExpectedRevision,new()),default,ct,action,request.DurationMs);
+    }
+    private async Task<DeviceSettingsResult> SendAsync(string externalId, DeviceSettingsRequest request, JsonElement patch, CancellationToken ct,string kind="config",int? durationMs=null)
     {
         var settings = configuration.Value;
         if (!settings.Enabled) throw new DeviceException(DeviceError.Conflict, "La comunicación con el equipo está deshabilitada.");
@@ -39,7 +49,9 @@ public sealed class MqttDeviceSettings(IOptions<MqttOptions> configuration, Time
             if (message.Retain || message.Topic != topic + "/command/ack" || message.Payload.Length > 2048) return Task.CompletedTask;
             try
             {
-                var result = DeviceProtocol.ReadAcknowledgement(Encoding.UTF8.GetString(message.Payload.ToArray()), id, request);
+                var payload=Encoding.UTF8.GetString(message.Payload.ToArray());
+                var result = kind=="config"?DeviceProtocol.ReadAcknowledgement(payload,id,request)
+                    :DeviceWateringProtocol.ReadAcknowledgement(payload,id,new(request.BootId,request.Epoch,request.ExpectedRevision,durationMs));
                 if (result is not null) completion.TrySetResult(result);
             }
             catch (DeviceException ex) { completion.TrySetException(ex); }
@@ -58,9 +70,12 @@ public sealed class MqttDeviceSettings(IOptions<MqttOptions> configuration, Time
             var subscribed = await client.SubscribeAsync(subscription, timeout.Token);
             if (subscribed.Items.Any(i => (int)i.ResultCode >= 128))
                 throw new DeviceException(DeviceError.Conflict, "El servicio no permite recibir la confirmación del equipo.");
-            var payload = JsonSerializer.Serialize(new { version = 2, kind = "config", id, bootId = request.BootId,
+            var payload = kind=="config"?JsonSerializer.Serialize(new { version = 2, kind, id, bootId = request.BootId,
                 expiresAt = clock.GetUtcNow().AddSeconds(10).ToUnixTimeSeconds(), epoch = request.Epoch,
-                expectedRevision = request.ExpectedRevision, patch });
+                expectedRevision = request.ExpectedRevision, patch })
+                :JsonSerializer.Serialize(new {version=2,kind,id,bootId=request.BootId,
+                    expiresAt=clock.GetUtcNow().AddSeconds(10).ToUnixTimeSeconds(),epoch=request.Epoch,
+                    expectedRevision=request.ExpectedRevision,durationMs});
             await client.PublishAsync(new MqttApplicationMessageBuilder().WithTopic(topic + "/command/set").WithPayload(payload)
                 .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtMostOnce).WithRetainFlag(false).Build(), timeout.Token);
             return await completion.Task.WaitAsync(timeout.Token);

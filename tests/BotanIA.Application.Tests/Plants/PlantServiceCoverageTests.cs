@@ -48,6 +48,12 @@ public sealed class PlantServiceCoverageTests
         _notifications.Object,
         _unitOfWork.Object);
 
+    private PlantPhotoService PhotoService => new(
+        _plants.Object,
+        _photos.Object,
+        _storage.Object,
+        _unitOfWork.Object);
+
     [Fact]
     public async Task queAlConsultarUnCatalogoVacioParaUnaUbicacionRetorneUnaListaVacia()
     {
@@ -214,31 +220,36 @@ public sealed class PlantServiceCoverageTests
     }
 
     [Fact]
-    public async Task queAlSubirLaFotoDeUnPlantinInexistenteRetorneNullSinAlmacenarla()
+    public async Task queAlActualizarLaFotoDePerfilDeUnaPlantaInexistenteRetorneFalseSinAlmacenarla()
     {
         var plantId = Guid.NewGuid();
         _plants.Setup(r => r.GetByIdAsync(plantId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Plant?)null);
 
-        Assert.Null(await SeedlingService.UploadSeedlingPhotoAsync(plantId, _userId, new MemoryStream([1]), "image/jpeg"));
+        var updated = await PhotoService.UpdateProfilePhotoAsync(plantId, _userId, new MemoryStream([1]), "image/jpeg");
+
+        Assert.False(updated);
         _storage.Verify(s => s.SaveAsync(It.IsAny<Stream>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _photos.Verify(r => r.AddAsync(It.IsAny<PlantPhoto>(), It.IsAny<CancellationToken>()), Times.Never);
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task queAlSubirLaFotoDeUnPlantinLaGuardeComoPerfilYRetorneNullSiNoHayFicha()
+    public async Task queAlActualizarLaFotoDePerfilDeUnaPlantaLaGuardeComoPerfilYRetorneTrue()
     {
         var plant = new Plant { Id = Guid.NewGuid(), OwnerUserId = _userId, Name = "Tomate", LifecycleStage = "seedling" };
         _plants.Setup(r => r.GetByIdAsync(plant.Id, It.IsAny<CancellationToken>())).ReturnsAsync(plant);
         _storage.Setup(s => s.SaveAsync(It.IsAny<Stream>(), "image/jpeg", It.IsAny<CancellationToken>()))
             .ReturnsAsync("photos/tomate.jpg");
-        _photos.Setup(r => r.AddAsync(It.Is<PlantPhoto>(p => p.Kind == "profile" && p.StorageKey == "photos/tomate.jpg"), It.IsAny<CancellationToken>()))
+        _photos.Setup(r => r.AddAsync(It.Is<PlantPhoto>(p => p.PlantId == plant.Id && p.Kind == "profile" && p.StorageKey == "photos/tomate.jpg"), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
         _unitOfWork.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(1);
-        _plantReads.Setup(r => r.GetSeedlingSheetByIdAsync(plant.Id, _userId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((SeedlingSheetDataDto?)null);
 
-        Assert.Null(await SeedlingService.UploadSeedlingPhotoAsync(plant.Id, _userId, new MemoryStream([1]), "image/jpeg"));
+        var updated = await PhotoService.UpdateProfilePhotoAsync(plant.Id, _userId, new MemoryStream([1]), "image/jpeg");
+
+        Assert.True(updated);
         _photos.VerifyAll();
+        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

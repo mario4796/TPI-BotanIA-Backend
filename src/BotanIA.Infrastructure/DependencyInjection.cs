@@ -12,6 +12,8 @@ using BotanIA.Application.Locations;
 using BotanIA.Application.Notifications;
 using BotanIA.Application.Notifications.Interfaces;
 using BotanIA.Application.Nurseries;
+using BotanIA.Application.Plans;
+using BotanIA.Application.Plans.Interfaces;
 using BotanIA.Application.Plants;
 using BotanIA.Application.Products;
 using BotanIA.Application.SensorReadings;
@@ -27,18 +29,19 @@ using BotanIA.Infrastructure.Devices;
 using BotanIA.Infrastructure.Email;
 using BotanIA.Infrastructure.Geography;
 using BotanIA.Infrastructure.Notifications;
+using BotanIA.Infrastructure.Nurseries;
 using BotanIA.Infrastructure.Persistence;
-using BotanIA.Infrastructure.Repositories;
-using BotanIA.Infrastructure.Repositories.Auth;
-using BotanIA.Infrastructure.Repositories.Guidance;
 using BotanIA.Infrastructure.PlantAnalysis;
 using BotanIA.Infrastructure.Plants;
-using BotanIA.Infrastructure.Repositories.Store;
+using BotanIA.Infrastructure.Repositories;
 using BotanIA.Infrastructure.Repositories.ApiUsage;
+using BotanIA.Infrastructure.Repositories.Auth;
+using BotanIA.Infrastructure.Repositories.Guidance;
 using BotanIA.Infrastructure.Repositories.Interests;
 using BotanIA.Infrastructure.Repositories.Notifications;
-using BotanIA.Infrastructure.Nurseries;
 using BotanIA.Infrastructure.Repositories.Nurseries;
+using BotanIA.Infrastructure.Repositories.Plans;
+using BotanIA.Infrastructure.Repositories.Store;
 using BotanIA.Infrastructure.Storage;
 using BotanIA.Infrastructure.Store;
 using BotanIA.Infrastructure.Telegram;
@@ -68,6 +71,7 @@ public static class DependencyInjection
         services.AddSingleton<MqttDeviceSettings>();
         services.AddSingleton<IDeviceSettings>(provider => provider.GetRequiredService<MqttDeviceSettings>());
         services.AddSingleton<IDeviceNames>(provider => provider.GetRequiredService<MqttDeviceSettings>());
+        services.AddSingleton<IDeviceWatering>(provider => provider.GetRequiredService<MqttDeviceSettings>());
         services.AddScoped<DeviceNameSynchronizer>();
         services.AddScoped<IDeviceStore, DeviceStore>();
         services.AddScoped<IDeviceService, DeviceService>();
@@ -76,6 +80,8 @@ public static class DependencyInjection
         services.AddHostedService<DeviceNameSyncWorker>();
         services.AddScoped<ICheckoutService, CheckoutService>();
         services.AddScoped<IShippingService, ShippingService>();
+        services.AddScoped<ISubscriptionService, SubscriptionService>();
+        services.AddScoped<IPlanSubscriptionRepository, PlanSubscriptionRepository>();
 
         services.AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<BotanIADbContext>());
         services.AddScoped<IAppUserRepository, AppUserRepository>();
@@ -126,6 +132,7 @@ public static class DependencyInjection
         services.AddScoped<IApiUsageRepository, ApiUsageRepository>();
         services.AddScoped<ITravelModeRepository, TravelModeRepository>();
         services.AddScoped<IMercadoPagoGateway, MercadoPagoGateway>();
+        services.AddScoped<IMercadoPagoWebhookValidator, MercadoPagoWebhookValidator>();
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<IProductService, ProductService>();
         services.AddScoped<IOrderRepository, OrderRepository>();
@@ -166,6 +173,7 @@ public static class DependencyInjection
         services.AddScoped<IAiRunRepository, AiRunRepository>();
         services.AddScoped<IEvaluationFeedbackRepository, EvaluationFeedbackRepository>();
         services.AddScoped<IHealthAssessmentRepository, HealthAssessmentRepository>();
+        services.AddScoped<IHealthScanUsageRepository, HealthScanUsageRepository>();
         services.AddScoped<IOutbreakRepository, OutbreakRepository>();
         services.AddScoped<IRecommendationRepository, RecommendationRepository>();
 

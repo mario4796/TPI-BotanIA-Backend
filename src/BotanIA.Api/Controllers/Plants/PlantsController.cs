@@ -216,7 +216,7 @@ public sealed class PlantsController(
     }
 
     /// <summary>Archiva una planta o semilla del usuario autenticado.</summary>
-    [HttpPost("{id:guid}/archive")]
+    [HttpPatch("{id:guid}/archive")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
@@ -241,7 +241,7 @@ public sealed class PlantsController(
     }
 
     /// <summary>Desarchiva una planta o semilla previamente archivada del usuario autenticado.</summary>
-    [HttpPost("{id:guid}/unarchive")]
+    [HttpPatch("{id:guid}/unarchive")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]

@@ -17,11 +17,50 @@ public sealed class MercadoPagoGateway : IMercadoPagoGateway
         _configuration = configuration;
     }
 
-    public async Task<string> CreatePreferenceAsync(
+    public Task<string> CreatePreferenceAsync(
         Guid orderId,
         string payerEmail,
         IReadOnlyList<MpPreferenceItem> items,
         CancellationToken cancellationToken = default)
+    {
+        var encodedOrderId = Uri.EscapeDataString(orderId.ToString());
+
+        return CreatePreferenceCoreAsync(
+            externalReference: orderId.ToString(),
+            payerEmail: payerEmail,
+            items: items,
+            successPathAndQuery: $"/tienda/checkout/success?orderId={encodedOrderId}",
+            failurePathAndQuery: $"/tienda/checkout/failure?orderId={encodedOrderId}",
+            pendingPathAndQuery: $"/tienda/checkout/pending?orderId={encodedOrderId}",
+            cancellationToken: cancellationToken);
+    }
+
+    public Task<string> CreateSubscriptionPreferenceAsync(
+        Guid subscriptionId,
+        string payerEmail,
+        MpPreferenceItem item,
+        CancellationToken cancellationToken = default)
+    {
+        var encodedSubId = Uri.EscapeDataString(subscriptionId.ToString());
+
+        return CreatePreferenceCoreAsync(
+            externalReference: $"sub:{subscriptionId}",
+            payerEmail: payerEmail,
+            items: [item],
+            successPathAndQuery: $"/plan/checkout/success?subscriptionId={encodedSubId}",
+            failurePathAndQuery: $"/plan/checkout/failure?subscriptionId={encodedSubId}",
+            pendingPathAndQuery: $"/plan/checkout/pending?subscriptionId={encodedSubId}",
+            cancellationToken: cancellationToken);
+    }
+
+    private async Task<string> CreatePreferenceCoreAsync(
+        string externalReference,
+        string payerEmail,
+        IReadOnlyList<MpPreferenceItem> items,
+        string successPathAndQuery,
+        string failurePathAndQuery,
+        string pendingPathAndQuery,
+        CancellationToken cancellationToken)
     {
         MercadoPagoConfig.AccessToken = _configuration["MercadoPago:AccessToken"]
             ?? throw new InvalidOperationException("Falta configurar MercadoPago:AccessToken.");
@@ -44,12 +83,12 @@ public sealed class MercadoPagoGateway : IMercadoPagoGateway
                 CurrencyId = "ARS"
             }).ToList(),
             Payer = new PreferencePayerRequest { Email = payerEmail },
-            ExternalReference = orderId.ToString(),
+            ExternalReference = externalReference,
             BackUrls = new PreferenceBackUrlsRequest
             {
-                Success = $"{frontendUrl}/tienda/checkout/success?orderId={Uri.EscapeDataString(orderId.ToString())}",
-                Failure = $"{frontendUrl}/tienda/checkout/failure?orderId={Uri.EscapeDataString(orderId.ToString())}",
-                Pending = $"{frontendUrl}/tienda/checkout/pending?orderId={Uri.EscapeDataString(orderId.ToString())}"
+                Success = $"{frontendUrl}{successPathAndQuery}",
+                Failure = $"{frontendUrl}{failurePathAndQuery}",
+                Pending = $"{frontendUrl}{pendingPathAndQuery}"
             },
             AutoReturn = canUseAutoReturn ? "approved" : null,
             NotificationUrl = $"{backendUrl}/api/webhooks/mercadopago"

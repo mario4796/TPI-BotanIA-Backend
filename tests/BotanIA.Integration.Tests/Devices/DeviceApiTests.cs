@@ -172,6 +172,7 @@ internal sealed class DeviceApiFactory : WebApplicationFactory<Program>
 {
     private const string Key = "botania-tests-only-key-not-for-production-1234567890";
     public Mock<IDeviceSettings> Settings { get; } = new(MockBehavior.Strict);
+    public Mock<IDeviceWatering> Watering { get; } = new(MockBehavior.Strict);
     public Mock<IDeviceService> Devices { get; } = new(MockBehavior.Strict);
     public Mock<IAppUserRepository> AppUsers { get; } = new();
     protected override IHost CreateHost(IHostBuilder builder)
@@ -199,6 +200,7 @@ internal sealed class DeviceApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<IAppUserRepository>(); services.AddSingleton(AppUsers.Object);
             services.RemoveAll<IDeviceService>(); services.AddSingleton(Devices.Object);
             services.RemoveAll<IDeviceSettings>(); services.AddSingleton(Settings.Object);
+            services.RemoveAll<IDeviceWatering>(); services.AddSingleton(Watering.Object);
         });
     }
     public HttpClient AuthenticatedClient(Guid user)
