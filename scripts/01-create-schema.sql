@@ -515,7 +515,7 @@ VALUES
     'Kit de maceta con autoriego inteligente IoT',
     'Maceta con depósito de agua, bomba sumergible, sensor e integración ESP32. Incluye maceta, bomba de 5 V, sensor y ESP32. Reserva de agua de 1,5 litros.',
     12,
-    60000.00
+    150000.00
   )
 ON CONFLICT (id) DO UPDATE
 SET title = EXCLUDED.title,
