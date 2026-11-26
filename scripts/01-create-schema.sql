@@ -1,7 +1,7 @@
 -- BotanIA MVP2 - Creación del esquema PostgreSQL unificado y completo
 -- Ejecutar sobre una base vacía.
 -- Fuente: scripts/01-create-schema.sql; ScriptBDD.txt mantiene una copia sincronizada.
--- Incluye las columnas de configuración reportada del ESP32; no aplicar después su ALTER incremental.
+-- Incluye las columnas de configuración reportada del ESP32 y suscripciones Premium; no aplicar después sus ALTER incrementales.
 
 BEGIN;
 
@@ -13,7 +13,7 @@ CREATE SCHEMA IF NOT EXISTS inbox;
 CREATE SCHEMA IF NOT EXISTS store;
 
 -- ============================================================================
--- 1. ACCOUNTS (Usuarios y autenticación)
+-- 1. ACCOUNTS (Usuarios, suscripciones y autenticación)
 -- ============================================================================
 CREATE TABLE accounts.app_user (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -25,6 +25,7 @@ CREATE TABLE accounts.app_user (
     avatar_url text,
     temperature_unit text NOT NULL DEFAULT 'celsius',
     plan_tier text NOT NULL DEFAULT 'freemium',
+    premium_expires_at timestamptz,
     role text NOT NULL DEFAULT 'user',
     time_zone text NOT NULL DEFAULT 'America/Argentina/Buenos_Aires',
     telegram_chat_id bigint,
@@ -69,6 +70,27 @@ CREATE UNIQUE INDEX ux_password_reset_token_hash
 
 CREATE INDEX ix_password_reset_token_user_created
     ON accounts.password_reset_token (user_id, created_at DESC);
+
+CREATE TABLE accounts.plan_subscription (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES accounts.app_user(id) ON DELETE RESTRICT,
+    plan_code varchar(50) NOT NULL DEFAULT 'premium_monthly',
+    duration_days integer NOT NULL DEFAULT 30 CHECK (duration_days > 0),
+    amount decimal(10, 2) NOT NULL CHECK (amount >= 0),
+    status varchar(50) NOT NULL DEFAULT 'pending',
+    mp_payment_id varchar(100),
+    starts_at timestamptz,
+    expires_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_plan_subscription_status
+        CHECK (status IN ('pending', 'approved', 'rejected'))
+);
+
+CREATE INDEX ix_plan_subscription_user_created
+    ON accounts.plan_subscription(user_id, created_at DESC);
+
+CREATE INDEX ix_plan_subscription_status
+    ON accounts.plan_subscription(status);
 
 -- ============================================================================
 -- 2. GARDEN (Ubicaciones, especies, plantas, fotos, cuidados y tareas)
@@ -273,34 +295,34 @@ CREATE INDEX ix_plant_photo_plant_captured
     ON garden.plant_photo(plant_id, captured_at DESC);
 
 CREATE TABLE garden.nursery (
-                                id uuid PRIMARY KEY,
-                                name text NOT NULL,
-                                address_line text NOT NULL,
-                                latitude numeric(9,6) NOT NULL,
-                                longitude numeric(9,6) NOT NULL,
-                                hours_label text NOT NULL,
-                                categories text NOT NULL,
-                                created_at timestamptz NOT NULL DEFAULT now(),
-                                archived_at timestamptz,
-                                google_place_id character varying(256),
-                                CONSTRAINT ck_nursery_name_not_blank CHECK (btrim(name) <> ''),
-                                CONSTRAINT ck_nursery_address_not_blank CHECK (btrim(address_line) <> ''),
-                                CONSTRAINT ck_nursery_hours_not_blank CHECK (btrim(hours_label) <> ''),
-                                CONSTRAINT ck_nursery_categories_not_blank CHECK (btrim(categories) <> ''),
-                                CONSTRAINT ck_nursery_latitude CHECK (latitude BETWEEN -90 AND 90),
-                                CONSTRAINT ck_nursery_longitude CHECK (longitude BETWEEN -180 AND 180)
+    id uuid PRIMARY KEY,
+    name text NOT NULL,
+    address_line text NOT NULL,
+    latitude numeric(9,6) NOT NULL,
+    longitude numeric(9,6) NOT NULL,
+    hours_label text NOT NULL,
+    categories text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    archived_at timestamptz,
+    google_place_id character varying(256),
+    CONSTRAINT ck_nursery_name_not_blank CHECK (btrim(name) <> ''),
+    CONSTRAINT ck_nursery_address_not_blank CHECK (btrim(address_line) <> ''),
+    CONSTRAINT ck_nursery_hours_not_blank CHECK (btrim(hours_label) <> ''),
+    CONSTRAINT ck_nursery_categories_not_blank CHECK (btrim(categories) <> ''),
+    CONSTRAINT ck_nursery_latitude CHECK (latitude BETWEEN -90 AND 90),
+    CONSTRAINT ck_nursery_longitude CHECK (longitude BETWEEN -180 AND 180)
 );
 
 CREATE TABLE garden.nursery_review (
-                                       id uuid PRIMARY KEY,
-                                       nursery_id uuid NOT NULL REFERENCES garden.nursery(id) ON DELETE CASCADE,
-                                       author_name text NOT NULL,
-                                       rating integer NOT NULL,
-                                       comment text NOT NULL,
-                                       created_at timestamptz NOT NULL DEFAULT now(),
-                                       CONSTRAINT ck_nursery_review_author_not_blank CHECK (btrim(author_name) <> ''),
-                                       CONSTRAINT ck_nursery_review_comment_not_blank CHECK (btrim(comment) <> ''),
-                                       CONSTRAINT ck_nursery_review_rating CHECK (rating BETWEEN 1 AND 5)
+    id uuid PRIMARY KEY,
+    nursery_id uuid NOT NULL REFERENCES garden.nursery(id) ON DELETE CASCADE,
+    author_name text NOT NULL,
+    rating integer NOT NULL,
+    comment text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_nursery_review_author_not_blank CHECK (btrim(author_name) <> ''),
+    CONSTRAINT ck_nursery_review_comment_not_blank CHECK (btrim(comment) <> ''),
+    CONSTRAINT ck_nursery_review_rating CHECK (rating BETWEEN 1 AND 5)
 );
 
 CREATE INDEX ix_nursery_review_nursery ON garden.nursery_review(nursery_id);
@@ -1256,7 +1278,11 @@ CREATE UNIQUE INDEX ux_notification_active_weather_forecast
 COMMENT ON COLUMN accounts.app_user.password_hash IS
     'Hash de contraseña. Nunca debe contener la contraseña en texto plano.';
 COMMENT ON COLUMN accounts.app_user.plan_tier IS
-    'Campo reservado para planes. En esta etapa dispositivos no restringe el acceso por premium/freemium.';
+    'Plan activo del usuario (freemium o premium).';
+COMMENT ON COLUMN accounts.app_user.premium_expires_at IS
+    'Fecha de expiración de la suscripción Premium activa.';
+COMMENT ON TABLE accounts.plan_subscription IS
+    'Historial de suscripciones y pagos de plan Premium.';
 COMMENT ON COLUMN accounts.app_user.telegram_chat_id IS
     'Identificador del chat privado de Telegram vinculado a la cuenta.';
 COMMENT ON COLUMN accounts.app_user.telegram_link_code IS
