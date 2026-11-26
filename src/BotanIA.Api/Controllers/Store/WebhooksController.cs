@@ -1,9 +1,10 @@
-using System.Text.Json;
+using BotanIA.Application.Plans.Interfaces;
 using BotanIA.Application.Store;
 using BotanIA.Application.Store.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using System.Text.Json;
 
 namespace BotanIA.Api.Controllers;
 
@@ -12,13 +13,19 @@ namespace BotanIA.Api.Controllers;
 public sealed class WebhooksController : ControllerBase
 {
     private readonly ICheckoutService _checkoutService;
+    private readonly ISubscriptionService _subscriptionService;
+    private readonly IMercadoPagoGateway _mercadoPagoGateway;
     private readonly IMercadoPagoWebhookValidator _webhookValidator;
 
     public WebhooksController(
         ICheckoutService checkoutService,
+        ISubscriptionService subscriptionService,
+        IMercadoPagoGateway mercadoPagoGateway,
         IMercadoPagoWebhookValidator webhookValidator)
     {
         _checkoutService = checkoutService;
+        _subscriptionService = subscriptionService;
+        _mercadoPagoGateway = mercadoPagoGateway;
         _webhookValidator = webhookValidator;
     }
 
@@ -36,11 +43,9 @@ public sealed class WebhooksController : ControllerBase
         [FromHeader(Name = "x-request-id")] string? xRequestId,
         CancellationToken cancellationToken)
     {
-        // Fallback a los encabezados HTTP si no fueron inyectados por model binding
         xSignature ??= Request.Headers.TryGetValue("x-signature", out var sigVal) ? sigVal.ToString() : null;
         xRequestId ??= Request.Headers.TryGetValue("x-request-id", out var reqVal) ? reqVal.ToString() : null;
 
-        // Mercado Pago puede enviar los datos en el JSON del body o por query string
         string? eventType = typeQuery ?? topicQuery;
         string? rawPaymentId = dataIdQuery ?? idQuery;
 
@@ -60,20 +65,28 @@ public sealed class WebhooksController : ControllerBase
             }
         }
 
-        // Validación de autenticidad según SEC-02 (firma HMAC, timestamp freshness, x-request-id)
         if (!_webhookValidator.Validate(xSignature, xRequestId, rawPaymentId))
         {
             return Unauthorized();
         }
 
-        // Solo procesamos eventos de tipo "payment"
         if (string.Equals(eventType, "payment", StringComparison.OrdinalIgnoreCase)
             && long.TryParse(rawPaymentId, out var paymentId))
         {
-            await _checkoutService.ProcessPaymentNotificationAsync(paymentId, cancellationToken);
+            var payment = await _mercadoPagoGateway.GetPaymentDetailsAsync(paymentId, cancellationToken);
+            if (payment is not null
+                && !string.IsNullOrWhiteSpace(payment.ExternalReference)
+                && payment.ExternalReference.StartsWith("sub:", StringComparison.OrdinalIgnoreCase)
+                && Guid.TryParse(payment.ExternalReference.AsSpan(4), out var subscriptionId))
+            {
+                await _subscriptionService.ProcessSubscriptionPaymentAsync(subscriptionId, payment, cancellationToken);
+            }
+            else
+            {
+                await _checkoutService.ProcessPaymentNotificationAsync(paymentId, cancellationToken);
+            }
         }
 
-        // Siempre devolvemos 200 OK para confirmar recepción de notificaciones auténticas
         return Ok();
     }
 }
