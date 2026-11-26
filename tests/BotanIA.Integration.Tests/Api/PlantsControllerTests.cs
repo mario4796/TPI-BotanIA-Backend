@@ -10,6 +10,32 @@ namespace BotanIA.Integration.Tests.Api;
 
 public sealed class PlantsControllerTests
 {
+    [Theory]
+    [InlineData("archive")]
+    [InlineData("unarchive")]
+    public async Task queArchivarYDesarchivarUsenPatchYRequieranSesion(string action)
+    {
+        using var app = new ApiTestFactory();
+        var user = Guid.NewGuid();
+        var id = Guid.NewGuid();
+        app.PlantLifecycle.Setup(s => s.ArchivePlantAsync(id, user, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ArchivePlantResult.Success);
+        app.PlantLifecycle.Setup(s => s.UnarchivePlantAsync(id, user, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(UnarchivePlantResult.Success);
+        var url = $"/api/plants/{id}/{action}";
+        using var anonymous = app.Client();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PatchAsync(url, null)).StatusCode);
+        app.PlantLifecycle.VerifyNoOtherCalls();
+
+        using var client = app.AuthenticatedClient(user);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PatchAsync(url, null)).StatusCode);
+        Assert.False((await client.PostAsync(url, null)).IsSuccessStatusCode);
+        if (action == "archive")
+            app.PlantLifecycle.Verify(s => s.ArchivePlantAsync(id, user, It.IsAny<CancellationToken>()), Times.Once);
+        else
+            app.PlantLifecycle.Verify(s => s.UnarchivePlantAsync(id, user, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Fact]
     public async Task queAlConsultarElCatalogoSinSesionRetorneNoAutorizado()
     {
@@ -141,9 +167,9 @@ public sealed class PlantsControllerTests
         using var client = app.AuthenticatedClient(user);
 
         Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync($"/api/plants/seeds/{id}/convert", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/plants/{id}/archive", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PatchAsync($"/api/plants/{id}/archive", null)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/plants/{id}")).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/api/plants/{id}/unarchive", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PatchAsync($"/api/plants/{id}/unarchive", null)).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"/api/plants/{id}/transplant", null)).StatusCode);
     }
 
