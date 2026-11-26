@@ -152,10 +152,11 @@ public sealed class PlanEntitlementService(
             return null;
         }
 
-        var isPremium = user.IsPremium();
-        var normalizedTier = PlanTiers.Normalize(user.PlanTier);
+        var now = _clock.GetUtcNow();
+        var isPremium = user.IsPremium(now);
+        var normalizedTier = user.EffectivePlanTier(now);
         var currentLocations = await locations.ListByOwnerAsync(userId, cancellationToken);
-        var (monthStart, nextMonthStart) = GetCurrentMonthWindow(_clock.GetUtcNow(), user.TimeZone);
+        var (monthStart, nextMonthStart) = GetCurrentMonthWindow(now, user.TimeZone);
         var monthlyUsed = await healthScanUsages.CountUserUsageInRangeAsync(
             userId,
             monthStart,
@@ -241,6 +242,6 @@ public sealed class PlanEntitlementService(
         return null;
     }
 
-    private static bool IsActivePremium(AppUser? user) =>
-        user is not null && user.DisabledAt is null && user.IsPremium();
+    private bool IsActivePremium(AppUser? user) =>
+        user is not null && user.DisabledAt is null && user.IsPremium(_clock.GetUtcNow());
 }

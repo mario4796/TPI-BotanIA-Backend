@@ -24,7 +24,13 @@ public class AppUser
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? DisabledAt { get; set; }
     public DateTimeOffset? PremiumExpiresAt { get; set; }
-    public bool IsPremium() =>
-    PlanTiers.IsPremium(PlanTier)
-    && (PremiumExpiresAt is null || PremiumExpiresAt > DateTimeOffset.UtcNow);
+
+    public bool IsPremium() => IsPremium(DateTimeOffset.UtcNow);
+
+    public bool IsPremium(DateTimeOffset utcNow) =>
+        PlanTiers.IsPremium(PlanTier)
+        && (PremiumExpiresAt is null || PremiumExpiresAt > utcNow);
+
+    public string EffectivePlanTier(DateTimeOffset? utcNow = null) =>
+        IsPremium(utcNow ?? DateTimeOffset.UtcNow) ? PlanTiers.Premium : PlanTiers.Freemium;
 }

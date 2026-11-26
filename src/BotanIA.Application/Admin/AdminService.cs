@@ -18,7 +18,7 @@ public sealed class AdminService(IAppUserRepository userRepository) : IAdminServ
                 user.Email,
                 user.DisplayName,
                 user.Role,
-                user.PlanTier,
+                user.EffectivePlanTier(),
                 user.CreatedAt,
                 user.DisabledAt)).ToArray());
     }

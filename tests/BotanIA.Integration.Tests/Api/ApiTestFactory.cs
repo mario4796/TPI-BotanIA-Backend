@@ -77,6 +77,7 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
     public Mock<IPlantClimateImpactService> ClimateImpacts { get; } = new(MockBehavior.Strict);
     public Mock<IGeographyProvider> Geography { get; } = new(MockBehavior.Strict);
     public Mock<INurseriesService> Nurseries { get; } = new(MockBehavior.Strict);
+    public Mock<ISubscriptionService> Subscriptions { get; } = new(MockBehavior.Strict);
 
     public HttpClient Client() =>
         CreateClient(new WebApplicationFactoryClientOptions
@@ -85,13 +86,23 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
             AllowAutoRedirect = false
         });
 
-    public HttpClient AuthenticatedClient(Guid user)
+    public HttpClient AuthenticatedClient(Guid user, string? role = null, string? email = null)
     {
         var client = Client();
+        var claims = new List<Claim> { new("sub", user.ToString()) };
+        if (!string.IsNullOrWhiteSpace(role))
+        {
+            claims.Add(new Claim(ClaimTypes.Role, role));
+        }
+        if (!string.IsNullOrWhiteSpace(email))
+        {
+            claims.Add(new Claim(JwtRegisteredClaimNames.Email, email));
+        }
+
         var token = new JwtSecurityToken(
             "botania-tests",
             "botania-tests",
-            [new Claim("sub", user.ToString())],
+            claims,
             expires: DateTime.UtcNow.AddMinutes(10),
             signingCredentials: new SigningCredentials(
                 new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Key)),
@@ -159,6 +170,7 @@ public sealed class ApiTestFactory : WebApplicationFactory<Program>
             Replace(services, ClimateImpacts);
             Replace(services, Geography);
             Replace(services, Nurseries);
+            Replace(services, Subscriptions);
         });
     }
 

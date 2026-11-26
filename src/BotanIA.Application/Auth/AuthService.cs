@@ -64,12 +64,14 @@ public class AuthService : IAuthService
             throw new AccountSuspendedException();
         }
 
-        string tokenReal = _jwtGenerator.GenerateToken(user.Id, user.Email, user.PlanTier, user.Role);
+        var now = _clock.GetUtcNow();
+        var effectiveTier = user.EffectivePlanTier(now);
+        string tokenReal = _jwtGenerator.GenerateToken(user.Id, user.Email, effectiveTier, user.Role);
 
         return new AuthResponseDto
         {
             Token = tokenReal,
-            User = MapToDto(user)
+            User = MapToDto(user, now)
         };
     }
 
@@ -264,7 +266,7 @@ public class AuthService : IAuthService
         return Convert.ToHexStringLower(hash);
     }
 
-    private static AppUserDto MapToDto(AppUser user) => new()
+    private static AppUserDto MapToDto(AppUser user, DateTimeOffset? utcNow = null) => new()
     {
         Id = user.Id,
         Email = user.Email,
@@ -273,7 +275,7 @@ public class AuthService : IAuthService
         BirthDate = user.BirthDate,
         AvatarUrl = user.AvatarUrl,
         TemperatureUnit = user.TemperatureUnit,
-        PlanTier = user.PlanTier,
+        PlanTier = user.EffectivePlanTier(utcNow),
         Role = user.Role,
         TimeZone = user.TimeZone
     };
