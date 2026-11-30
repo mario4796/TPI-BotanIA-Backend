@@ -47,12 +47,13 @@ public sealed class DeviceProtocolTests
         c["automatic"]=false;c["armed"]=true;c["tankCalibrated"]=true;
         c["profile"]=new System.Text.Json.Nodes.JsonObject {
             ["configured"]=true,["species"]="Perfil de riego",["soilMin"]=30,["soilMax"]=75,
-            ["pulseMs"]=2000,["restMs"]=60000,["pumpPlant"]=0
+            ["pulseMs"]=2000,["restMs"]=10000,["pumpPlant"]=0
         };
         p["bootComplete"]=true;p["hardwarePumpVerified"]=true;p["wateringStatus"]="blocked";
         p["wateringCode"]="tank_low";p["retryAvailable"]=true;p["retryDurationMs"]=1300;p["cooldownMs"]=1000;
         var report=DeviceProtocol.ParseTelemetry(p.ToJsonString(),ExternalId);
         Assert.True(report.Configuration.Settings.Watering!.Armed);
+        Assert.Equal(10000,report.Configuration.Settings.Watering.RestMs);
         Assert.True(report.Watering!.RetryAvailable);Assert.Equal(1300,report.Watering.RetryDurationMs);
         Assert.Equal(1000,report.Watering.CooldownMs);
         p["wateringStatus"]="made_up";

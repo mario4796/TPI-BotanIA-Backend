@@ -66,3 +66,7 @@ propiedad y revisión obligatorias, ACK exacto y estado real por telemetría.
 state.settings.watering y state.watering exponen configuración/resultado; no
 mostrar agua entregada sin caudalímetro. Reintento explícito y de tiempo restante,
 sin saltar bloqueos. Quitar la planta con bomba desarma ese canal. No hay SQL nuevo.
+
+Firmware 3.2.0: pausa de riego mínima de 10 s (restMs >= 10000). El inicio manual
+también se admite con automático seleccionado, sin cambiar el modo; se conservan
+propiedad, revisión, armado, asignación y validaciones físicas en el ESP32.

@@ -119,7 +119,7 @@ aceptan parámetros de suelo y riego; no envían límites ambientales por especi
 ## Riego web con firmware 3.1.0
 
 - PUT /api/devices/{id}/watering: bootId, epoch, expectedRevision, automatic,
-  armed, pumpPlant (0..3), soilMin, soilMax, pulseMs (200..10000), restMs (60000..3600000).
+  armed, pumpPlant (0..3), soilMin, soilMax, pulseMs (200..10000), restMs (10000..3600000).
   Propiedad/cuenta activa, asignación confirmada y depósito calibrado se validan
   antes de publicar. El patch atómico incluye perfil de suelo/riego, armado y modo.
 - POST /api/devices/{id}/watering/start: bootId/epoch/expectedRevision/durationMs.
@@ -135,3 +135,6 @@ aceptan parámetros de suelo y riego; no envían límites ambientales por especi
 
 AHT20/luminosidad siguen siendo comunes. Activación y finalización son estados
 de salida del relé; no constituyen confirmación de caudal.
+
+Desde firmware 3.2.0, START manual se admite también con automático activo, sin
+cambiar el modo y conservando comprobaciones y pausa. El mínimo de pausa es 10 s.
