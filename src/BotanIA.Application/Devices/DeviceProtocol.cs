@@ -39,7 +39,7 @@ public static class DeviceProtocol
                 watering=new(c.GetProperty("automatic").GetBoolean(),c.GetProperty("armed").GetBoolean(),
                     profile.GetProperty("configured").GetBoolean(),Integer(c,"pumpPlant",0,3),
                     Integer(profile,"soilMin",5,85),Integer(profile,"soilMax",10,100),Integer(profile,"pulseMs",200,10000),
-                    Integer(profile,"restMs",60000,3600000),c.TryGetProperty("tankCalibrated",out var tankCal)&&tankCal.GetBoolean());
+                    Integer(profile,"restMs",10000,3600000),c.TryGetProperty("tankCalibrated",out var tankCal)&&tankCal.GetBoolean());
                 if(watering.SoilMin+3>=watering.SoilMax) throw Invalid();
             }
             var settings = new DeviceSettings(c.GetProperty("epoch").GetUInt32(), c.GetProperty("revision").GetUInt32(),

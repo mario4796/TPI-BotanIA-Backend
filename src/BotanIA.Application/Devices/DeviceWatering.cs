@@ -34,7 +34,7 @@ public static class DeviceWateringProtocol
         ValidateState(device,r.BootId,r.Epoch,r.ExpectedRevision,now);
         if (device.State!.Pump) throw Conflict("Detené el riego antes de cambiar su configuración.");
         if (r.PumpPlant is < 0 or > 3 || r.SoilMin is < 5 or > 85 || r.SoilMax is < 10 or > 100
-            || r.SoilMin + 3 >= r.SoilMax || r.PulseMs is < 200 or > 10000 || r.RestMs is < 60000 or > 3600000)
+            || r.SoilMin + 3 >= r.SoilMax || r.PulseMs is < 200 or > 10000 || r.RestMs is < 10000 or > 3600000)
             throw new DeviceException(DeviceError.Invalid,"Revisá los rangos de suelo, duración y pausa del riego.");
         var assigned=device.Assignments?.Any(a=>a.Channel==r.PumpPlant)==true && device.State.Settings.Enabled?[r.PumpPlant]==true;
         if (r.Armed && (!assigned || device.State.Settings.Watering?.TankCalibrated != true))
@@ -56,7 +56,6 @@ public static class DeviceWateringProtocol
         if(s.Pump) throw Conflict("Ya hay un riego activo.");
         if(w is not {Armed:true,Configured:true} || s.Settings.Enabled?[w.PumpPlant]!=true
             || device.Assignments?.Any(a=>a.Channel==w.PumpPlant)!=true) throw Conflict("Habilitá el riego para una planta asignada antes de activarlo.");
-        if(action=="start"&&w.Automatic) throw Conflict("Elegí modo manual para activar un riego manual.");
         if(action=="retry"&&s.Watering?.RetryAvailable!=true) throw Conflict("No hay un intento pendiente para reintentar.");
         // Fresh sensor levels, cooldown and budgets are checked again by the ESP32.
     }

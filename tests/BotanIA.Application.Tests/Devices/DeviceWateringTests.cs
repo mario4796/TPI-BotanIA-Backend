@@ -24,7 +24,8 @@ public sealed class DeviceWateringTests
         var d=Device();
         var noTank=d with {State=d.State! with {Settings=d.State.Settings with {Watering=d.State.Settings.Watering! with {TankCalibrated=false}}}};
         Assert.Throws<DeviceException>(()=>DeviceWateringProtocol.Configuration(noTank,Configuration(d),Now));
-        Assert.Throws<DeviceException>(()=>DeviceWateringProtocol.Configuration(d,Configuration(d) with {RestMs=59999},Now));
+        Assert.Throws<DeviceException>(()=>DeviceWateringProtocol.Configuration(d,Configuration(d) with {RestMs=9999},Now));
+        Assert.Equal(10000,DeviceWateringProtocol.Configuration(d,Configuration(d) with {RestMs=10000},Now).GetProperty("profile").GetProperty("restMs").GetInt32());
         Assert.Throws<DeviceException>(()=>DeviceWateringProtocol.Configuration(d,Configuration(d) with {PulseMs=10001},Now));
         Assert.Throws<DeviceException>(()=>DeviceWateringProtocol.Configuration(d,Configuration(d) with {SoilMax=33},Now));
         Assert.Throws<DeviceException>(()=>DeviceWateringProtocol.Configuration(d,Configuration(d) with {PumpPlant=4},Now));
@@ -50,7 +51,7 @@ public sealed class DeviceWateringTests
             Assert.Throws<DeviceException>(()=>DeviceWateringProtocol.Command(d with {State=state},"start",Command(d),Now));
         Assert.Throws<DeviceException>(()=>DeviceWateringProtocol.Command(d,"start",Command(d) with {ExpectedRevision=2},Now));
         var automatic=d with {State=d.State! with {Settings=d.State.Settings with {Watering=d.State.Settings.Watering! with {Automatic=true}}}};
-        Assert.Throws<DeviceException>(()=>DeviceWateringProtocol.Command(automatic,"start",Command(d),Now));
+        DeviceWateringProtocol.Command(automatic,"start",Command(d),Now);
     }
     [Fact] public void WateringAcknowledgementsMustMatchTheExactCurrentRevision() {
         var d=Device();var request=Command(d);
