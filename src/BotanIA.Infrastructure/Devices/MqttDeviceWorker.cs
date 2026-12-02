@@ -28,7 +28,11 @@ public sealed class MqttDeviceWorker(IServiceScopeFactory scopes, IOptions<MqttO
                     settings.ClientId, args.Reason, args.Exception?.GetType().Name);
             return Task.CompletedTask;
         };
-        var options = MqttConnectionOptions.Create(settings, settings.ClientId, false);
+        var options = new MqttClientOptionsBuilder().WithClientId(settings.ClientId)
+            .WithTcpServer(settings.Host, settings.Port).WithCredentials(settings.Username, settings.Password)
+            .WithTlsOptions(tls => tls.UseTls()).WithCleanSession(false)
+            .WithProtocolVersion(MQTTnet.Formatter.MqttProtocolVersion.V311)
+            .WithTimeout(TimeSpan.FromSeconds(10)).Build();
         client.ApplicationMessageReceivedAsync += async args =>
         {
             try

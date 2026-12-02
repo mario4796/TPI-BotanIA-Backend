@@ -6,8 +6,6 @@ public sealed class MqttOptions
     public bool Enabled { get; set; }
     public string Host { get; set; } = "";
     public int Port { get; set; } = 8883;
-    public bool UseTls { get; set; } = true;
-    public bool LocalTimeServerEnabled { get; set; }
     public string Username { get; set; } = "";
     public string Password { get; set; } = "";
     public string ClientId { get; set; } = "botania-backend";
