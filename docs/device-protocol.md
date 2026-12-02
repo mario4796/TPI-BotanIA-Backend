@@ -136,30 +136,11 @@ aceptan parámetros de suelo y riego; no envían límites ambientales por especi
 AHT20/luminosidad siguen siendo comunes. Activación y finalización son estados
 de salida del relé; no constituyen confirmación de caudal.
 
+Firmware 3.3.3: se vuelve al broker EMQX exclusivo con TLS. La API usa la sección
+Mqtt única de User Secrets; se retiraron ActiveProfile, Profiles, UseTls y
+LocalTimeServerEnabled. Ingestión y comandos mantienen TLS obligatorio. No hay
+servidor NTP en la API. El ESP32 obtiene hora de Internet y conserva las
+validaciones de vencimiento. No hay migración de base de datos.
+
 Desde firmware 3.2.0, START manual se admite también con automático activo, sin
 cambiar el modo y conservando comprobaciones y pausa. El mínimo de pausa es 10 s.
-
-## Mosquitto local (firmware 3.3.0)
-
-User Secrets puede conservar ambos brokers en `Mqtt:Profiles:EMQX` y
-`Mqtt:Profiles:Mosquitto`, seleccionados con `Mqtt:ActiveProfile` (`EMQX` o
-`Mosquitto`). Reiniciar la API al cambiar la selección. Cada perfil contiene
-su configuración MQTT completa: nunca se heredan credenciales del otro.
-Sin ActiveProfile se admite la sección Mqtt única anterior. No duplicar
-claves `Mqtt:Host` planas con `Mqtt:Host` dentro de un objeto anidado.
-
-Mqtt:UseTls es true por defecto para EMQX. En la notebook, usar Host=127.0.0.1,
-Port=1883, UseTls=false y las credenciales exclusivas del perfil fijo local,
-guardadas en User Secrets de BotanIA.Api. Tanto ingestión como clientes de
-comandos usan MqttConnectionOptions. No se deshabilita validación TLS en EMQX.
-La selección en el LCD cambia solo el ESP32: arrancar la API con el broker
-correspondiente. El launcher local aplica overrides al proceso sin cambiar
-appsettings ni User Secrets. No hay SQL nuevo ni cambios en topics/payloads.
-Con Mqtt:LocalTimeServerEnabled=true, la API ofrece hora por UDP123 para el
-ESP32 sin Internet. Solo responde a IPv4 privadas/loopback/link-local; no inicia
-por defecto y no reemplaza servicios existentes. Requiere MQTT habilitado sin
-TLS y reloj Windows válido. Si UDP123 está ocupado, el inicio falla con un
-mensaje explícito. No ejecutar además el reloj Python. Firewall: UDP123/TCP1883
-solo desde subred local. No se omiten vencimientos de órdenes.
-Consultar ../TPI-BotanIA-ESP32/docs/MOSQUITTO_FIJO.md. El servicio de Windows
-usa el paquete privado del broker; no hace falta un launcher para iniciar la API.
