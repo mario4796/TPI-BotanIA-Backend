@@ -138,3 +138,14 @@ de salida del relé; no constituyen confirmación de caudal.
 
 Desde firmware 3.2.0, START manual se admite también con automático activo, sin
 cambiar el modo y conservando comprobaciones y pausa. El mínimo de pausa es 10 s.
+
+## Mosquitto local (firmware 3.3.0)
+
+Mqtt:UseTls es true por defecto para EMQX. En la notebook, usar Host=127.0.0.1,
+Port=1883, UseTls=false y las credenciales exclusivas locales generadas por
+TPI-BotanIA-ESP32/tools/local_mqtt/prepare.ps1. Tanto ingestión como clientes de
+comandos usan MqttConnectionOptions. No se deshabilita validación TLS en EMQX.
+La selección en el LCD cambia solo el ESP32: arrancar la API con el broker
+correspondiente. El launcher local aplica overrides al proceso sin cambiar
+appsettings ni User Secrets. No hay SQL nuevo ni cambios en topics/payloads.
+Consultar ../TPI-BotanIA-ESP32/docs/MOSQUITTO_LOCAL.md.

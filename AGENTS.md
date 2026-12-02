@@ -70,3 +70,9 @@ sin saltar bloqueos. Quitar la planta con bomba desarma ese canal. No hay SQL nu
 Firmware 3.2.0: pausa de riego mínima de 10 s (restMs >= 10000). El inicio manual
 también se admite con automático seleccionado, sin cambiar el modo; se conservan
 propiedad, revisión, armado, asignación y validaciones físicas en el ESP32.
+
+MQTT local desde firmware 3.3.0: Mqtt:UseTls=true por defecto; false solo para
+el broker TCP1883 de la red de demostración. Ingestión y comandos comparten
+MqttConnectionOptions. El perfil del LCD no cambia automáticamente la API.
+Credenciales locales separadas generadas en el repo ESP32, fuera de Git;
+no copiar credenciales EMQX a Mosquitto ni omitir la caducidad de comandos.

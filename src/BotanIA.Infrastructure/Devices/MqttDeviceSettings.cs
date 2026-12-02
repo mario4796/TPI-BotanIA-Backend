@@ -60,10 +60,7 @@ public sealed class MqttDeviceSettings(IOptions<MqttOptions> configuration, Time
         };
         try
         {
-            var options = new MqttClientOptionsBuilder().WithClientId("botania-settings-" + id)
-                .WithTcpServer(settings.Host, settings.Port).WithCredentials(settings.Username, settings.Password)
-                .WithTlsOptions(tls => tls.UseTls()).WithCleanSession()
-                .WithProtocolVersion(MQTTnet.Formatter.MqttProtocolVersion.V311).Build();
+            var options = MqttConnectionOptions.Create(settings, "botania-settings-" + id, true);
             await client.ConnectAsync(options, timeout.Token);
             var subscription = factory.CreateSubscribeOptionsBuilder().WithTopicFilter(f => f.WithTopic(topic + "/command/ack")
                 .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)).Build();
