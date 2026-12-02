@@ -349,6 +349,63 @@ public sealed class PlantTimelineServiceTests
     }
 
     [Fact]
+    public async Task GetAsync_IncludesPendingTasksAsScheduledTimelineEntries()
+    {
+        var repository = new Mock<IPlantTimelineRepository>(MockBehavior.Strict);
+        var unitOfWork = new Mock<IUnitOfWork>(MockBehavior.Strict);
+        var plantId = Guid.NewGuid();
+        var userId = Guid.NewGuid();
+        var dueAt = new DateTimeOffset(2026, 12, 4, 10, 0, 0, TimeSpan.Zero);
+        var plant = new Plant
+        {
+            Id = plantId,
+            OwnerUserId = userId,
+            Name = "Tito"
+        };
+        var task = new PlantTask
+        {
+            Id = Guid.NewGuid(),
+            PlantId = plantId,
+            ActionType = "care",
+            Title = "Cuidado diario",
+            Instructions = "Revisar el sustrato.",
+            Source = "recommendation",
+            Status = "pending",
+            DueAt = dueAt
+        };
+
+        repository.Setup(r => r.GetOwnedPlantAsync(plantId, userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(plant);
+        repository.Setup(r => r.HasRegistrationAssessmentAsync(plantId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        repository.Setup(r => r.GetSourceDataAsync(plant, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PlantTimelineSourceData(
+                null,
+                null,
+                "Casa",
+                null,
+                [],
+                [],
+                [],
+                [],
+                [],
+                PendingTasks: [task]));
+
+        var service = new PlantTimelineService(repository.Object, unitOfWork.Object);
+        var result = await service.GetAsync(plantId, userId);
+
+        var milestone = Assert.Single(result!.Milestones);
+        Assert.Equal(task.Id, milestone.Id);
+        Assert.Equal(dueAt, milestone.OccurredAt);
+        Assert.Equal("Tarea programada (Cuidado diario)", milestone.Title);
+        Assert.Equal("Pendiente", milestone.ExtraBadge);
+        Assert.Contains("está pendiente", milestone.Description);
+        Assert.Equal("Revisar el sustrato.", milestone.Protocol?.Body);
+        Assert.False(milestone.CanAddObservation);
+        repository.VerifyAll();
+    }
+
+    [Fact]
     public async Task ExportPdfAsync_WhenFilterIsInvalid_ReturnsInvalidFilter()
     {
         var repository = new Mock<IPlantTimelineRepository>(MockBehavior.Strict);

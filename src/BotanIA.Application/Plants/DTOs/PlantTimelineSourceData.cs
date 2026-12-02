@@ -21,4 +21,5 @@ public sealed record PlantTimelineSourceData(
     IReadOnlyList<PlantTimelineObservationRecord> Observations,
     IReadOnlyList<EvaluationFeedback>? Feedbacks = null,
     IReadOnlyList<CareEvent>? CareEvents = null,
-    IReadOnlyList<PlantTask>? CompletedTasks = null);
+    IReadOnlyList<PlantTask>? CompletedTasks = null,
+    IReadOnlyList<PlantTask>? PendingTasks = null);

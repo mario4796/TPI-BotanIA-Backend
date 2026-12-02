@@ -180,7 +180,8 @@ public sealed class PlantTimelineService(
 
         var careMilestones = BuildCareAndTaskMilestones(
             data.CareEvents ?? [],
-            data.CompletedTasks ?? []);
+            data.CompletedTasks ?? [],
+            data.PendingTasks ?? []);
 
         var milestones = assessmentMilestones
             .Concat(careMilestones)
@@ -412,7 +413,8 @@ public sealed class PlantTimelineService(
 
     private static IEnumerable<PlantTimelineMilestoneDto> BuildCareAndTaskMilestones(
         IReadOnlyList<CareEvent> careEvents,
-        IReadOnlyList<PlantTask> completedTasks)
+        IReadOnlyList<PlantTask> completedTasks,
+        IReadOnlyList<PlantTask> pendingTasks)
     {
         var tasksByCareEventId = completedTasks
             .Where(task => task.CompletedByCareEventId.HasValue)
@@ -434,6 +436,9 @@ public sealed class PlantTimelineService(
 
             yield return ToCompletedTaskMilestone(task);
         }
+
+        foreach (var task in pendingTasks)
+            yield return ToPendingTaskMilestone(task);
     }
 
     private static PlantTimelineMilestoneDto ToCareMilestone(CareEvent careEvent, PlantTask? linkedTask)
@@ -500,6 +505,32 @@ public sealed class PlantTimelineService(
             CanAddObservation: false);
     }
 
+    private static PlantTimelineMilestoneDto ToPendingTaskMilestone(PlantTask task)
+    {
+        var protocol = !string.IsNullOrWhiteSpace(task.Instructions)
+            ? new PlantTimelineProtocolDto("Indicaciones de la tarea", task.Instructions.Trim())
+            : null;
+
+        return new PlantTimelineMilestoneDto(
+            task.Id,
+            task.DueAt ?? task.CreatedAt,
+            "healthy",
+            $"Tarea programada ({TaskActionLabel(task.ActionType)})",
+            TaskSourceLabel(task.Source),
+            TaskActionLabel(task.ActionType),
+            "Pendiente",
+            $"La tarea «{task.Title.Trim()}» está pendiente.",
+            protocol,
+            HasPhoto: false,
+            PhotoStorageKey: null,
+            PhotoCaption: null,
+            Telemetry: null,
+            Observations: [],
+            ObservationPlaceholder: string.Empty,
+            EntryType: "task",
+            CanAddObservation: false);
+    }
+
     private static string CareDescription(CareEvent careEvent, PlantTask? linkedTask, string? amountLabel)
     {
         var action = careEvent.CareType switch
@@ -542,6 +573,7 @@ public sealed class PlantTimelineService(
     {
         "diagnosis" => "Diagnóstico",
         "water" => "Riego",
+        "care" => "Cuidado diario",
         "fertilize" => "Fertilización",
         "climate" => "Clima",
         _ => actionType

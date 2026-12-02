@@ -221,6 +221,7 @@ public sealed partial class PlantReadRepository
             .Where(t => t.PlantId == plantId
                         && t.Status != "cancelled"
                         && (t.ActionType == "water"
+                            || t.ActionType == "care"
                             || (t.ActionType == "diagnosis"
                                 && plantData.Plant.LifecycleStage != "seed"
                                 && plantData.Plant.LifecycleStage != "seedling")))

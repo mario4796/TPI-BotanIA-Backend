@@ -148,6 +148,13 @@ public sealed class PlantTimelineRepository(BotanIADbContext db) : IPlantTimelin
             .ThenByDescending(task => task.Id)
             .ToListAsync(cancellationToken);
 
+        var pendingTasks = await db.PlantTasks
+            .AsNoTracking()
+            .Where(task => task.PlantId == plant.Id && task.Status == "pending")
+            .OrderByDescending(task => task.DueAt ?? task.CreatedAt)
+            .ThenByDescending(task => task.Id)
+            .ToListAsync(cancellationToken);
+
         return new PlantTimelineSourceData(
             species?.ScientificName,
             species?.CommonName,
@@ -160,7 +167,8 @@ public sealed class PlantTimelineRepository(BotanIADbContext db) : IPlantTimelin
             observations,
             feedbacks,
             careEvents,
-            completedTasks);
+            completedTasks,
+            pendingTasks);
     }
 
     public async Task<bool> AssessmentExistsForOwnedPlantAsync(
