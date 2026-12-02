@@ -76,3 +76,13 @@ el broker TCP1883 de la red de demostración. Ingestión y comandos comparten
 MqttConnectionOptions. El perfil del LCD no cambia automáticamente la API.
 Credenciales locales separadas generadas en el repo ESP32, fuera de Git;
 no copiar credenciales EMQX a Mosquitto ni omitir la caducidad de comandos.
+
+Perfil local fijo: User Secrets de BotanIA.Api configura MQTT y opcionalmente
+Mqtt:LocalTimeServerEnabled=true para servir hora en UDP123 a IPv4 locales.
+El servidor se desactiva por defecto, exige MQTT habilitado sin TLS y fecha
+válida. Un puerto ocupado impide iniciar con mensaje explícito. No usar junto
+al reloj Python del launcher anterior. Ver docs MOSQUITTO_FIJO en el repo ESP32.
+
+Mqtt:ActiveProfile selecciona EMQX o Mosquitto de Mqtt:Profiles, sin sobrescribir
+el otro ni heredar sus credenciales. Sin selector sigue disponible Mqtt plano.
+Para cambiar el backend, editar el selector y reiniciar; el LCD es independiente.
