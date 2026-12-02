@@ -76,6 +76,7 @@ public static class DependencyInjection
         services.AddScoped<IDeviceStore, DeviceStore>();
         services.AddScoped<IDeviceService, DeviceService>();
         services.AddHostedService<MqttDeviceWorker>();
+        services.AddHostedService<LocalMqttTimeServer>();
         services.AddHostedService<DeviceConnectivityWorker>();
         services.AddHostedService<DeviceNameSyncWorker>();
         services.AddScoped<ICheckoutService, CheckoutService>();

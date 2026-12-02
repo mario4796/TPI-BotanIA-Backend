@@ -66,7 +66,7 @@ try
     builder.Services.AddSignalR();
     builder.Services.AddSingleton<IUserIdProvider, DeviceUserIdProvider>();
     builder.Services.AddSingleton<IDeviceEventPublisher, DeviceEventPublisher>();
-    builder.Services.AddOptions<MqttOptions>().Bind(builder.Configuration.GetSection(MqttOptions.SectionName))
+    builder.Services.AddOptions<MqttOptions>().Bind(MqttProfileConfiguration.Select(builder.Configuration))
         .Validate(o => o.OfflineAfterSeconds is >= 30 and <= 3600, "Mqtt:OfflineAfterSeconds debe estar entre 30 y 3600.")
         .Validate(o => o.HistoryIntervalSeconds is >= 1 and <= 86400, "Mqtt:HistoryIntervalSeconds debe estar entre 1 y 86400.")
         .Validate(o => !o.Enabled || (!string.IsNullOrWhiteSpace(o.Host) && o.Port is >= 1 and <= 65535
