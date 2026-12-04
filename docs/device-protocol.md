@@ -136,5 +136,11 @@ aceptan parámetros de suelo y riego; no envían límites ambientales por especi
 AHT20/luminosidad siguen siendo comunes. Activación y finalización son estados
 de salida del relé; no constituyen confirmación de caudal.
 
+Firmware 3.3.3: se vuelve al broker EMQX exclusivo con TLS. La API usa la sección
+Mqtt única de User Secrets; se retiraron ActiveProfile, Profiles, UseTls y
+LocalTimeServerEnabled. Ingestión y comandos mantienen TLS obligatorio. No hay
+servidor NTP en la API. El ESP32 obtiene hora de Internet y conserva las
+validaciones de vencimiento. No hay migración de base de datos.
+
 Desde firmware 3.2.0, START manual se admite también con automático activo, sin
 cambiar el modo y conservando comprobaciones y pausa. El mínimo de pausa es 10 s.
